@@ -108,11 +108,11 @@ export class ThemeRepository {
   async upsertTheme(preset: CustomThemePreset): Promise<CustomThemePreset[]> {
     const validation = validateThemeCss(preset.css)
     if (!validation.valid) {
-      throw new Error(validation.error || '无效的主题 CSS')
+      throw new Error(validation.errorCode || 'CSS_EMPTY')
     }
     const cleanPreset: CustomThemePreset = {
       ...preset,
-      name: preset.name.trim() || '自定义主题',
+      name: preset.name.trim() || 'Custom Theme',
       css: validation.normalizedCss
     }
     CustomThemePresetSchema.parse(cleanPreset)

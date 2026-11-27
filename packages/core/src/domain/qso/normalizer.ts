@@ -63,7 +63,7 @@ export function normalizeRawQso(
     return {
       ok: false,
       reasonCode: 'INVALID_TIMESTAMP',
-      reason: `时间戳非有限数字: ${String(raw.timestamp)}`
+      reason: `Non-finite timestamp: ${String(raw.timestamp)}`
     }
   }
   const timestamp = Math.trunc(raw.timestamp)
@@ -71,14 +71,14 @@ export function normalizeRawQso(
     return {
       ok: false,
       reasonCode: 'INVALID_TIMESTAMP',
-      reason: `时间戳超出有效整数范围 [1, ${MAX_UNIX_TIMESTAMP_32}]: ${String(raw.timestamp)}`
+      reason: `Timestamp out of valid integer range [1, ${MAX_UNIX_TIMESTAMP_32}]: ${String(raw.timestamp)}`
     }
   }
   if (timestamp > nowSeconds + tolerance) {
     return {
       ok: false,
       reasonCode: 'FUTURE_TIMESTAMP',
-      reason: `时间戳超过允许的未来容差 (${timestamp} > ${nowSeconds + tolerance})`
+      reason: `Timestamp exceeds future tolerance (${timestamp} > ${nowSeconds + tolerance})`
     }
   }
 
@@ -89,7 +89,7 @@ export function normalizeRawQso(
     return {
       ok: false,
       reasonCode: 'MISSING_CALLSIGN',
-      reason: `缺少必填呼号 (from="${fromCallsign}", to="${toCallsign}")`
+      reason: `Missing required callsign (from="${fromCallsign}", to="${toCallsign}")`
     }
   }
 

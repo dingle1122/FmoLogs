@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS quarantine_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source_type TEXT NOT NULL,
   source_id TEXT NULL,
+  reason_code TEXT NOT NULL,
   reason TEXT NOT NULL,
   raw_payload_json TEXT NOT NULL,
   created_at INTEGER NOT NULL

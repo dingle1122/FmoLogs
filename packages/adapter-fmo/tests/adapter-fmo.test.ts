@@ -319,6 +319,26 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
 
         const deflateRes = await engine2.importData('fmo-backup', deflateZip, { nowMs })
         expect(deflateRes.updated).toBe(2)
+
+        // 5. 回归测试：损坏的 DEFLATE 流应抛出 CoreError('ERR_ZIP_INVALID') 且无 UnhandledPromiseRejection
+        const corruptedZip = new Uint8Array(deflateZip)
+        // 破坏本地数据区中的压缩字节
+        corruptedZip[lh.length + nameBytes.length] = 0xff
+        corruptedZip[lh.length + nameBytes.length + 1] = 0xff
+        let unhandled = false
+        const onUnhandled = () => {
+          unhandled = true
+        }
+        process.on('unhandledRejection', onUnhandled)
+        try {
+          await expect(engine2.importData('fmo-backup', corruptedZip, { nowMs })).rejects.toSatisfy(
+            (err: unknown) => err instanceof CoreError && err.code === 'ERR_ZIP_INVALID'
+          )
+          await new Promise((r) => setTimeout(r, 10))
+          expect(unhandled).toBe(false)
+        } finally {
+          process.off('unhandledRejection', onUnhandled)
+        }
       } finally {
         await engine2.dispose()
         if ('db' in engine2.storage) await (engine2.storage as any).db.delete()

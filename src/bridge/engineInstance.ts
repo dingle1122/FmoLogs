@@ -99,21 +99,32 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
             raw: ev.raw
           })
         } else if (ev.kind === 'history') {
-          const toMs = (rawTs: unknown, fallback: number): number => {
-            const num = Number(rawTs)
-            if (!Number.isFinite(num) || num <= 0) return fallback
-            // 秒级时间戳（< 1e12）统一换算为毫秒
-            return num < 1e12 ? num * 1000 : num
+          const pickPositiveMs = (fallback: number, ...candidates: unknown[]): number => {
+            for (const rawTs of candidates) {
+              const num = Number(rawTs)
+              if (Number.isFinite(num) && num > 0) {
+                return num < 1e12 ? num * 1000 : num
+              }
+            }
+            return fallback
           }
           const normalized = ev.items
             .filter(
               (item: any) => item && typeof item.callsign === 'string' && item.callsign.trim()
             )
             .map((item: any) => {
-              const startMs = toMs(item.startTime ?? item.startedAt ?? item.utcTime, ev.timestamp)
-              const endMs = toMs(
-                item.endTime ?? item.lastSeenAt ?? item.utcTime ?? item.startTime,
-                startMs
+              const startMs = pickPositiveMs(
+                ev.timestamp,
+                item.startTime,
+                item.startedAt,
+                item.utcTime
+              )
+              const endMs = pickPositiveMs(
+                startMs,
+                item.endTime,
+                item.lastSeenAt,
+                item.utcTime,
+                item.startTime
               )
               return {
                 sourceId: ev.sourceId,

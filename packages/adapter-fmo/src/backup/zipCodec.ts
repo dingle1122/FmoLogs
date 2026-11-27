@@ -143,12 +143,34 @@ async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
   if (!DS || !Resp) {
     throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method: ZIP_DEFLATE_METHOD })
   }
-  const stream = new DS('deflate-raw')
+
+  let stream: any
+  try {
+    stream = new DS('deflate-raw')
+  } catch {
+    throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method: ZIP_DEFLATE_METHOD })
+  }
+
   const writer = stream.writable.getWriter()
-  void writer.write(compressed)
-  void writer.close()
-  const arrayBuffer = await new Resp(stream.readable).arrayBuffer()
-  return new Uint8Array(arrayBuffer)
+  const writePromise = writer
+    .write(compressed)
+    .then(() => writer.close())
+    .catch(() => {})
+  const readPromise = new Resp(stream.readable).arrayBuffer()
+
+  try {
+    const [arrayBuffer] = await Promise.all([readPromise, writePromise])
+    return new Uint8Array(arrayBuffer)
+  } catch {
+    await writer.abort().catch(() => {})
+    throw new CoreError('ERR_ZIP_INVALID')
+  } finally {
+    try {
+      writer.releaseLock()
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 /**
