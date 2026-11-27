@@ -1,5 +1,6 @@
 import { SourceConnectionManager } from '../connection/connectionManager'
 import { IncrementalStatsTracker } from '../domain/qso/analytics'
+import { CoreError } from '../domain/qso/errors'
 import { ingestQsoBatch } from '../domain/qso/pipeline'
 import { SourceConfigSchema } from '../domain/qso/schema'
 import type {
@@ -14,6 +15,11 @@ import type {
   StandardQsoRecord
 } from '../domain/qso/types'
 import { createAdifPlugin } from '../plugins/adif/adifPlugin'
+import {
+  buildManualQsoRawInput,
+  createManualPlugin,
+  type ManualQsoEntryInput
+} from '../plugins/manual/manualPlugin'
 import { PluginRegistry } from '../plugins/registry'
 import type { EngineHostHooks, IQsoPlugin, ISourceClient } from '../plugins/types'
 import { DexieQsoStorage } from '../storage/dexie/DexieQsoStorage'
@@ -47,7 +53,7 @@ const DEFAULT_HOST_HOOKS: EngineHostHooks = {
   async downloadBinary(url: string) {
     const res = await fetch(url)
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} downloading ${url}`)
+      throw new CoreError('ERR_HTTP_DOWNLOAD_FAILED', { status: res.status, url })
     }
     const buf = new Uint8Array(await res.arrayBuffer())
     const headers: Record<string, string> = {}
@@ -57,7 +63,7 @@ const DEFAULT_HOST_HOOKS: EngineHostHooks = {
     return { data: buf, headers }
   },
   async saveFile() {
-    throw new Error('EngineHostHooks.saveFile 未注入')
+    throw new CoreError('ERR_HOST_HOOK_MISSING', { hook: 'saveFile' })
   }
 }
 
@@ -98,6 +104,7 @@ export class QsoEngine {
 
     if (options.autoRegisterBuiltins !== false) {
       this.use(createAdifPlugin())
+      this.use(createManualPlugin())
     }
   }
 
@@ -176,10 +183,24 @@ export class QsoEngine {
     this.speaking.clearSource(sourceId)
   }
 
+  async addManualRecord(
+    entry: ManualQsoEntryInput,
+    options?: { sourceAddressId?: string; nowMs?: number }
+  ): Promise<IngestBatchResult> {
+    const nowMs = options?.nowMs ?? Date.now()
+    return this.ingest([buildManualQsoRawInput(entry)], {
+      sourceType: 'manual',
+      dedupPolicy: 'exact-event',
+      sourceAddressId: options?.sourceAddressId,
+      nowMs,
+      nowSeconds: Math.floor(nowMs / 1000)
+    })
+  }
+
   async syncSource(sourceId: string, options?: SyncSourceOptions): Promise<IngestBatchResult> {
     const source = await this.storage.getSource(sourceId)
     if (!source) {
-      throw new Error(`未找到数据源: ${sourceId}`)
+      throw new CoreError('ERR_SOURCE_NOT_FOUND', { sourceId })
     }
     return this.sync.syncSource(source, options)
   }
@@ -244,7 +265,7 @@ export class QsoEngine {
   ): Promise<IngestBatchResult> {
     const importer = this.registry.getImporter(importerId)
     if (!importer) {
-      throw new Error(`未注册导入器: ${importerId}`)
+      throw new CoreError('ERR_IMPORTER_NOT_FOUND', { importerId })
     }
     const chunks = await importer.parse(input, options?.importerOptions)
     let inserted = 0
@@ -295,7 +316,7 @@ export class QsoEngine {
     ): Promise<ExportRunResult> => {
       const exporter = this.registry.getExporter(exporterId)
       if (!exporter) {
-        throw new Error(`未注册导出器: ${exporterId}`)
+        throw new CoreError('ERR_EXPORTER_NOT_FOUND', { exporterId })
       }
       const records = await this.storage.queryAllForExport(queryFilter)
       const data = await exporter.export(records, options)

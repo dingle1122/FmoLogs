@@ -1,3 +1,4 @@
+import { CoreError } from './errors'
 import type { DedupPolicyId, IDedupPolicy, IngestContext, NormalizedQsoInput } from './types'
 
 function normalizeUid(uid?: string): string {
@@ -64,7 +65,7 @@ export class DedupPolicyRegistry {
   get(id: DedupPolicyId): IDedupPolicy {
     const policy = this.policies.get(id)
     if (!policy) {
-      throw new Error(`Unknown dedup policy: ${id}`)
+      throw new CoreError('ERR_UNKNOWN_DEDUP_POLICY', { id })
     }
     return policy
   }

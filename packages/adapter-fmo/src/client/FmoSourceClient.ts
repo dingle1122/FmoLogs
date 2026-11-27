@@ -1,12 +1,13 @@
-import type {
-  ConnectionSnapshot,
-  ConnectionStatus,
-  EngineHostHooks,
-  ISourceClient,
-  SourceCapabilities,
-  SourceConfig,
-  SyncPullContext,
-  SyncPullResult
+import {
+  CoreError,
+  type ConnectionSnapshot,
+  type ConnectionStatus,
+  type EngineHostHooks,
+  type ISourceClient,
+  type SourceCapabilities,
+  type SourceConfig,
+  type SyncPullContext,
+  type SyncPullResult
 } from '@fmologs/qso-core'
 import {
   buildFmoEndpoints,
@@ -106,7 +107,7 @@ export interface FmoClientOptions {
 const DEFAULT_WS_FACTORY: WebSocketFactory = (url: string) => {
   const WS = (globalThis as { WebSocket?: new (u: string) => MinimalWebSocket }).WebSocket
   if (!WS) {
-    throw new Error('当前运行环境不支持 WebSocket')
+    throw new CoreError('ERR_WS_UNSUPPORTED')
   }
   return new WS(url)
 }
@@ -243,7 +244,7 @@ export class FmoSourceClient implements ISourceClient {
 
   async connect(): Promise<void> {
     if (this.disposed) {
-      throw new Error(`FmoSourceClient(${this.sourceId}) 已销毁`)
+      throw new CoreError('ERR_WS_DISPOSED', { sourceId: this.sourceId })
     }
     this.manualDisconnect = false
     this.setStatus('connecting')
@@ -272,7 +273,7 @@ export class FmoSourceClient implements ISourceClient {
       this.eventsSocket = null
     }
 
-    this.closeRpcSocket(new Error('FMO 连接已主动断开'))
+    this.closeRpcSocket(new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId }))
     this.setStatus('disconnected')
   }
 
@@ -308,7 +309,7 @@ export class FmoSourceClient implements ISourceClient {
     timeoutMs = this.requestTimeoutMs
   ): Promise<T> {
     if (this.disposed) {
-      throw new Error(`FmoSourceClient(${this.sourceId}) 已销毁`)
+      throw new CoreError('ERR_WS_DISPOSED', { sourceId: this.sourceId })
     }
     const key = `${type}:${subType}`
 
@@ -354,7 +355,7 @@ export class FmoSourceClient implements ISourceClient {
 
     if (!this.rpcSocket || this.rpcSocket.readyState !== WS_READY_STATE.OPEN) {
       this.pumpingKeys.delete(key)
-      const error = new Error('FMO /ws 连接不可用')
+      const error = new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId })
       task.reject(error)
       this.rejectAllRpc(error)
       return
@@ -364,7 +365,7 @@ export class FmoSourceClient implements ISourceClient {
       const active = this.activeRpcByKey.get(key)
       if (active) {
         this.activeRpcByKey.delete(key)
-        active.reject(new Error(`FMO RPC timeout: ${key}`))
+        active.reject(new CoreError('ERR_WS_RPC_TIMEOUT', { key }))
         void this.pumpRpcQueue(key)
       }
     }, task.timeoutMs)
@@ -428,7 +429,7 @@ export class FmoSourceClient implements ISourceClient {
           if (this.rpcSocket === socket) {
             this.rpcSocket = null
           }
-          reject(new Error('FMO /ws 连接超时'))
+          reject(new CoreError('ERR_WS_CONNECT_TIMEOUT', { sourceId: this.sourceId }))
         }
       }, this.connectTimeoutMs)
 
@@ -446,7 +447,7 @@ export class FmoSourceClient implements ISourceClient {
       }
 
       socket.onerror = () => {
-        const err = new Error('FMO /ws 连接异常')
+        const err = new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId })
         if (!settled) {
           settled = true
           clearTimeout(timer)
@@ -457,7 +458,7 @@ export class FmoSourceClient implements ISourceClient {
       }
 
       socket.onclose = () => {
-        const err = new Error('FMO /ws 连接已断开')
+        const err = new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId })
         if (!settled) {
           settled = true
           clearTimeout(timer)
@@ -500,7 +501,7 @@ export class FmoSourceClient implements ISourceClient {
     if (msg.code === 0 || msg.code === undefined) {
       active.resolve(msg.data)
     } else {
-      active.reject(new Error(`FMO API Error: code ${msg.code}`))
+      active.reject(new CoreError('ERR_WS_API_ERROR', { code: Number(msg.code) || -1 }))
     }
 
     void this.pumpRpcQueue(key)

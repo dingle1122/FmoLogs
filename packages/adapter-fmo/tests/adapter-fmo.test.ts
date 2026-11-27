@@ -3,15 +3,21 @@ import 'fake-indexeddb/auto'
 import initSqlJs from 'sql.js'
 import { describe, expect, it } from 'vitest'
 import {
+  CoreError,
   QsoEngine,
   type EngineHostHooks,
   type NativeEventsBridge,
   type SourceConfig
 } from '@fmologs/qso-core'
 import {
+  FmoDeviceConfigCapability,
+  FmoMessagingCapability,
   FmoSourceClient,
+  FmoStationControl,
   WS_READY_STATE,
   createFmoPlugin,
+  downloadFmoBackup,
+  parseBackupFilenameFromHeaders,
   splitStickyJsonFrames,
   type MinimalWebSocket
 } from '../src/index'
@@ -108,12 +114,16 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     await Promise.resolve()
     expect(ws.sent.some((s) => s.includes('"logId":2'))).toBe(true)
 
-    // 再压入一个同 key 排队请求，然后模拟断线 → 活跃与排队请求必须全部立即 reject
+    // 再压入一个同 key 排队请求，然后模拟断线 → 活跃与排队请求必须全部立即以 CoreError reject
     const p4 = client.request('qso', 'getDetail', { logId: 3 })
     ws.close()
 
-    await expect(p2).rejects.toThrow('FMO /ws 连接已断开')
-    await expect(p4).rejects.toThrow('FMO /ws 连接已断开')
+    await expect(p2).rejects.toSatisfy(
+      (err: unknown) => err instanceof CoreError && err.code === 'ERR_WS_DISCONNECTED'
+    )
+    await expect(p4).rejects.toSatisfy(
+      (err: unknown) => err instanceof CoreError && err.code === 'ERR_WS_DISCONNECTED'
+    )
 
     await client.dispose()
   })
@@ -260,5 +270,102 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
       await engine.dispose()
       if ('db' in engine.storage) await (engine.storage as any).db.delete()
     }
+  })
+
+  it('Web 模式 /events 粘包帧、台站/消息/设备配置能力复用单 /ws 连接', async () => {
+    const sockets: MockWebSocket[] = []
+    const client = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url) => {
+        const ws = new MockWebSocket(url)
+        sockets.push(ws)
+        return ws
+      },
+      serverInfoPollIntervalMs: 60_000
+    })
+
+    const realtimeKinds: string[] = []
+    client.onRealtimeEvent((ev) => realtimeKinds.push(ev.kind))
+
+    await client.connect()
+    const eventsWs = sockets.find((s) => s.url.endsWith('/events'))!
+    expect(eventsWs).toBeDefined()
+    eventsWs.open()
+
+    // 收到粘包帧
+    eventsWs.receive(
+      '{"type":"qso","subType":"callsign","data":{"callsign":"BG5AAA","isSpeaking":true}}{"type":"message","subType":"summary","data":{"unreadCount":2}}'
+    )
+    expect(realtimeKinds).toEqual(['speaking', 'messageSummary'])
+
+    // 复用同一个 /ws 连接调用台站、消息、设备配置能力（注意 eventsWs.open 已触发一次 station:getCurrent 轮询）
+    const stationCap = new FmoStationControl(client)
+    const msgCap = new FmoMessagingCapability(client)
+    const cfgCap = new FmoDeviceConfigCapability(client)
+
+    const pList = stationCap.getStationList(0, 10)
+    const pMsg = msgCap.sendMessage('bd4xyz', 'hello')
+    const pCoord = cfgCap.getCoordinate()
+
+    await Promise.resolve()
+    const rpcWs = sockets.find((s) => s.url.endsWith('/ws'))!
+    expect(rpcWs).toBeDefined()
+    rpcWs.open()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // 响应轮询触发的 station:getCurrent → 应发出 station 实时事件
+    rpcWs.receive({
+      type: 'station',
+      subType: 'getCurrentResponse',
+      code: 0,
+      data: { uid: 1, name: 'S1' }
+    })
+    rpcWs.receive({
+      type: 'station',
+      subType: 'getListResponse',
+      code: 0,
+      data: { list: [{ uid: 1, name: 'S1' }] }
+    })
+    rpcWs.receive({ type: 'message', subType: 'sendResponse', code: 0, data: { ok: true } })
+    rpcWs.receive({
+      type: 'config',
+      subType: 'getCordinateResponse',
+      code: 0,
+      data: { latitude: 30, longitude: 120 }
+    })
+
+    expect(await pList).toEqual({ list: [{ uid: 1, name: 'S1' }] })
+    expect(await pMsg).toEqual({ ok: true })
+    expect(await pCoord).toEqual({ latitude: 30, longitude: 120 })
+    expect(realtimeKinds).toContain('station')
+
+    await client.dispose()
+  })
+
+  it('downloadFmoBackup 支持新固件异步触发与老固件 405 自动回退下载', async () => {
+    expect(
+      parseBackupFilenameFromHeaders({
+        'content-disposition': "attachment; filename*=UTF-8''fmo_2025.zip"
+      })
+    ).toBe('fmo_2025.zip')
+
+    const mockBytes = new Uint8Array([1, 2, 3, 4])
+    const legacyHooks: EngineHostHooks = {
+      httpFetch: async () => ({ status: 405, ok: false }) as Response,
+      downloadBinary: async () => ({
+        data: mockBytes,
+        headers: { 'content-disposition': 'attachment; filename="legacy.db"' }
+      }),
+      saveFile: async () => undefined
+    }
+
+    const res = await downloadFmoBackup({
+      host: '192.168.1.10',
+      protocol: 'ws',
+      hooks: legacyHooks
+    })
+    expect(res.mode).toBe('legacy')
+    expect(res.filename).toBe('legacy.db')
+    expect(res.data).toEqual(mockBytes)
   })
 })

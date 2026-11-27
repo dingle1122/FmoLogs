@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MemoryKeyValueStorage } from '@fmologs/app-data'
 import type { EngineHostHooks } from '@fmologs/qso-core'
 import { createBridgeContext, useLocale } from '@/bridge'
+import { resolveGridAddress } from '@/services/gridService'
 import { formatFreqMhz, formatRelativeTime } from './format'
 import { resolveLocale, setLocalePreference, t } from './index'
 
@@ -62,6 +63,9 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
       setLocalePreference('zh-CN')
       await loc.loadLocale()
       expect(loc.locale.value).toBe('en-US')
+
+      // 非 zh-CN 语言下 resolveGridAddress 不返回中文逆地理地名
+      expect(await resolveGridAddress('PM00AA', 'en-US')).toBeNull()
     } finally {
       setLocalePreference('zh-CN')
       await bridge.dispose()

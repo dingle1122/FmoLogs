@@ -1,8 +1,9 @@
-import type {
-  EngineHostHooks,
-  IQsoPlugin,
-  PluginRegisterApi,
-  SourceConfig
+import {
+  CoreError,
+  type EngineHostHooks,
+  type IQsoPlugin,
+  type PluginRegisterApi,
+  type SourceConfig
 } from '@fmologs/qso-core'
 import {
   createFmoBackupImporter,
@@ -22,6 +23,7 @@ export * from './capabilities/messaging'
 export * from './capabilities/deviceConfig'
 export * from './backup/zipCodec'
 export * from './backup/fmoBackupCodec'
+export * from './backup/backupDownload'
 
 export interface FmoPluginOptions {
   clientOptions?: FmoClientOptions
@@ -51,7 +53,7 @@ export function createFmoPlugin(options: FmoPluginOptions = {}): IQsoPlugin {
 export function createSqlJsLoaderFromHooks(hooks: EngineHostHooks): SqlJsLoader {
   return async () => {
     if (!hooks.loadSqlJs) {
-      throw new Error('EngineHostHooks.loadSqlJs 未注入')
+      throw new CoreError('ERR_HOST_HOOK_MISSING', { hook: 'loadSqlJs' })
     }
     return (await hooks.loadSqlJs()) as SqlJsLike
   }

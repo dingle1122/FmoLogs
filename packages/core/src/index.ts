@@ -111,3 +111,10 @@ export {
   getBandFromFreqHz,
   parseAdifDateTime
 } from './plugins/adif/adifPlugin'
+export {
+  MANUAL_CAPABILITIES,
+  ManualSourceClient,
+  buildManualQsoRawInput,
+  createManualPlugin,
+  type ManualQsoEntryInput
+} from './plugins/manual/manualPlugin'

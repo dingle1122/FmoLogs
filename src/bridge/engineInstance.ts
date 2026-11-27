@@ -170,6 +170,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
         sources.value = list
         wireFmoRealtimeClients()
         await viewScope.hydrate(list)
+        await appData.speakingHistory.cleanupLegacySingleKeys()
         const savedLocale = await appData.preferences.getLocale()
         setLocalePreference(savedLocale)
         initialized.value = true

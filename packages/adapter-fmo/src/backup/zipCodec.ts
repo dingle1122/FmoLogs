@@ -1,3 +1,5 @@
+import { CoreError } from '@fmologs/qso-core'
+
 const ZIP_EOCD_SIGNATURE = 0x06054b50
 const ZIP_CENTRAL_DIR_SIGNATURE = 0x02014b50
 const ZIP_LOCAL_FILE_SIGNATURE = 0x04034b50
@@ -148,7 +150,7 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
     }
   }
   if (eocdOffset === -1) {
-    throw new Error('无效的 ZIP 文件：未找到 EOCD 记录')
+    throw new CoreError('ERR_ZIP_INVALID')
   }
 
   const entryCount = view.getUint16(eocdOffset + 10, true)
@@ -157,7 +159,7 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
 
   for (let i = 0; i < entryCount; i++) {
     if (view.getUint32(centralOffset, true) !== ZIP_CENTRAL_DIR_SIGNATURE) {
-      throw new Error('无效的 ZIP 中央目录头')
+      throw new CoreError('ERR_ZIP_INVALID')
     }
     const method = view.getUint16(centralOffset + 10, true)
     const compressedSize = view.getUint32(centralOffset + 20, true)
@@ -171,11 +173,11 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
 
     if (name.endsWith('/')) continue
     if (method !== ZIP_STORE_METHOD) {
-      throw new Error(`暂不支持压缩方法 ${method} 的 ZIP 条目: ${name}`)
+      throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method, name })
     }
 
     if (view.getUint32(localHeaderOffset, true) !== ZIP_LOCAL_FILE_SIGNATURE) {
-      throw new Error(`无效的 ZIP 本地文件头: ${name}`)
+      throw new CoreError('ERR_ZIP_INVALID')
     }
     const localNameLen = view.getUint16(localHeaderOffset + 26, true)
     const localExtraLen = view.getUint16(localHeaderOffset + 28, true)

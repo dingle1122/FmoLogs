@@ -1,4 +1,5 @@
 import type { SourceConnectionManager } from '../connection/connectionManager'
+import { CoreError } from '../domain/qso/errors'
 import { ingestQsoBatch } from '../domain/qso/pipeline'
 import type { IngestBatchResult, SourceConfig } from '../domain/qso/types'
 import type { CoreEventBus } from '../engine/eventBus'
@@ -56,10 +57,10 @@ export class SyncOrchestrator {
     try {
       const client = await this.connectionManager.ensureClient(source)
       if (!client) {
-        throw new Error(`未找到类型 "${source.type}" 的数据源插件或数据源已禁用`)
+        throw new CoreError('ERR_PLUGIN_NOT_FOUND', { type: source.type })
       }
       if (!client.capabilities.qsoSync || typeof client.pullQsoLogs !== 'function') {
-        throw new Error(`数据源 "${source.name}" 不支持 QSO 同步`)
+        throw new CoreError('ERR_SYNC_UNSUPPORTED', { sourceId: source.id })
       }
 
       const cursorRecord = options.fullSync

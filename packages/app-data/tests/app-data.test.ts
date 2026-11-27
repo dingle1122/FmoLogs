@@ -128,4 +128,32 @@ describe('@fmologs/app-data 私有业务数据层', () => {
     await appData.location.setIntervalSeconds(120)
     expect(await appData.location.load()).toEqual({ enabled: true, intervalSeconds: 120 })
   })
+
+  it('speakingHistory 按 sourceId 隔离持久化、1 小时裁剪与旧 single 键清理', async () => {
+    const kv = new MemoryKeyValueStorage({
+      fmo_speaking_history_single: '[{"callsign":"OLD"}]',
+      fmo_history_events_single: '[]'
+    })
+    const appData = createAppDataStore(kv)
+    await appData.speakingHistory.cleanupLegacySingleKeys()
+    expect(await kv.getItem('fmo_speaking_history_single')).toBeNull()
+    expect(await kv.getItem('fmo_history_events_single')).toBeNull()
+
+    const now = 1_760_000_000_000
+    await appData.speakingHistory.save(
+      'src-1',
+      [
+        { sourceId: 'src-1', callsign: 'BG5AAA', startedAt: now - 1000, lastSeenAt: now - 1000 },
+        {
+          sourceId: 'src-1',
+          callsign: 'OLD111',
+          startedAt: now - 7_200_000,
+          lastSeenAt: now - 7_200_000
+        }
+      ],
+      now
+    )
+    const loaded = await appData.speakingHistory.load('src-1', now)
+    expect(loaded.map((i) => i.callsign)).toEqual(['BG5AAA'])
+  })
 })
