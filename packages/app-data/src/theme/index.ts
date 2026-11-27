@@ -15,9 +15,16 @@ export const CustomThemePresetSchema = z.object({
 
 export type CustomThemePreset = z.infer<typeof CustomThemePresetSchema>
 
+export type ThemeCssErrorCode =
+  | 'CSS_EMPTY'
+  | 'CSS_TOO_LARGE'
+  | 'CSS_FORBIDDEN_SCRIPT'
+  | 'CSS_UNBALANCED_BRACES'
+
 export interface CssValidationResult {
   valid: boolean
   normalizedCss: string
+  errorCode?: ThemeCssErrorCode
   error?: string
 }
 
@@ -28,13 +35,18 @@ export function normalizeThemeCss(cssText: string): string {
 export function validateThemeCss(cssText: string): CssValidationResult {
   const normalizedCss = normalizeThemeCss(cssText)
   if (!normalizedCss) {
-    return { valid: false, normalizedCss: '', error: '主题 CSS 内容不能为空' }
+    return { valid: false, normalizedCss: '', errorCode: 'CSS_EMPTY', error: 'CSS_EMPTY' }
   }
   if (normalizedCss.length > 512 * 1024) {
-    return { valid: false, normalizedCss, error: '主题 CSS 大小超过 512KB 限制' }
+    return { valid: false, normalizedCss, errorCode: 'CSS_TOO_LARGE', error: 'CSS_TOO_LARGE' }
   }
   if (/<\/?script\b/i.test(normalizedCss)) {
-    return { valid: false, normalizedCss, error: '主题 CSS 不允许包含 script 标签' }
+    return {
+      valid: false,
+      normalizedCss,
+      errorCode: 'CSS_FORBIDDEN_SCRIPT',
+      error: 'CSS_FORBIDDEN_SCRIPT'
+    }
   }
   // 校验花括号平衡
   let depth = 0
@@ -44,12 +56,22 @@ export function validateThemeCss(cssText: string): CssValidationResult {
     else if (ch === '}') {
       depth--
       if (depth < 0) {
-        return { valid: false, normalizedCss, error: '主题 CSS 花括号不匹配' }
+        return {
+          valid: false,
+          normalizedCss,
+          errorCode: 'CSS_UNBALANCED_BRACES',
+          error: 'CSS_UNBALANCED_BRACES'
+        }
       }
     }
   }
   if (depth !== 0) {
-    return { valid: false, normalizedCss, error: '主题 CSS 花括号未闭合' }
+    return {
+      valid: false,
+      normalizedCss,
+      errorCode: 'CSS_UNBALANCED_BRACES',
+      error: 'CSS_UNBALANCED_BRACES'
+    }
   }
   return { valid: true, normalizedCss }
 }

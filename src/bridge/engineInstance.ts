@@ -99,18 +99,31 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
             raw: ev.raw
           })
         } else if (ev.kind === 'history') {
+          const toMs = (rawTs: unknown, fallback: number): number => {
+            const num = Number(rawTs)
+            if (!Number.isFinite(num) || num <= 0) return fallback
+            // 秒级时间戳（< 1e12）统一换算为毫秒
+            return num < 1e12 ? num * 1000 : num
+          }
           const normalized = ev.items
             .filter(
               (item: any) => item && typeof item.callsign === 'string' && item.callsign.trim()
             )
-            .map((item: any) => ({
-              sourceId: ev.sourceId,
-              callsign: item.callsign.trim().toUpperCase(),
-              grid: typeof item.grid === 'string' ? item.grid : undefined,
-              relayName: typeof item.relayName === 'string' ? item.relayName : undefined,
-              startedAt: Number(item.startTime ?? item.startedAt ?? ev.timestamp),
-              lastSeenAt: Number(item.endTime ?? item.lastSeenAt ?? item.startTime ?? ev.timestamp)
-            }))
+            .map((item: any) => {
+              const startMs = toMs(item.startTime ?? item.startedAt ?? item.utcTime, ev.timestamp)
+              const endMs = toMs(
+                item.endTime ?? item.lastSeenAt ?? item.utcTime ?? item.startTime,
+                startMs
+              )
+              return {
+                sourceId: ev.sourceId,
+                callsign: item.callsign.trim().toUpperCase(),
+                grid: typeof item.grid === 'string' ? item.grid : undefined,
+                relayName: typeof item.relayName === 'string' ? item.relayName : undefined,
+                startedAt: startMs,
+                lastSeenAt: endMs
+              }
+            })
           if (normalized.length > 0) {
             engine.speaking.hydrate(ev.sourceId, normalized)
             speakingVersion.value++

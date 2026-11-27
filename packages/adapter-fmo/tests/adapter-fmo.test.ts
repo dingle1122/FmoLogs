@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { deflateRawSync } from 'node:zlib'
 // @ts-expect-error sql.js has no bundled type declarations
 import initSqlJs from 'sql.js'
 import { describe, expect, it } from 'vitest'
@@ -274,6 +275,50 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
         expect(r1?.freqHz).toBe(145450000)
         expect(r1?.comment).toBe('测试备份 1')
         expect(r2?.freqHz).toBe(438500000)
+
+        // 4. 构造标准 DEFLATE (method=8) 压缩的 .zip 并验证无损解压导入
+        const dbBytes = dbExport.data as Uint8Array
+        const compressed = new Uint8Array(deflateRawSync(dbBytes))
+        const nameBytes = new TextEncoder().encode('qso_logs.db')
+        const lh = new Uint8Array(30)
+        const lv = new DataView(lh.buffer)
+        lv.setUint32(0, 0x04034b50, true)
+        lv.setUint16(4, 20, true)
+        lv.setUint16(8, 8, true) // DEFLATE
+        lv.setUint32(18, compressed.length, true)
+        lv.setUint32(22, dbBytes.length, true)
+        lv.setUint16(26, nameBytes.length, true)
+
+        const ch = new Uint8Array(46)
+        const cv = new DataView(ch.buffer)
+        cv.setUint32(0, 0x02014b50, true)
+        cv.setUint16(4, 20, true)
+        cv.setUint16(6, 20, true)
+        cv.setUint16(10, 8, true) // DEFLATE
+        cv.setUint32(20, compressed.length, true)
+        cv.setUint32(24, dbBytes.length, true)
+        cv.setUint16(28, nameBytes.length, true)
+        cv.setUint32(42, 0, true)
+
+        const localTotal = lh.length + nameBytes.length + compressed.length
+        const centralTotal = ch.length + nameBytes.length
+        const eocd = new Uint8Array(22)
+        const ev = new DataView(eocd.buffer)
+        ev.setUint32(0, 0x06054b50, true)
+        ev.setUint16(8, 1, true)
+        ev.setUint16(10, 1, true)
+        ev.setUint32(12, centralTotal, true)
+        ev.setUint32(16, localTotal, true)
+
+        const deflateZip = new Uint8Array(localTotal + centralTotal + eocd.length)
+        let off = 0
+        for (const p of [lh, nameBytes, compressed, ch, nameBytes, eocd]) {
+          deflateZip.set(p, off)
+          off += p.length
+        }
+
+        const deflateRes = await engine2.importData('fmo-backup', deflateZip, { nowMs })
+        expect(deflateRes.updated).toBe(2)
       } finally {
         await engine2.dispose()
         if ('db' in engine2.storage) await (engine2.storage as any).db.delete()

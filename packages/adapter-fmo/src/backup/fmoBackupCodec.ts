@@ -6,7 +6,7 @@ import type {
   StandardQsoRecord
 } from '@fmologs/qso-core'
 import { normalizeFmoRecord, toFmoRawFreq, type FmoRawQsoRecord } from '../normalizer'
-import { createStoreZip, extractStoreZip, isZipBuffer, type ZipEntry } from './zipCodec'
+import { createStoreZip, extractZipEntries, isZipBuffer, type ZipEntry } from './zipCodec'
 
 export const FMO_EXPORT_SHARD_SIZE = 500
 
@@ -100,7 +100,7 @@ export function createFmoBackupImporter(loadSqlJs: SqlJsLoader): IQsoImporter {
       const records: RawQsoInput[] = []
 
       if (isZipBuffer(bytes)) {
-        const entries = extractStoreZip(bytes)
+        const entries = await extractZipEntries(bytes)
         for (const entry of entries) {
           if (!entry.name.toLowerCase().endsWith('.db')) continue
           records.push(...decodeFmoSqliteDb(sql, entry.data))

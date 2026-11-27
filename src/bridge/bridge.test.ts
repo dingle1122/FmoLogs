@@ -261,17 +261,20 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
 
       expect(received).toContain('BG5REWIRE')
 
-      // 验证仅收到独立 qso:history 帧时 useRealtimeSpeaking().primaryHistory 立即响应式更新
+      // 验证仅收到独立 qso:history 帧（含 FMO 原生秒级 utcTime）时 primaryHistory 立即响应式更新并换算毫秒
       const speaking = useRealtimeSpeaking(bridge)
-      const now = Date.now()
+      const utcSec = Math.floor(Date.now() / 1000) - 30
       latestEventsWs.onmessage?.({
         data: JSON.stringify({
           type: 'qso',
           subType: 'history',
-          data: [{ callsign: 'BD4HIST', grid: 'OM89BB', startTime: now - 5000 }]
+          data: [{ callsign: 'BD4HIST', utcTime: utcSec }]
         })
       })
-      expect(speaking.primaryHistory.value.some((i) => i.callsign === 'BD4HIST')).toBe(true)
+      const histItem = speaking.primaryHistory.value.find((i) => i.callsign === 'BD4HIST')
+      expect(histItem).toBeDefined()
+      expect(histItem?.startedAt).toBe(utcSec * 1000)
+      expect(histItem?.lastSeenAt).toBe(utcSec * 1000)
     } finally {
       await bridge.dispose()
       if ('db' in bridge.engine.storage) {

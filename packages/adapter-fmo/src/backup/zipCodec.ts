@@ -4,6 +4,7 @@ const ZIP_EOCD_SIGNATURE = 0x06054b50
 const ZIP_CENTRAL_DIR_SIGNATURE = 0x02014b50
 const ZIP_LOCAL_FILE_SIGNATURE = 0x04034b50
 const ZIP_STORE_METHOD = 0
+const ZIP_DEFLATE_METHOD = 8
 
 export interface ZipEntry {
   name: string
@@ -131,6 +132,80 @@ export function createStoreZip(entries: ZipEntry[], date = new Date()): Uint8Arr
   ev.setUint16(20, 0, true)
 
   return concatBytes([...localParts, ...centralParts, eocd])
+}
+
+async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
+  const DS = (globalThis as { DecompressionStream?: new (format: string) => any })
+    .DecompressionStream
+  const Resp = (
+    globalThis as { Response?: new (body: any) => { arrayBuffer(): Promise<ArrayBuffer> } }
+  ).Response
+  if (!DS || !Resp) {
+    throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method: ZIP_DEFLATE_METHOD })
+  }
+  const stream = new DS('deflate-raw')
+  const writer = stream.writable.getWriter()
+  void writer.write(compressed)
+  void writer.close()
+  const arrayBuffer = await new Resp(stream.readable).arrayBuffer()
+  return new Uint8Array(arrayBuffer)
+}
+
+/**
+ * 解析 ZIP 中的全部文件条目（支持 STORE=0 与 DEFLATE=8）。
+ */
+export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[]> {
+  const decoder = new TextDecoder('utf-8')
+  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength)
+
+  let eocdOffset = -1
+  const minOffset = Math.max(0, zipBytes.length - 65557)
+  for (let i = zipBytes.length - 22; i >= minOffset; i--) {
+    if (view.getUint32(i, true) === ZIP_EOCD_SIGNATURE) {
+      eocdOffset = i
+      break
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new CoreError('ERR_ZIP_INVALID')
+  }
+
+  const entryCount = view.getUint16(eocdOffset + 10, true)
+  let centralOffset = view.getUint32(eocdOffset + 16, true)
+  const entries: ZipEntry[] = []
+
+  for (let i = 0; i < entryCount; i++) {
+    if (view.getUint32(centralOffset, true) !== ZIP_CENTRAL_DIR_SIGNATURE) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
+    const method = view.getUint16(centralOffset + 10, true)
+    const compressedSize = view.getUint32(centralOffset + 20, true)
+    const nameLen = view.getUint16(centralOffset + 28, true)
+    const extraLen = view.getUint16(centralOffset + 30, true)
+    const commentLen = view.getUint16(centralOffset + 32, true)
+    const localHeaderOffset = view.getUint32(centralOffset + 42, true)
+
+    const name = decoder.decode(zipBytes.subarray(centralOffset + 46, centralOffset + 46 + nameLen))
+    centralOffset += 46 + nameLen + extraLen + commentLen
+
+    if (name.endsWith('/')) continue
+    if (method !== ZIP_STORE_METHOD && method !== ZIP_DEFLATE_METHOD) {
+      throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method, name })
+    }
+
+    if (view.getUint32(localHeaderOffset, true) !== ZIP_LOCAL_FILE_SIGNATURE) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
+    const localNameLen = view.getUint16(localHeaderOffset + 26, true)
+    const localExtraLen = view.getUint16(localHeaderOffset + 28, true)
+    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen
+    const rawSlice = zipBytes.slice(dataStart, dataStart + compressedSize)
+    const data = method === ZIP_DEFLATE_METHOD ? await inflateRawBytes(rawSlice) : rawSlice
+
+    entries.push({ name, data })
+  }
+
+  return entries
 }
 
 /**
