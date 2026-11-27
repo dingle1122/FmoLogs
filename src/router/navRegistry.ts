@@ -9,6 +9,7 @@ export interface NavMenuItem {
   routeName: string
   titleKey: string
   icon: string
+  inDesktopBar?: boolean
   pinnedVisible?: boolean
   visibleWhen?: (caps: ICapabilities) => boolean
 }
@@ -19,57 +20,61 @@ export const NAV_REGISTRY: readonly NavMenuItem[] = [
     path: '/logs',
     routeName: 'logs',
     titleKey: 'nav.logs',
-    icon: 'LOG',
+    icon: 'logs',
+    inDesktopBar: true,
     pinnedVisible: true
-  },
-  {
-    id: 'dashboard',
-    path: '/dashboard',
-    routeName: 'dashboard',
-    titleKey: 'nav.dashboard',
-    icon: 'DSH'
   },
   {
     id: 'top20',
     path: '/top20',
     routeName: 'top20',
     titleKey: 'nav.top20',
-    icon: 'TOP'
+    icon: 'top20',
+    inDesktopBar: true
   },
   {
     id: 'old-friends',
     path: '/old-friends',
     routeName: 'oldFriends',
     titleKey: 'nav.oldFriends',
-    icon: 'FRD'
+    icon: 'oldFriends',
+    inDesktopBar: true
   },
   {
     id: 'messages',
     path: '/messages',
     routeName: 'messages',
     titleKey: 'nav.messages',
-    icon: 'MSG'
+    icon: 'messages',
+    inDesktopBar: true
+  },
+  {
+    id: 'dashboard',
+    path: '/dashboard',
+    routeName: 'dashboard',
+    titleKey: 'nav.dashboard',
+    icon: 'dashboard'
   },
   {
     id: 'sstv',
     path: '/sstv',
     routeName: 'sstv',
     titleKey: 'nav.sstv',
-    icon: 'SST'
+    icon: 'sstv'
   },
   {
     id: 'remote-control',
     path: '/remote-control',
     routeName: 'remoteControl',
     titleKey: 'nav.aprs',
-    icon: 'APR'
+    icon: 'remoteControl'
   },
   {
     id: 'location-report',
     path: '/location-report',
     routeName: 'locationReport',
     titleKey: 'nav.location',
-    icon: 'GPS',
+    icon: 'locationReport',
     visibleWhen: (caps) => caps.hasNativeLocation
   },
   {
@@ -77,21 +82,21 @@ export const NAV_REGISTRY: readonly NavMenuItem[] = [
     path: '/themes',
     routeName: 'themes',
     titleKey: 'nav.theme',
-    icon: 'THM'
+    icon: 'themes'
   },
   {
     id: 'friend-links',
     path: '/friend-links',
     routeName: 'friendLinks',
     titleKey: 'nav.friendLinks',
-    icon: 'LNK'
+    icon: 'friendLinks'
   },
   {
     id: 'settings',
     path: '/settings',
     routeName: 'settings',
     titleKey: 'nav.settings',
-    icon: 'SET',
+    icon: 'settings',
     pinnedVisible: true
   },
   {
@@ -99,7 +104,7 @@ export const NAV_REGISTRY: readonly NavMenuItem[] = [
     path: '/about',
     routeName: 'about',
     titleKey: 'nav.about',
-    icon: 'ABT'
+    icon: 'about'
   }
 ] as const
 
@@ -159,6 +164,8 @@ export function useNavigation() {
     orderedItems.value.filter((item) => item.visible)
   )
 
+  const desktopBarItems = computed<ResolvedNavItem[]>(() => visibleItems.value.slice(0, 6))
+
   const mobilePrimaryItems = computed<ResolvedNavItem[]>(() => visibleItems.value.slice(0, 4))
 
   const mobileOverflowItems = computed<ResolvedNavItem[]>(() => {
@@ -198,6 +205,7 @@ export function useNavigation() {
   return {
     orderedItems,
     visibleItems,
+    desktopBarItems,
     mobilePrimaryItems,
     mobileOverflowItems,
     loadNavigation,
