@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', '_legacy/**', 'android/**', 'src-tauri/**', 'public/**']
+    ignores: ['dist/**', 'node_modules/**', 'android/**', 'src-tauri/**', 'public/**']
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

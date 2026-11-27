@@ -1,0 +1,20 @@
+/*
+ * FmoLogs Default Theme Development Sample
+ * Override only the CSS variables you need; undeclared tokens keep defaults.
+ */
+:root {
+  /* 1. Brand palette */
+  --brand-primary: #4caf50;
+  --brand-primary-hover: #3d8b40;
+  --brand-primary-soft: #81c784;
+  --brand-primary-strong: #2e7d32;
+
+  /* 2. Highlight accent for active navigation and today records */
+  --theme-current-highlight-accent: var(--theme-success-accent);
+
+  /* 3. Component tokens */
+  --component-record-card-bg: var(--theme-surface-subtle);
+  --component-record-card-border: var(--theme-border-subtle);
+  --component-speaking-bar-bg: var(--theme-success-panel-bg);
+  --component-speaking-bar-border: var(--theme-success-panel-border-bright);
+}

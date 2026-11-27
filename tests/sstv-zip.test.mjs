@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { build } from 'esbuild'
 
 const compiled = await build({
-  entryPoints: ['_legacy/src/services/sstvZip.ts'],
+  entryPoints: ['src/features/sstv/services/sstvZip.ts'],
   bundle: true,
   platform: 'node',
   format: 'esm',

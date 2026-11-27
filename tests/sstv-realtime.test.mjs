@@ -4,7 +4,7 @@ import { build } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 
 const output = await build({
-  entryPoints: ['_legacy/src/workers/sstvRealtime.worker.ts'],
+  entryPoints: ['src/features/sstv/workers/sstvRealtime.worker.ts'],
   bundle: true,
   platform: 'browser',
   format: 'iife',
