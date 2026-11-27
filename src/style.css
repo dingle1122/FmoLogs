@@ -1,0 +1,429 @@
+@import './styles/colors.css';
+@import './styles/theme-overrides.css';
+
+/* 中文字体 - MiSans VF */
+@font-face {
+  font-family: 'SourceHanSansSC';
+  src: url('/fonts/MiSansVF-3500.woff2') format('woff2');
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 英文等宽字体 - Intel One Mono Regular */
+@font-face {
+  font-family: 'IntelOneMono';
+  src: url('/fonts/IntelOneMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 英文等宽字体 - Intel One Mono Medium */
+@font-face {
+  font-family: 'IntelOneMono';
+  src: url('/fonts/IntelOneMono-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 英文等宽字体 - Intel One Mono Bold */
+@font-face {
+  font-family: 'IntelOneMono';
+  src: url('/fonts/IntelOneMono-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 应用字体到英文字符 - Regular */
+@font-face {
+  font-family: 'MixedFont';
+  src: url('/fonts/IntelOneMono-Regular.woff2') format('woff2');
+  unicode-range: U+0030-0039, U+0041-005A, U+0061-007A;
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 108%;
+}
+
+/* 应用字体到英文字符 - Medium */
+@font-face {
+  font-family: 'MixedFont';
+  src: url('/fonts/IntelOneMono-Medium.woff2') format('woff2');
+  unicode-range: U+0030-0039, U+0041-005A, U+0061-007A;
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 110%;
+}
+
+/* 应用字体到英文字符 - Bold */
+@font-face {
+  font-family: 'MixedFont';
+  src: url('/fonts/IntelOneMono-Bold.woff2') format('woff2');
+  unicode-range: U+0030-0039, U+0041-005A, U+0061-007A;
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 120%;
+}
+
+:root {
+  font-family: 'MixedFont', 'SourceHanSansSC', system-ui, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color-scheme: light dark;
+  --app-height: 100vh;
+  --app-width: 100vw;
+  --vh: 1vh;
+  --safe-inset-top: 0px;
+  --safe-inset-right: 0px;
+  --safe-inset-bottom: 0px;
+  --safe-inset-left: 0px;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  /* 默认浅色模式颜色 */
+  color: var(--text-primary);
+  background-color: var(--bg-page);
+}
+
+@supports (padding: env(safe-area-inset-top)) {
+  :root {
+    --safe-inset-top: env(safe-area-inset-top);
+    --safe-inset-right: env(safe-area-inset-right);
+    --safe-inset-bottom: env(safe-area-inset-bottom);
+    --safe-inset-left: env(safe-area-inset-left);
+  }
+}
+
+html,
+body {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+html.modal-scroll-locked,
+html.modal-scroll-locked body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.modal-scroll-locked .content-area {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
+.modal-overlay-common {
+  position: fixed;
+  inset: 0;
+  z-index: var(--modal-overlay-z-index, 1100);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(16px + var(--safe-inset-top, env(safe-area-inset-top, 0px)))
+    calc(16px + var(--safe-inset-right, env(safe-area-inset-right, 0px))) 16px
+    calc(16px + var(--safe-inset-left, env(safe-area-inset-left, 0px)));
+  background: var(--modal-overlay-background, var(--overlay-bg));
+}
+
+.modal-panel-common {
+  max-width: 100%;
+  margin-top: auto;
+  margin-bottom: auto;
+}
+
+.modal-footer-common {
+  padding-top: 1rem;
+  padding-bottom: calc(1rem + var(--safe-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+@media (max-height: 350px) {
+  .modal-overlay-common.modal-overlay-short-fullscreen {
+    justify-content: flex-start;
+    padding: var(--safe-inset-top, env(safe-area-inset-top, 0px))
+      var(--safe-inset-right, env(safe-area-inset-right, 0px)) 0
+      var(--safe-inset-left, env(safe-area-inset-left, 0px));
+  }
+
+  .modal-overlay-common.modal-overlay-short-fullscreen > .modal-panel-common {
+    width: 100%;
+    max-width: none;
+    margin-top: 0;
+    margin-bottom: 0;
+    border-radius: 0;
+  }
+
+  .modal-overlay-common.modal-overlay-short-fullscreen .modal-header-common {
+    padding-top: 0.75rem;
+  }
+
+  .modal-overlay-common.modal-overlay-short-fullscreen .modal-footer-common {
+    padding-top: 0.75rem;
+    padding-bottom: calc(0.75rem + var(--safe-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+a {
+  font-weight: 500;
+  color: var(--color-primary);
+  text-decoration: inherit;
+}
+@media (hover: hover) {
+  a:hover {
+    color: var(--color-primary-hover);
+  }
+}
+
+body {
+  margin: 0;
+  display: flex;
+  min-width: 320px;
+  min-height: var(--app-height, 100vh);
+  /* background 由 ::before 伪元素提供，避免遮挡底纹 */
+  color: var(--text-primary);
+  text-shadow: var(--body-text-shadow);
+}
+
+/*
+  宽屏留白区域底纹（::before 伪元素）：
+  - 左右分向：左半屏 -45° 向下，右半屏 45° 向上，形成对称纹理
+  - mask-image 控制纹理可见范围：边缘清晰 → 中间渐隐
+  - 渐变遮罩叠加：两侧深中间淡，强化边缘层次
+  - 内容区由 #app 背景色 + 左右定向阴影覆盖
+*/
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  background-color: var(--bg-page);
+  background-image:
+    /* 渐变遮罩 - 两侧深中间淡（使用calc实现更精确的中间透明区域） */
+    linear-gradient(
+      to right,
+      var(--texture-edge-fade) 0%,
+      var(--color-transparent) calc(50% - 800px),
+      var(--color-transparent) calc(50% + 800px),
+      var(--texture-edge-fade) 100%
+    ),
+    /* 右半屏：45° 向上斜线 */
+    repeating-linear-gradient(
+      45deg,
+      var(--color-transparent),
+      var(--color-transparent) 8px,
+      var(--texture-stripe) 8px,
+      var(--texture-stripe) 12px
+    ),
+    /* 左半屏：45° 向下斜线 */
+    repeating-linear-gradient(
+      -45deg,
+      var(--color-transparent),
+      var(--color-transparent) 8px,
+      var(--texture-stripe) 8px,
+      var(--texture-stripe) 12px
+    );
+  background-size:
+    100% 100%,
+    50% 100%,
+    50% 100%;
+  background-position:
+    0 0,
+    100% 0,
+    0 0;
+  background-repeat: no-repeat;
+  /* 纹理可见区域：与渐变遮罩匹配，使用calc实现更精确的中间透明区域 */
+  -webkit-mask-image: linear-gradient(
+    to right,
+    var(--texture-mask-solid) 0%,
+    var(--color-transparent) calc(50% - 800px),
+    var(--color-transparent) calc(50% + 800px),
+    var(--texture-mask-solid) 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    var(--texture-mask-solid) 0%,
+    var(--color-transparent) calc(50% - 800px),
+    var(--color-transparent) calc(50% + 800px),
+    var(--texture-mask-solid) 100%
+  );
+}
+
+/* 暗色模式底纹（必须在基础 body::before 之后，确保覆盖） */
+@media (prefers-color-scheme: dark) {
+  body::before {
+    background-image:
+      /* 渐变遮罩 - 两侧深中间淡（使用calc实现更精确的中间透明区域） */
+      linear-gradient(
+        to right,
+        var(--texture-edge-fade) 0%,
+        var(--color-transparent) calc(50% - 800px),
+        var(--color-transparent) calc(50% + 800px),
+        var(--texture-edge-fade) 100%
+      ),
+      /* 右半屏：45° 向上斜线 */
+      repeating-linear-gradient(
+        45deg,
+        var(--color-transparent),
+        var(--color-transparent) 8px,
+        var(--texture-stripe) 8px,
+        var(--texture-stripe) 12px
+      ),
+      /* 左半屏：45° 向下斜线 */
+      repeating-linear-gradient(
+        -45deg,
+        var(--color-transparent),
+        var(--color-transparent) 8px,
+        var(--texture-stripe) 8px,
+        var(--texture-stripe) 12px
+      );
+  }
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: var(--tap-highlight-color);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid var(--border-primary);
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: var(--bg-container);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    border-color 0.25s,
+    background-color 0.25s;
+}
+@media (hover: hover) {
+  button:hover {
+    border-color: var(--component-button-hover-border);
+    background-color: var(--bg-button-hover);
+    color: var(--text-button-hover);
+  }
+}
+button:focus,
+button:focus-visible {
+  outline: none;
+}
+
+/* 弹框关闭按钮 - 浅红色方形边框透明背景 */
+.close-btn {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-transparent);
+  border: 1px solid var(--close-btn-border);
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--close-btn-color);
+  cursor: pointer;
+  line-height: 0;
+  padding: 0;
+  flex-shrink: 0;
+  transition: all 0.2s;
+}
+
+@media (hover: hover) {
+  .close-btn:hover {
+    background: var(--close-btn-hover-bg);
+    border-color: var(--close-btn-hover-border);
+    color: var(--close-btn-hover-color);
+  }
+}
+
+.card {
+  padding: 2em;
+}
+
+#app {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0;
+  /* Android：由 FmoSystemUi 插件设置 CSS 变量；iOS/Web：使用 env(safe-area-inset-*) */
+  padding-top: var(--safe-inset-top, env(safe-area-inset-top, 0px));
+  /* 底部安全区由底部导航和固定元素各自消费，根容器不再重复占位 */
+  padding-bottom: 0;
+  padding-left: var(--safe-inset-left, env(safe-area-inset-left, 0px));
+  padding-right: var(--safe-inset-right, env(safe-area-inset-right, 0px));
+  text-align: left;
+  background-color: var(--bg-page);
+  /* 宽屏下左右边缘阴影，勾勒内容区边界，与两侧留白形成层次 */
+  /* 阴影范围与渐变遮罩边界对齐（calc(50% - 800px) 约等于内容区边缘） */
+  box-shadow:
+    -24px 0 48px 0 var(--app-edge-shadow),
+    24px 0 48px 0 var(--app-edge-shadow);
+}
+
+/* 暗色模式 #app 阴影覆盖（必须在基础 #app 之后） */
+@media (prefers-color-scheme: dark) {
+  #app {
+    box-shadow:
+      -24px 0 48px 0 var(--app-edge-shadow),
+      24px 0 48px 0 var(--app-edge-shadow);
+  }
+}
+
+/* Capacitor 移动端优化：禁止文本选择和长按菜单，提升 App 体验 */
+@media screen and (max-width: 760px) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: auto;
+    user-select: auto;
+  }
+}
