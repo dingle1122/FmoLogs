@@ -15,6 +15,9 @@
             {{ srv.url }}
           </option>
         </select>
+        <button type="button" class="fmo-btn fmo-btn-sm add-srv-btn" @click="showAddServer = true">
+          + {{ t('common.actions.add') }}
+        </button>
       </div>
     </section>
 
@@ -39,6 +42,19 @@
           />
         </div>
       </div>
+
+      <div class="quick-cmd-row">
+        <button
+          v-for="cmd in quickCommands"
+          :key="cmd"
+          type="button"
+          class="fmo-btn fmo-btn-sm quick-cmd-btn"
+          @click="commandText = cmd"
+        >
+          {{ cmd }}
+        </button>
+      </div>
+
       <div class="send-footer">
         <button
           type="button"
@@ -64,18 +80,47 @@
         </button>
       </div>
       <div v-if="history.length === 0" class="empty-tip">{{ t('common.status.empty') }}</div>
-      <div v-else class="history-list">
-        <div v-for="(item, idx) in history" :key="`${item.timestamp}-${idx}`" class="history-item">
-          <div class="history-top">
-            <span class="history-type" :class="`type-${item.operationType}`">
-              {{ item.type }}
-            </span>
-            <span class="history-time">{{ item.timestamp }}</span>
+      <div v-else class="timeline-list">
+        <div v-for="(item, idx) in history" :key="`${item.timestamp}-${idx}`" class="timeline-item">
+          <span class="timeline-dot" :class="`dot-${item.operationType}`"></span>
+          <div class="timeline-body">
+            <div class="history-top">
+              <span class="history-type">{{ item.type }}</span>
+              <span class="history-time">{{ item.timestamp }}</span>
+            </div>
+            <div class="history-msg">{{ item.message }}</div>
           </div>
-          <div class="history-msg">{{ item.message }}</div>
         </div>
       </div>
     </section>
+
+    <BaseModal
+      :visible="showAddServer"
+      :title="t('common.actions.add')"
+      max-width="420px"
+      @close="showAddServer = false"
+    >
+      <input
+        v-model.trim="newServerUrl"
+        type="text"
+        class="fmo-input"
+        placeholder="wss://example.com/api/ws"
+      />
+      <template #footer>
+        <div class="send-footer">
+          <button type="button" class="fmo-btn" @click="showAddServer = false">
+            {{ t('common.actions.cancel') }}
+          </button>
+          <button
+            type="button"
+            class="fmo-btn fmo-btn-primary add-srv-btn"
+            @click="handleAddServer"
+          >
+            {{ t('common.actions.save') }}
+          </button>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -85,8 +130,8 @@ import type { AprsHistoryRecord, AprsServerItem } from '@fmologs/app-data'
 import { useBridge } from '@/bridge'
 import { t } from '@/i18n'
 import { getPlatform } from '@/platform'
+import { BaseModal, CallsignInput, useToast } from '@/ui/primitives'
 import { calculateAPRS } from './core/aprsPasscode'
-import { CallsignInput, useToast } from '@/ui/primitives'
 
 const bridge = useBridge()
 const toast = useToast()
@@ -95,15 +140,34 @@ const servers = ref<AprsServerItem[]>([])
 const activeServerId = ref('default')
 const history = ref<AprsHistoryRecord[]>([])
 const sending = ref(false)
+const showAddServer = ref(false)
+const newServerUrl = ref('')
 
 const fromCallsign = ref('')
 const toCallsign = ref('')
 const commandText = ref('')
 
+const quickCommands = ['PREV', 'NEXT', 'STATUS', 'REBOOT']
 const nativeAvailable = computed(() => getPlatform().aprs.isAvailable())
 
 async function onServerChange() {
   await bridge.appData.aprs.setActiveServerId(activeServerId.value)
+}
+
+async function handleAddServer() {
+  if (!newServerUrl.value) return
+  const next: AprsServerItem = {
+    id: `srv_${Date.now()}`,
+    url: newServerUrl.value,
+    isDefault: false
+  }
+  const updated = [...servers.value, next]
+  await bridge.appData.aprs.saveServerList(updated)
+  servers.value = updated
+  activeServerId.value = next.id
+  await bridge.appData.aprs.setActiveServerId(next.id)
+  newServerUrl.value = ''
+  showAddServer.value = false
 }
 
 async function handleSend() {
@@ -213,6 +277,11 @@ onMounted(async () => {
   flex: 1;
 }
 
+.add-srv-btn {
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
 .form-grid {
   display: flex;
   flex-wrap: wrap;
@@ -231,6 +300,17 @@ onMounted(async () => {
   color: var(--text-secondary);
 }
 
+.quick-cmd-row {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.quick-cmd-btn {
+  margin-right: 6px;
+  margin-bottom: 4px;
+}
+
 .send-footer {
   margin-top: 12px;
   display: flex;
@@ -242,12 +322,43 @@ onMounted(async () => {
   font-size: 0.86rem;
 }
 
-.history-item {
+.timeline-item {
+  display: flex;
+  align-items: flex-start;
   padding: 8px 10px;
   border-radius: 8px;
   margin-bottom: 6px;
   background: var(--theme-surface-subtle);
   border: 1px solid var(--border-secondary);
+}
+
+.timeline-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-top: 5px;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.dot-send {
+  background: var(--component-timeline-dot-send-bg);
+  box-shadow: 0 0 0 3px var(--component-timeline-dot-send-ring);
+}
+
+.dot-success {
+  background: var(--component-timeline-dot-success-bg);
+  box-shadow: 0 0 0 3px var(--component-timeline-dot-success-ring);
+}
+
+.dot-fail {
+  background: var(--component-timeline-dot-fail-bg);
+  box-shadow: 0 0 0 3px var(--component-timeline-dot-fail-ring);
+}
+
+.timeline-body {
+  flex: 1;
+  min-width: 0;
 }
 
 .history-top {
