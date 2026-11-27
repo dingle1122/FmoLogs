@@ -106,7 +106,7 @@ FmoLogs/
 │       ├── src/
 │       │   ├── index.ts
 │       │   ├── storagePort.ts           # IKeyValueStorage
-│       │   ├── preferences/             # 音量、播放状态、老朋友今日优先、ViewScope
+│       │   ├── preferences/             # 音量、播放状态、老朋友今日优先、ViewScope、语言偏好（locale）
 │       │   ├── navigation/              # 自定义菜单排序与显隐
 │       │   ├── theme/                   # 自定义主题预设管理与 CSS 校验
 │       │   ├── dashboard/               # Dashboard 布局与 LEGACY_DASHBOARD_* 迁移
@@ -117,6 +117,7 @@ FmoLogs/
 │   └── check-chrome51-dist.mjs          # 构建产物 Chrome 51 语法/CSS 扫描门禁
 └── src/
     ├── bridge/                          # 统一装配 qso-core + adapter-fmo + app-data + platform 钩子
+    ├── i18n/                            # 国际化实例、语言解析、Chrome 51 安全格式化与 locales/{zh-CN,en-US}
     ├── layout/                          # AppShell、AppHeader、MobileBottomNav、QuickNavDrawer、PullToRefresh
     ├── ui/                              # primitives/（含返回键支持）、qso/、source/
     ├── features/                        # logs/、settings/、dashboard/、realtime/、aprs/、messages/、sstv/、misc/
@@ -423,13 +424,80 @@ export interface EngineHostHooks {
 ### Phase 3：`src/bridge` 桥接层与存量逻辑替换
 - **工作项**：
   - 实现 `src/bridge/`（注入 `EngineHostHooks`、收口 `FmoMicrophone`、暴露响应式 Composables 与双作用域 `ViewScope`）。
+  - 落地 `src/i18n/` 基础设施，并在 `@fmologs/app-data/preferences` 补齐 `locale` 持久化与 `useLocale` 响应式切换（详见第八章）。
   - 用 Bridge 替换旧 `db.js` / `settingsStore.ts` / `syncStore.ts` / `speakingStore.ts`；修正 UTC 筛选 Bug；彻底移除 `window.location.reload()`。
-- **验收标准（DoD）**：旧库自动迁移在真实浏览器与单测中无损跑通；多地址同步与切换无页面重载；全量 `lint` + `typecheck` + `test` + `build` + Chrome 51 产物扫描通过。
+- **验收标准（DoD）**：旧库自动迁移在真实浏览器与单测中无损跑通；多地址同步与切换无页面重载；语言切换与持久化可用；全量 `lint` + `typecheck` + `test` + `build` + Chrome 51 产物扫描通过。
 
 ### Phase 4：Tailwind v3、展示组件化、自定义菜单排序、页面重建与收尾清理
 - **工作项**：
   - 配置 Chrome 51 安全版 Tailwind v3 与 `colors.css` 主题变量兼容层。
   - 落地 `src/ui/{primitives,qso,source}`（含 Android 返回键支持）与 `src/layout/`（全新 `AppShell` 替代原 `MainLayout.vue`）。
-  - 落地 `navRegistry.ts` 与设置页自定义菜单排序 UI；对照 `_legacy/src/` 完成全部业务页面（`logs` / `settings` / `dashboard` / `realtime` / `aprs` / `messages` / `sstv` / `misc`）模块化重建。
+  - 落地 `navRegistry.ts`（使用 `titleKey` 对接 i18n）与设置页自定义菜单排序、语言切换 UI；对照 `_legacy/src/` 完成全部业务页面（`logs` / `settings` / `dashboard` / `realtime` / `aprs` / `messages` / `sstv` / `misc`）模块化重建，页面文案统一走 `t()`。
   - 对照功能清单确认无遗漏后，**彻底删除 `_legacy/` 目录**。
-- **验收标准（DoD）**：`_legacy/` 已清理；老用户数据自动迁移与自定义 CSS 主题正常生效；移动端/桌面端菜单自定义排序与溢出折叠正常；全量 `lint` + `typecheck` + `test` + `build` + `check-chrome51-dist.mjs` 全部通过，准备推送发布 `v2.0.0`。
+- **验收标准（DoD）**：`_legacy/` 已清理；老用户数据自动迁移与自定义 CSS 主题正常生效；移动端/桌面端菜单自定义排序与溢出折叠正常；中/英文（`zh-CN` / `en-US`）切换无刷新生效且无明显硬编码残留；全量 `lint` + `typecheck` + `test` + `build` + `check-chrome51-dist.mjs` 全部通过，准备推送发布 `v2.0.0`。
+
+---
+
+## 八、补充规范：国际化（i18n）支持方案
+
+为在不破坏四层解耦架构、**Chrome 51 兼容底线**与 **Tauri CSP 安全策略**的前提下支持多语言，补充如下国际化规范。
+
+### 1. 目标与支持范围
+- **首批语言**：简体中文（`zh-CN`，基准与兜底语言）+ 英文（`en-US`）；架构上支持后续零侵入扩展繁体中文、日文等语言包。
+- **默认策略**：默认 `auto`（根据 `navigator.languages` / `navigator.language` 自动匹配，未命中时回退至 `zh-CN`），支持用户在设置页随时无刷新切换并持久化。
+- **无重载切换**：切换语言时实时响应式更新全部 UI 文案、路由标题与 `<html lang="...">`，严禁依赖 `window.location.reload()`。
+
+### 2. 分层职责边界（严格遵循四层架构）
+
+| 层次 | 位置 | i18n 职责约定 |
+| --- | --- | --- |
+| **1. 核心与插件包** | `packages/core`、`packages/adapter-fmo` | **零 i18n 框架依赖、零面向用户的自然语言硬编码**。错误与校验反馈统一暴露结构化 `code`（如 `ERR_WS_TIMEOUT`、`ERR_INVALID_CALLSIGN`）与 `params`，由展示层映射翻译；`IQsoExporter` 等元数据通过 `id` 或可选 `labelKey` 交由展示层本地化。领域数据（呼号、网格、UTC 日期、标准 `freqHz`）保持语言无关。 |
+| **2. 应用数据层** | `packages/app-data/src/preferences/` | 新增 `locale: LocalePreference`（`'auto' | 'zh-CN' | 'en-US'`，默认 `'auto'`）持久化字段，与其他偏好统一存储，跨 Web / Capacitor / Tauri 一致生效。 |
+| **3. 国际化模块与桥接层** | `src/i18n/`、`src/bridge/` | 维护 `i18n` 实例、语言解析/回退、类型安全的字典加载、Chrome 51 安全格式化工具，以及 `useLocale()` 组合式 API（负责读写 `app-data` 偏好并同步 `document.documentElement.lang`）。 |
+| **4. 展示层与配置** | `src/router/`、`src/layout/`、`src/ui/`、`src/features/` | 所有可见文案统一通过 `t('namespace.key', params)` 渲染；`navRegistry.ts` 与路由 `meta` 使用 `titleKey` 替代硬编码中文标题；在设置页提供语言选择器。 |
+
+### 3. 技术选型与 Chrome 51 / Tauri CSP 兼容约束
+- **依赖方案**：优先采用 **`vue-i18n@^9`**（Composition API 模式：`legacy: false`、`globalInjection: false` 或按需 `useI18n()`）。
+- **禁用运行时动态编译（硬性要求）**：
+  - Tauri CSP 禁止 `unsafe-eval`，且 Chrome 51 环境应尽量避免运行时模板解析。
+  - 若使用 `vue-i18n`，需通过 `@intlify/unplugin-vue-i18n` 在构建期预编译语言包，或使用纯静态消息对象 + 构建期编译，确保产物中**不含 `new Function` / `eval`**（纳入 `scripts/check-chrome51-dist.mjs` 扫描范围）。
+  - 备选轻量化方案：若后续评估 `vue-i18n` 产物体积或 Chrome 51 语法降级成本过高，可在 `src/i18n/` 以相同接口契约（`t(key, params)` + `locale` ref）实现零依赖轻量引擎，展示层调用代码零改动。
+- **日期 / 数字 / 相对时间格式化兼容**：
+  - **禁止直接使用 Chrome 51 尚未支持的 Intl API**（如 `Intl.RelativeTimeFormat`、`Intl.ListFormat`、`Intl.Segmenter`）。
+  - 统一经由 `src/i18n/format.ts` 封装：日期时间与数字可使用 Chrome 51 原生支持的 `Intl.DateTimeFormat` / `Intl.NumberFormat`（带 `try/catch` 回退），相对时间（如“3 分钟前” / “3m ago”）通过字典键 + 算术换算实现。
+
+### 4. 目录结构与类型安全约束
+
+```text
+src/i18n/
+├── index.ts                # 初始化 i18n、resolveLocale('auto')、setLocale()
+├── format.ts               # Chrome 51 安全的日期/时间/频率/相对时间格式化
+├── types.ts                # SupportedLocale、LocalePreference、MessageSchema（以 zh-CN 为基准派生）
+└── locales/
+    ├── zh-CN/              # 基准语言（Fallback Locale），按业务域拆分避免单文件膨胀
+    │   ├── index.ts
+    │   ├── common.ts       # 通用按钮、状态、时间单位、分页、确认弹窗
+    │   ├── nav.ts          # 菜单与路由标题（对应 navRegistry.ts 的 titleKey）
+    │   ├── logs.ts         # 通联日志列表、筛选、导入导出、迁移提示
+    │   ├── dashboard.ts    # Dashboard 卡片与统计文案
+    │   ├── realtime.ts     # 实时发言、台站、音频、地图导入
+    │   ├── settings.ts     # 设置页、数据源、主题、菜单排序、语言设置
+    │   ├── aprs.ts         # APRS 遥控与历史
+    │   ├── messages.ts     # 消息页
+    │   ├── sstv.ts         # SSTV 编解码与历史
+    │   ├── misc.ts         # 关于页、更新提示等
+    │   └── errors.ts       # Core / 插件结构化 errorCode 到本地化文案的映射
+    └── en-US/              # 结构与 zh-CN 严格对齐，受 TypeScript satisfies MessageSchema 约束
+        └── ...
+```
+
+- **编译期防漏翻**：`en-US` 及后续新增语言包必须通过 TypeScript 类型约束（`satisfies MessageSchema`），确保 `npm run typecheck` 自动拦截缺失键、多余键或嵌套结构不一致问题。
+
+### 5. 特殊场景约定
+1. **网格逆地理编码（`src/services/gridService.ts`）**：中文省市逆地理编码属于宿主层能力；在 `zh-CN` 下按既有逻辑展示中文归属地，在非中文语言下若无对应英文地名数据，优先展示 Maidenhead 网格坐标（避免在英文界面混入突兀的中文地名）。
+2. **自定义菜单与用户数据**：用户自定义的菜单顺序/显隐只存菜单 `id`（不持久化翻译后的标题文本），切换语言时菜单名称自动跟随 `navRegistry.ts` 的 `titleKey` 更新。
+3. **Android 原生层文案**：`NativeEventsService` 等原生前台通知栏标题暂保留独立处理；后续如需要同步语言，可通过 `EngineHostHooks` / Capacitor 插件在启动与切换语言时将本地化标题传入原生层。
+4. **实施切入点**：
+   - **Phase 2**：`packages/adapter-fmo` 与 `packages/core` 新增错误场景统一使用结构化错误码，不新增面向用户的硬编码中文报错。
+   - **Phase 3**：在 `@fmologs/app-data/preferences` 补齐 `locale` 字段，搭建 `src/i18n/`、`src/i18n/format.ts` 与 `useLocale()`。
+   - **Phase 4**：组件库、`navRegistry.ts` 与所有重建页面自始采用 `t()` 编写，同步补齐 `zh-CN` 与 `en-US` 字典并在设置页开放语言切换入口，避免后期二次大面积抽离文案。

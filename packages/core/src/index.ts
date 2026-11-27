@@ -46,7 +46,7 @@ export {
   type DailyIndexComparable
 } from './domain/qso/analytics'
 
-// Engine: EventBus
+// Engine: EventBus, SpeakingTracker & QsoEngine
 export {
   CoreEventBus,
   type CoreEventMap,
@@ -58,6 +58,13 @@ export {
   type SyncFinishedEvent,
   type SyncProgressEvent
 } from './engine/eventBus'
+export { SpeakingWindowTracker, type SpeakingHistoryItem } from './engine/speakingTracker'
+export { QsoEngine, type ExportRunResult, type QsoEngineOptions } from './engine/qsoEngine'
+
+// Connection & Sync
+export { SourceConnectionManager } from './connection/connectionManager'
+export { SyncOrchestrator, type SyncSourceOptions } from './sync/syncOrchestrator'
+export { PluginRegistry } from './plugins/registry'
 
 // Storage
 export type { IQsoStorage, QsoExportFilter } from './storage/interfaces'
@@ -91,7 +98,9 @@ export type {
   NativeEventsBridge,
   ParsedImportChunk,
   PluginRegisterApi,
-  SourceClientFactory
+  SourceClientFactory,
+  SyncPullContext,
+  SyncPullResult
 } from './plugins/types'
 export { AdifFormatter, AdifParser, type SimpleAdif } from './plugins/adif/adifCodec'
 export {

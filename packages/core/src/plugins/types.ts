@@ -9,6 +9,20 @@ import type {
   StandardQsoRecord
 } from '../domain/qso/types'
 
+export interface SyncPullContext {
+  source: SourceConfig
+  cursor?: Record<string, unknown>
+  fullSync?: boolean
+  onProgress?: (current: number, total: number, message?: string) => void
+}
+
+export interface SyncPullResult {
+  records: RawQsoInput[]
+  dedupPolicy?: DedupPolicyId
+  sourceUid?: string
+  nextCursor?: Record<string, unknown>
+}
+
 export interface ISourceClient {
   readonly sourceId: string
   readonly type: SourceType
@@ -18,6 +32,8 @@ export interface ISourceClient {
   connect(): Promise<void>
   disconnect(): Promise<void>
   dispose(): Promise<void>
+  pullQsoLogs?(ctx: SyncPullContext): Promise<SyncPullResult>
+  probeHealth?(): Promise<void>
 }
 
 export interface IQsoExporter {
