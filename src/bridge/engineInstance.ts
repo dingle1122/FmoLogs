@@ -114,6 +114,10 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
           if (normalized.length > 0) {
             engine.speaking.hydrate(ev.sourceId, normalized)
             speakingVersion.value++
+            if (!hooks.nativeEventsBridge?.isNativeManaged) {
+              const items = engine.speaking.getHistory(ev.sourceId, ev.timestamp)
+              void appData.speakingHistory.save(ev.sourceId, items, ev.timestamp).catch(() => {})
+            }
           }
         } else if (ev.kind === 'station') {
           engine.events.emit('realtime:station', {

@@ -477,6 +477,57 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     expect(res.data).toEqual(mockBytes)
     expect(listenerAdded).toBe(1)
     expect(listenerRemoved).toBe(1)
+
+    // 3. 回归测试：POST 挂起期间提前收到 error 进度且随后 POST 返回 405，不产生 UnhandledPromiseRejection
+    const client3Sockets: MockWebSocket[] = []
+    const client3 = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url) => {
+        const ws = new MockWebSocket(url)
+        client3Sockets.push(ws)
+        return ws
+      },
+      serverInfoPollIntervalMs: 60_000
+    })
+    await client3.connect()
+    const eventsWs3 = client3Sockets.find((s) => s.url.endsWith('/events'))!
+    eventsWs3.open()
+
+    let unhandledCalled = false
+    const onUnhandled = () => {
+      unhandledCalled = true
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const raceHooks: EngineHostHooks = {
+        httpFetch: async () => {
+          eventsWs3.receive({
+            type: 'qso',
+            subType: 'progress',
+            data: { stage: 'export', percent: 10, error: true }
+          })
+          await new Promise((r) => setTimeout(r, 10))
+          return { status: 405, ok: false } as Response
+        },
+        downloadBinary: async () => ({
+          data: mockBytes,
+          headers: { 'content-disposition': 'attachment; filename="fallback.db"' }
+        }),
+        saveFile: async () => undefined
+      }
+      const raceRes = await downloadFmoBackup({
+        host: '192.168.1.10',
+        protocol: 'ws',
+        hooks: raceHooks,
+        client: client3
+      })
+      await new Promise((r) => setTimeout(r, 10))
+      expect(raceRes.mode).toBe('legacy')
+      expect(unhandledCalled).toBe(false)
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+      await client3.dispose()
+    }
+
     await client2.dispose()
   })
 

@@ -218,13 +218,22 @@ async function nativeHttpFetch(input: RequestInfo | URL, init?: RequestInit): Pr
     data: init?.body,
     responseType: 'text'
   })
-  const textBody = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '')
+  const textBody =
+    res.data == null ? '' : typeof res.data === 'string' ? res.data : JSON.stringify(res.data)
   const ok = res.status >= 200 && res.status < 300
+  const safeHeaders = new Headers()
+  for (const [k, v] of Object.entries(res.headers || {})) {
+    try {
+      safeHeaders.append(k, String(v))
+    } catch {
+      /* ignore invalid native header name/value */
+    }
+  }
   return {
     ok,
     status: res.status,
     statusText: String(res.status),
-    headers: new Headers(res.headers || {}),
+    headers: safeHeaders,
     text: async () => textBody,
     json: async () => (typeof res.data === 'string' ? JSON.parse(res.data) : res.data)
   } as Response

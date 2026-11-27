@@ -148,6 +148,8 @@ export async function downloadFmoBackup(
   const waiter = client
     ? waitForExportProgress(client, firstProgressTimeoutMs, exportCompleteTimeoutMs, onProgress)
     : null
+  // 预挂空 catch，防止 POST 挂起期间提前 reject 且后续走 legacy 分支时触发 UnhandledPromiseRejection
+  waiter?.promise.catch(() => {})
 
   try {
     if (hooks.triggerNoCorsPost) {
