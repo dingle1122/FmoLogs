@@ -43,7 +43,7 @@ export interface ExportRunResult {
 }
 
 const DEFAULT_HOST_HOOKS: EngineHostHooks = {
-  httpFetch: (...args) => fetch(...args),
+  httpFetch: (input, init) => fetch(input, init),
   async downloadBinary(url: string) {
     const res = await fetch(url)
     if (!res.ok) {

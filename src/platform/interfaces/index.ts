@@ -6,3 +6,9 @@ export type { IEventsService, EventsConnectConfig } from './IEventsService'
 export type { IGridService } from './IGridService'
 export type { ILocationService } from './ILocationService'
 export type { IStorageService } from './IStorageService'
+export type {
+  IMicrophoneService,
+  MicrophoneDevice,
+  MicrophonePcmPayload
+} from './IMicrophoneService'
+export type { AppVersionInfo, IUpdateService, UpdateProgressPayload } from './IUpdateService'

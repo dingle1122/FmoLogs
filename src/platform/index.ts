@@ -6,7 +6,9 @@ import type {
   IEventsService,
   IGridService,
   ILocationService,
-  IStorageService
+  IMicrophoneService,
+  IStorageService,
+  IUpdateService
 } from './interfaces'
 import { createWebPlatform } from './web'
 import { createNativePlatform } from './native-capacitor'
@@ -20,6 +22,8 @@ export interface Platform {
   background: IBackgroundService
   location: ILocationService
   storage: IStorageService
+  microphone: IMicrophoneService
+  updater: IUpdateService
   capabilities: ICapabilities
 }
 
@@ -54,7 +58,9 @@ export type {
   IEventsService,
   IGridService,
   ILocationService,
-  IStorageService
+  IMicrophoneService,
+  IStorageService,
+  IUpdateService
 }
 
 export { getEffectivePlatform, isAndroidNativeRuntimeAvailable } from './runtime'
