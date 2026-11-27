@@ -5,8 +5,13 @@ export const PREF_KEYS = {
   AUDIO_VOLUME: 'fmo_audio_volume',
   AUDIO_PLAYING: 'fmo_audio_playing',
   PRIORITIZE_TODAY: 'fmo_prioritize_today',
-  VIEW_SCOPE: 'fmo_view_scope'
+  VIEW_SCOPE: 'fmo_view_scope',
+  LOCALE: 'fmo_locale'
 } as const
+
+export const LOCALE_PREFERENCES = ['auto', 'zh-CN', 'en-US'] as const
+export type LocalePreference = (typeof LOCALE_PREFERENCES)[number]
+export const LocalePreferenceSchema = z.enum(LOCALE_PREFERENCES)
 
 export const ViewScopeSchema = z.object({
   primarySourceId: z.string().min(1).nullable(),
@@ -21,6 +26,7 @@ export interface PreferencesState {
   audioPlaying: boolean
   prioritizeToday: boolean
   viewScope: ViewScopeState
+  locale: LocalePreference
 }
 
 export const DEFAULT_VIEW_SCOPE: ViewScopeState = {
@@ -95,13 +101,26 @@ export class PreferencesRepository {
     return normalized
   }
 
+  async getLocale(): Promise<LocalePreference> {
+    const raw = await this.storage.getItem(PREF_KEYS.LOCALE)
+    const parsed = LocalePreferenceSchema.safeParse(raw)
+    return parsed.success ? parsed.data : 'auto'
+  }
+
+  async setLocale(locale: LocalePreference): Promise<LocalePreference> {
+    const parsed = LocalePreferenceSchema.parse(locale)
+    await this.storage.setItem(PREF_KEYS.LOCALE, parsed)
+    return parsed
+  }
+
   async loadAll(): Promise<PreferencesState> {
-    const [audioVolume, audioPlaying, prioritizeToday, viewScope] = await Promise.all([
+    const [audioVolume, audioPlaying, prioritizeToday, viewScope, locale] = await Promise.all([
       this.getAudioVolume(),
       this.getAudioPlaying(),
       this.getPrioritizeToday(),
-      this.getViewScope()
+      this.getViewScope(),
+      this.getLocale()
     ])
-    return { audioVolume, audioPlaying, prioritizeToday, viewScope }
+    return { audioVolume, audioPlaying, prioritizeToday, viewScope, locale }
   }
 }

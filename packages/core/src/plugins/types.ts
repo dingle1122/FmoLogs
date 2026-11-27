@@ -39,6 +39,7 @@ export interface ISourceClient {
 export interface IQsoExporter {
   readonly id: string
   readonly label: string
+  readonly labelKey?: string
   readonly extension: string
   readonly mimeType: string
   export(
@@ -56,6 +57,7 @@ export interface ParsedImportChunk {
 export interface IQsoImporter {
   readonly id: string
   readonly label: string
+  readonly labelKey?: string
   readonly extensions: string[]
   parse(
     input: Uint8Array | ArrayBuffer | string,

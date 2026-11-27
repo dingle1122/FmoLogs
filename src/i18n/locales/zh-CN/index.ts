@@ -1,0 +1,25 @@
+import { aprs } from './aprs'
+import { common } from './common'
+import { dashboard } from './dashboard'
+import { errors } from './errors'
+import { logs } from './logs'
+import { messages } from './messages'
+import { misc } from './misc'
+import { nav } from './nav'
+import { realtime } from './realtime'
+import { settings } from './settings'
+import { sstv } from './sstv'
+
+export const zhCN = {
+  common,
+  nav,
+  logs,
+  dashboard,
+  realtime,
+  settings,
+  aprs,
+  messages,
+  sstv,
+  misc,
+  errors
+} as const

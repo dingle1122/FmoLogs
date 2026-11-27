@@ -3,8 +3,9 @@ export const QSO_CORE_VERSION = '2.0.0'
 // Domain: Grid
 export { normalizeGrid, validateGrid, type GridValidation } from './domain/qso/gridValidator'
 
-// Domain: Types & Schema
+// Domain: Types, Errors & Schema
 export * from './domain/qso/types'
+export { CoreError, isCoreError, type CoreErrorCode } from './domain/qso/errors'
 export {
   DEFAULT_FUTURE_TOLERANCE_SECONDS,
   MAX_UNIX_TIMESTAMP_32,

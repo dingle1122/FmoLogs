@@ -9,6 +9,7 @@ export {
   getUtcDateRangePreset,
   useAppData,
   useBridge,
+  useLocale,
   useQsoLogs,
   useQsoStats,
   useRealtimeSpeaking,

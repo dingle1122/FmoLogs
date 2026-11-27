@@ -18,6 +18,7 @@ import type { AppDataStore, IKeyValueStorage } from '@fmologs/app-data'
 import { createBridgeAppData } from './appDataHost'
 import { bindHostLifecycleProbes, createHostHooks } from './hostHooks'
 import { createViewScopeController, type ViewScopeController } from './viewScope'
+import { setLocalePreference } from '@/i18n'
 
 export interface BridgeContext {
   readonly engine: QsoEngine
@@ -169,6 +170,8 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
         sources.value = list
         wireFmoRealtimeClients()
         await viewScope.hydrate(list)
+        const savedLocale = await appData.preferences.getLocale()
+        setLocalePreference(savedLocale)
         initialized.value = true
       } catch (err) {
         migrationState.status = 'error'

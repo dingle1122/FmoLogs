@@ -159,6 +159,30 @@ const forbiddenLegacyJsPatterns = [
   { name: 'Optional chaining (?.)', regex: /\?\.(?!\d)/g }
 ]
 
+// 4. Tauri CSP 安全检查：业务产物禁止包含 new Function / eval（排除 vendor 与 polyfills）
+const forbiddenCspPatterns = [
+  { name: 'Dynamic eval() (violates Tauri CSP)', regex: /\beval\s*\(/g },
+  { name: 'new Function() (violates Tauri CSP)', regex: /\bnew\s+Function\s*\(/g }
+]
+
+const appJsFiles = files.filter(
+  (f) => f.endsWith('.js') && !f.startsWith('polyfills-') && !f.startsWith('vendor-')
+)
+
+for (const file of appJsFiles) {
+  const fullPath = path.join(assetsDir, file)
+  const raw = fs.readFileSync(fullPath, 'utf8')
+  const stripped = stripStringsCommentsAndRegex(raw)
+  for (const rule of forbiddenCspPatterns) {
+    rule.regex.lastIndex = 0
+    const match = rule.regex.exec(stripped)
+    if (match) {
+      const snippet = stripped.slice(Math.max(0, match.index - 20), match.index + 40)
+      errors.push(`[CSP] ${file} 命中禁用动态执行语法 "${rule.name}": ${snippet}`)
+    }
+  }
+}
+
 for (const file of legacyJsFiles) {
   // polyfills-legacy 由 plugin-legacy 生成，跳过自身检测
   if (file.startsWith('polyfills-legacy-')) continue

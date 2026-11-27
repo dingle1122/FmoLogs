@@ -7,6 +7,7 @@ import {
   type SpeakingHistoryItem
 } from '@fmologs/qso-core'
 import { getBridge, type BridgeContext } from './engineInstance'
+import { setLocalePreference, useI18nState, type LocalePreference } from '@/i18n'
 
 export type UtcDateRangePreset =
   | 'all'
@@ -253,5 +254,28 @@ export function useRealtimeSpeaking(ctx?: BridgeContext) {
     currentPrimarySpeaking,
     primaryHistory,
     dispose: unsub
+  }
+}
+
+export function useLocale(ctx?: BridgeContext) {
+  const bridge = useBridge(ctx)
+  const i18n = useI18nState()
+
+  async function setLocale(pref: LocalePreference): Promise<void> {
+    await bridge.appData.preferences.setLocale(pref)
+    setLocalePreference(pref)
+  }
+
+  async function loadLocale(): Promise<void> {
+    const saved = await bridge.appData.preferences.getLocale()
+    setLocalePreference(saved)
+  }
+
+  return {
+    locale: i18n.locale,
+    preference: i18n.preference,
+    t: i18n.t,
+    setLocale,
+    loadLocale
   }
 }

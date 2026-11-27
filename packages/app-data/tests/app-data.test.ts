@@ -26,6 +26,11 @@ describe('@fmologs/app-data 私有业务数据层', () => {
     })
     expect(savedScope.selectedSourceIds).toEqual(['src-1', 'src-2'])
     expect(await appData.preferences.getViewScope()).toEqual(savedScope)
+
+    // locale 偏好默认 auto，支持切换并持久化
+    expect(await appData.preferences.getLocale()).toBe('auto')
+    expect(await appData.preferences.setLocale('en-US')).toBe('en-US')
+    expect(await appData.preferences.getLocale()).toBe('en-US')
   })
 
   it('navigation 自定义菜单排序、新增自动补齐、固定可见与一键恢复默认', async () => {
