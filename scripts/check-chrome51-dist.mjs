@@ -54,11 +54,35 @@ for (const file of cssFiles) {
   }
 }
 
-// 3. Legacy JS 兼容性检查（剥离字符串和注释后扫描现代操作符残留）
-function stripStringsAndComments(code) {
+// 3. Legacy JS 兼容性检查（剥离字符串、注释和正则字面量后扫描现代操作符残留）
+function stripStringsCommentsAndRegex(code) {
   let out = ''
   let i = 0
+  let lastSigChar = ''
   const len = code.length
+  const regexPrevChars = new Set([
+    '=',
+    '(',
+    '[',
+    ',',
+    ':',
+    ';',
+    '!',
+    '&',
+    '|',
+    '?',
+    '{',
+    '}',
+    '~',
+    '+',
+    '-',
+    '*',
+    '%',
+    '^',
+    '<',
+    '>'
+  ])
+
   while (i < len) {
     const ch = code[i]
     const next = code[i + 1]
@@ -73,6 +97,32 @@ function stripStringsAndComments(code) {
       i += 2
       while (i < len && !(code[i] === '*' && code[i + 1] === '/')) i++
       i += 2
+      continue
+    }
+    // 正则字面量
+    if (ch === '/' && (lastSigChar === '' || regexPrevChars.has(lastSigChar))) {
+      out += ' '
+      i++
+      let inClass = false
+      while (i < len) {
+        if (code[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (code[i] === '[') {
+          inClass = true
+        } else if (code[i] === ']') {
+          inClass = false
+        } else if (code[i] === '/' && !inClass) {
+          i++
+          while (i < len && /[a-z]/i.test(code[i])) i++
+          break
+        } else if (code[i] === '\n') {
+          break
+        }
+        i++
+      }
+      lastSigChar = '/'
       continue
     }
     // 字符串字面量
@@ -91,9 +141,13 @@ function stripStringsAndComments(code) {
         }
         i++
       }
+      lastSigChar = quote
       continue
     }
     out += ch
+    if (!/\s/.test(ch)) {
+      lastSigChar = ch
+    }
     i++
   }
   return out
@@ -110,7 +164,7 @@ for (const file of legacyJsFiles) {
   if (file.startsWith('polyfills-legacy-')) continue
   const fullPath = path.join(assetsDir, file)
   const raw = fs.readFileSync(fullPath, 'utf8')
-  const stripped = stripStringsAndComments(raw)
+  const stripped = stripStringsCommentsAndRegex(raw)
   for (const rule of forbiddenLegacyJsPatterns) {
     rule.regex.lastIndex = 0
     const match = rule.regex.exec(stripped)

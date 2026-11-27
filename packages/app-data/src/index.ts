@@ -1,3 +1,37 @@
-export type { IKeyValueStorage } from './storagePort'
+import { AprsRepository } from './aprs'
+import { DashboardRepository } from './dashboard'
+import { LocationRepository } from './location'
+import { NavigationRepository } from './navigation'
+import { PreferencesRepository } from './preferences'
+import type { IKeyValueStorage } from './storagePort'
+import { ThemeRepository } from './theme'
 
 export const APP_DATA_VERSION = '2.0.0'
+
+export { MemoryKeyValueStorage, type IKeyValueStorage } from './storagePort'
+export * from './preferences'
+export * from './navigation'
+export * from './theme'
+export * from './dashboard'
+export * from './aprs'
+export * from './location'
+
+export interface AppDataStore {
+  preferences: PreferencesRepository
+  navigation: NavigationRepository
+  theme: ThemeRepository
+  dashboard: DashboardRepository
+  aprs: AprsRepository
+  location: LocationRepository
+}
+
+export function createAppDataStore(storage: IKeyValueStorage): AppDataStore {
+  return {
+    preferences: new PreferencesRepository(storage),
+    navigation: new NavigationRepository(storage),
+    theme: new ThemeRepository(storage),
+    dashboard: new DashboardRepository(storage),
+    aprs: new AprsRepository(storage),
+    location: new LocationRepository(storage)
+  }
+}

@@ -1,0 +1,107 @@
+import { z } from 'zod'
+import type { IKeyValueStorage } from '../storagePort'
+
+export const PREF_KEYS = {
+  AUDIO_VOLUME: 'fmo_audio_volume',
+  AUDIO_PLAYING: 'fmo_audio_playing',
+  PRIORITIZE_TODAY: 'fmo_prioritize_today',
+  VIEW_SCOPE: 'fmo_view_scope'
+} as const
+
+export const ViewScopeSchema = z.object({
+  primarySourceId: z.string().min(1).nullable(),
+  selectedSourceIds: z.array(z.string().min(1)),
+  multiSelectMode: z.boolean()
+})
+
+export type ViewScopeState = z.infer<typeof ViewScopeSchema>
+
+export interface PreferencesState {
+  audioVolume: number
+  audioPlaying: boolean
+  prioritizeToday: boolean
+  viewScope: ViewScopeState
+}
+
+export const DEFAULT_VIEW_SCOPE: ViewScopeState = {
+  primarySourceId: null,
+  selectedSourceIds: [],
+  multiSelectMode: false
+}
+
+function clampVolume(value: number): number {
+  if (!Number.isFinite(value)) return 100
+  return Math.max(0, Math.min(200, Math.round(value)))
+}
+
+export class PreferencesRepository {
+  constructor(private readonly storage: IKeyValueStorage) {}
+
+  async getAudioVolume(): Promise<number> {
+    const raw = await this.storage.getItem(PREF_KEYS.AUDIO_VOLUME)
+    if (raw === null) return 100
+    const parsed = Number(raw)
+    return Number.isFinite(parsed) ? clampVolume(parsed) : 100
+  }
+
+  async setAudioVolume(volume: number): Promise<number> {
+    const safe = clampVolume(volume)
+    await this.storage.setItem(PREF_KEYS.AUDIO_VOLUME, String(safe))
+    return safe
+  }
+
+  async getAudioPlaying(): Promise<boolean> {
+    const raw = await this.storage.getItem(PREF_KEYS.AUDIO_PLAYING)
+    return raw === 'true'
+  }
+
+  async setAudioPlaying(playing: boolean): Promise<void> {
+    await this.storage.setItem(PREF_KEYS.AUDIO_PLAYING, playing ? 'true' : 'false')
+  }
+
+  async getPrioritizeToday(): Promise<boolean> {
+    const raw = await this.storage.getItem(PREF_KEYS.PRIORITIZE_TODAY)
+    if (raw === null) return true
+    return raw !== 'false'
+  }
+
+  async setPrioritizeToday(enabled: boolean): Promise<void> {
+    await this.storage.setItem(PREF_KEYS.PRIORITIZE_TODAY, enabled ? 'true' : 'false')
+  }
+
+  async getViewScope(): Promise<ViewScopeState> {
+    const raw = await this.storage.getItem(PREF_KEYS.VIEW_SCOPE)
+    if (!raw) return { ...DEFAULT_VIEW_SCOPE, selectedSourceIds: [] }
+    try {
+      const parsed = ViewScopeSchema.safeParse(JSON.parse(raw))
+      if (parsed.success) {
+        return parsed.data
+      }
+    } catch {
+      /* ignore invalid JSON */
+    }
+    return { ...DEFAULT_VIEW_SCOPE, selectedSourceIds: [] }
+  }
+
+  async setViewScope(scope: ViewScopeState): Promise<ViewScopeState> {
+    const uniqueSelected = Array.from(new Set(scope.selectedSourceIds.filter(Boolean)))
+    const normalized: ViewScopeState = {
+      primarySourceId: scope.primarySourceId || null,
+      selectedSourceIds: uniqueSelected,
+      multiSelectMode: Boolean(scope.multiSelectMode)
+    }
+    ViewScopeSchema.parse(normalized)
+    await this.storage.setItem(PREF_KEYS.VIEW_SCOPE, JSON.stringify(normalized))
+    return normalized
+  }
+
+  async loadAll(): Promise<PreferencesState> {
+    const [audioVolume, audioPlaying, prioritizeToday, viewScope] = await Promise.all([
+      this.getAudioVolume(),
+      this.getAudioPlaying(),
+      this.getPrioritizeToday(),
+      this.getViewScope()
+    ])
+    return { audioVolume, audioPlaying, prioritizeToday, viewScope }
+  }
+}
