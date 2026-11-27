@@ -2,47 +2,58 @@ import js from '@eslint/js'
 import pluginVue from 'eslint-plugin-vue'
 import prettier from 'eslint-plugin-prettier/recommended'
 import globals from 'globals'
+import tseslint from 'typescript-eslint'
 
 export default [
+  {
+    ignores: ['dist/**', 'node_modules/**', '_legacy/**', 'android/**', 'src-tauri/**', 'public/**']
+  },
   js.configs.recommended,
+  ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
   prettier,
   {
-    files: ['vite.config.js', 'scripts/**/*.{js,mjs,cjs}'],
+    files: ['**/*.vue'],
+    languageOptions: {
+      parserOptions: {
+        parser: tseslint.parser
+      }
+    }
+  },
+  {
+    files: [
+      'vite.config.js',
+      'vitest.config.ts',
+      'scripts/**/*.{js,mjs,cjs}',
+      'tests/**/*.{js,mjs,cjs}'
+    ],
     languageOptions: {
       globals: globals.node
     }
   },
   {
-    files: ['**/*.{js,vue}'],
+    files: ['src/**/*.{js,ts,vue}', 'packages/**/*.{js,ts}'],
     languageOptions: {
       globals: {
-        window: 'readonly',
-        console: 'readonly',
-        document: 'readonly',
-        indexedDB: 'readonly',
-        setTimeout: 'readonly',
-        clearTimeout: 'readonly',
-        setInterval: 'readonly',
-        clearInterval: 'readonly',
-        WebSocket: 'readonly',
-        alert: 'readonly',
-        navigator: 'readonly',
-        IDBKeyRange: 'readonly',
-        localStorage: 'readonly',
-        Blob: 'readonly',
-        URL: 'readonly',
-        TextEncoder: 'readonly',
-        TextDecoder: 'readonly',
-        DecompressionStream: 'readonly',
-        Response: 'readonly'
+        ...globals.browser
       }
     },
     rules: {
-      'vue/multi-word-component-names': 'off'
+      'vue/multi-word-component-names': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/ban-ts-comment': 'off',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }
+      ]
     }
   },
   {
-    ignores: ['dist/**', 'node_modules/**']
+    files: ['packages/*/tests/**/*.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.node
+      }
+    }
   }
 ]

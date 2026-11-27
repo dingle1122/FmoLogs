@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fmologs.dev/spec/schemas/qso-record.schema.json",
+  "title": "StandardQsoRecord",
+  "description": "FmoLogs v2 平台无关标准通联日志记录模型",
+  "type": "object",
+  "required": [
+    "id",
+    "dedupKey",
+    "matchKey",
+    "dedupPolicy",
+    "timestamp",
+    "utcDate",
+    "fromCallsign",
+    "toCallsign",
+    "fromGrid",
+    "toGrid",
+    "freqHz",
+    "mode",
+    "relayName",
+    "relayAdmin",
+    "comment",
+    "sourceType",
+    "sourceTypes",
+    "sourceAddressIds",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "稳定代理主键（ULID/UUID），首次创建生成后永不改变"
+    },
+    "dedupKey": {
+      "type": "string",
+      "minLength": 1,
+      "description": "唯一业务去重键"
+    },
+    "matchKey": {
+      "type": "string",
+      "minLength": 1,
+      "description": "跨层级升级与防重匹配键（非唯一）"
+    },
+    "dedupPolicy": {
+      "type": "string",
+      "minLength": 1,
+      "description": "去重策略标识：daily-per-device | exact-event | stable-external-id 或自定义策略"
+    },
+    "timestamp": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647,
+      "description": "UTC Unix 秒级整数，且不得超过当前时间 + 120s"
+    },
+    "utcDate": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "UTC 日期 YYYY-MM-DD（由 timestamp 派生）"
+    },
+    "fromCallsign": {
+      "type": "string",
+      "minLength": 1,
+      "description": "本台/发起方呼号（trim + 大写，必填非空）"
+    },
+    "toCallsign": {
+      "type": "string",
+      "minLength": 1,
+      "description": "对方呼号（trim + 大写，必填非空）"
+    },
+    "fromGrid": {
+      "type": "string",
+      "description": "本台梅登黑德网格（trim + 大写，可为空字符串）"
+    },
+    "toGrid": {
+      "type": "string",
+      "description": "对方梅登黑德网格（trim + 大写，可为空字符串）"
+    },
+    "freqHz": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "标准频率，单位为真实赫兹 Hz（如 145450000 表示 145.4500 MHz），无值时为 null"
+    },
+    "mode": {
+      "type": "string",
+      "description": "通联模式（trim + 大写，可为空字符串）"
+    },
+    "relayName": {
+      "type": "string",
+      "description": "中继/房间/群组名称"
+    },
+    "relayAdmin": {
+      "type": "string",
+      "description": "中继管理员呼号"
+    },
+    "comment": {
+      "type": "string",
+      "description": "备注信息"
+    },
+    "sourceType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "主来源类型（fmo | mmdvm | reddv | manual | adif | file | legacy 或扩展插件类型）"
+    },
+    "sourceTypes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "所有合并过的来源类型集合"
+    },
+    "sourceUid": {
+      "type": "string",
+      "minLength": 1,
+      "description": "设备/平台用户唯一标识（如 FMO userInfo.uid）"
+    },
+    "sourceRecordId": {
+      "type": "string",
+      "description": "上游记录 ID（仅溯源不参与主键）"
+    },
+    "sourceAddressIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "description": "同步过该条记录的数据源配置 ID 列表"
+    },
+    "rawExt": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "平台扩展字段（如 MMDVM TG/Slot、REDDV 房间等）"
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "首次入库毫秒时间戳"
+    },
+    "updatedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "最近更新毫秒时间戳"
+    }
+  },
+  "additionalProperties": false
+}

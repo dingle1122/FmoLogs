@@ -145,7 +145,7 @@ function uploadFileOnce({ uploadHost, uploadToken, key, filePath, extraFields })
 
           try {
             resolve(text ? JSON.parse(text) : {})
-          } catch (err) {
+          } catch {
             reject(new Error(`Qiniu upload returned invalid JSON for ${key}: ${text}`))
           }
         })

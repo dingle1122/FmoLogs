@@ -1,0 +1,53 @@
+{
+  "version": "2.0.0",
+  "description": "UTC 日期分组与 dailyIndex 编号黄金测试向量",
+  "records": [
+    {
+      "id": "rec-1",
+      "fromCallsign": "BG5ABC",
+      "toCallsign": "BD4AAA",
+      "timestamp": 1759967999,
+      "utcDate": "2025-10-08",
+      "createdAt": 1000
+    },
+    {
+      "id": "rec-2",
+      "fromCallsign": "BG5ABC",
+      "toCallsign": "BD4BBB",
+      "timestamp": 1759968000,
+      "utcDate": "2025-10-09",
+      "createdAt": 2000
+    },
+    {
+      "id": "rec-3",
+      "fromCallsign": "BG5ABC",
+      "toCallsign": "BD4CCC",
+      "timestamp": 1759968600,
+      "utcDate": "2025-10-09",
+      "createdAt": 3000
+    },
+    {
+      "id": "rec-4",
+      "fromCallsign": "BG5ABC",
+      "toCallsign": "BD4DDD",
+      "timestamp": 1759968000,
+      "utcDate": "2025-10-09",
+      "createdAt": 1500
+    },
+    {
+      "id": "rec-5",
+      "fromCallsign": "BH1ZZZ",
+      "toCallsign": "BD4EEE",
+      "timestamp": 1759968100,
+      "utcDate": "2025-10-09",
+      "createdAt": 2500
+    }
+  ],
+  "expectedDailyIndex": {
+    "rec-1": 1,
+    "rec-4": 1,
+    "rec-2": 2,
+    "rec-3": 3,
+    "rec-5": 1
+  }
+}

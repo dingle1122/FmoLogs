@@ -145,8 +145,15 @@ export class NativeAudioService implements IAudioService {
             const value = bytes.charCodeAt(i * 2) | (bytes.charCodeAt(i * 2 + 1) << 8)
             samples[i] = value >= 32768 ? value - 65536 : value
           }
-          cb({ samples, sampleRate: payload.sampleRate, generation: payload.generation, sampleOffset: payload.sampleOffset })
-        } catch (err) { console.warn('[Audio] PCM listener error', err) }
+          cb({
+            samples,
+            sampleRate: payload.sampleRate,
+            generation: payload.generation,
+            sampleOffset: payload.sampleOffset
+          })
+        } catch (err) {
+          console.warn('[Audio] PCM listener error', err)
+        }
       })
       await FmoAudio.setPcmCaptureEnabled({ enabled: true })
     } catch (err) {
@@ -155,8 +162,12 @@ export class NativeAudioService implements IAudioService {
       throw err
     }
     return async () => {
-      try { await FmoAudio.setPcmCaptureEnabled({ enabled: false }) }
-      finally { this.pcmSubscribed = false; await handle?.remove() }
+      try {
+        await FmoAudio.setPcmCaptureEnabled({ enabled: false })
+      } finally {
+        this.pcmSubscribed = false
+        await handle?.remove()
+      }
     }
   }
 }

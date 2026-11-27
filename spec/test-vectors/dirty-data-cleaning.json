@@ -1,0 +1,85 @@
+{
+  "version": "2.0.0",
+  "description": "脏数据清洗与隔离区（quarantine_logs）黄金测试向量",
+  "nowSeconds": 1760000000,
+  "cases": [
+    {
+      "name": "合法记录大小写与空白归一化",
+      "input": {
+        "timestamp": 1759999000,
+        "fromCallsign": "  bg5abc ",
+        "toCallsign": " bd4xyz ",
+        "fromGrid": " pm00aa ",
+        "toGrid": " om89bb ",
+        "freqHz": 145450000,
+        "mode": " fm ",
+        "relayName": "  杭州中继  ",
+        "relayAdmin": " bg5adm ",
+        "comment": "  hello  "
+      },
+      "expected": {
+        "valid": true,
+        "normalized": {
+          "timestamp": 1759999000,
+          "utcDate": "2025-10-09",
+          "fromCallsign": "BG5ABC",
+          "toCallsign": "BD4XYZ",
+          "fromGrid": "PM00AA",
+          "toGrid": "OM89BB",
+          "freqHz": 145450000,
+          "mode": "FM",
+          "relayName": "杭州中继",
+          "relayAdmin": "BG5ADM",
+          "comment": "hello"
+        }
+      }
+    },
+    {
+      "name": "时间戳为 0 进入隔离区",
+      "input": {
+        "timestamp": 0,
+        "fromCallsign": "BG5ABC",
+        "toCallsign": "BD4XYZ"
+      },
+      "expected": {
+        "valid": false,
+        "reasonCode": "INVALID_TIMESTAMP"
+      }
+    },
+    {
+      "name": "未来时间戳超过 120 秒进入隔离区",
+      "input": {
+        "timestamp": 1760000121,
+        "fromCallsign": "BG5ABC",
+        "toCallsign": "BD4XYZ"
+      },
+      "expected": {
+        "valid": false,
+        "reasonCode": "FUTURE_TIMESTAMP"
+      }
+    },
+    {
+      "name": "未来时间戳在 120 秒容差内放行",
+      "input": {
+        "timestamp": 1760000120,
+        "fromCallsign": "BG5ABC",
+        "toCallsign": "BD4XYZ"
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "name": "缺少对方呼号进入隔离区",
+      "input": {
+        "timestamp": 1759999000,
+        "fromCallsign": "BG5ABC",
+        "toCallsign": "   "
+      },
+      "expected": {
+        "valid": false,
+        "reasonCode": "MISSING_CALLSIGN"
+      }
+    }
+  ]
+}

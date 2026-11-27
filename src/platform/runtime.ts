@@ -23,9 +23,7 @@ export function isAndroidNativeRuntimeAvailable(): boolean {
       return false
     }
 
-    return REQUIRED_ANDROID_PLUGINS.every((pluginName) =>
-      Capacitor.isPluginAvailable(pluginName)
-    )
+    return REQUIRED_ANDROID_PLUGINS.every((pluginName) => Capacitor.isPluginAvailable(pluginName))
   } catch (err) {
     console.warn('[Platform] 检测 Android 原生桥失败，将使用 Web 模式:', err)
     return false

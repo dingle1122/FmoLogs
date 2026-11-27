@@ -6,7 +6,7 @@ import {
   getLatestValidQsoTimestamp,
   getStoredQsoRecordInvalidReason,
   isValidQsoRecord
-} from '../src/core/qsoValidation.ts'
+} from '../_legacy/src/core/qsoValidation.ts'
 
 const now = 2_000_000_000
 
@@ -54,7 +54,7 @@ assert.equal(
 )
 
 const compiledSyncEngine = await build({
-  entryPoints: ['src/core/sync/syncEngine.ts'],
+  entryPoints: ['_legacy/src/core/sync/syncEngine.ts'],
   bundle: true,
   platform: 'node',
   format: 'esm',

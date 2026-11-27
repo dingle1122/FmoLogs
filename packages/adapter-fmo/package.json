@@ -1,0 +1,18 @@
+{
+  "name": "@fmologs/adapter-fmo",
+  "version": "2.0.0",
+  "description": "FMO protocol adapter plugin for @fmologs/qso-core",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fmologs/qso-core": "*"
+  }
+}

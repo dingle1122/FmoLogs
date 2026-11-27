@@ -1,7 +1,7 @@
 import type { IAudioService } from '../interfaces/IAudioService'
 import type { AudioPcmChunk, AudioStartConfig, AudioStatus } from '../types/audio'
-// @ts-ignore - legacy JS
-import { AudioStreamPlayer } from '../../services/audioPlayer'
+// @ts-ignore - web audio player JS module
+import { AudioStreamPlayer } from './audioPlayer'
 
 /**
  * 把 AudioStreamPlayer 的中文 statusText 映射成 AudioStatus 枚举。
@@ -59,7 +59,10 @@ export class WebAudioService implements IAudioService {
     this.player = new (AudioStreamPlayer as any)({ url: cfg.url })
     this.player.onStatus = (text: string) => {
       const s = mapWebStatus(text)
-      if (s === 'connected') { this.pcmGeneration++; this.pcmOffset = 0 }
+      if (s === 'connected') {
+        this.pcmGeneration++
+        this.pcmOffset = 0
+      }
       this.emitStatus(s)
     }
     this.updatePcmCapture()
@@ -75,13 +78,24 @@ export class WebAudioService implements IAudioService {
 
   private updatePcmCapture() {
     if (!this.player) return
-    this.player.onPCMChunk = this.pcmListeners.size ? ({ samples, sampleRate }: { samples: Int16Array; sampleRate: number }) => {
-      const chunk = { samples, sampleRate, generation: this.pcmGeneration, sampleOffset: this.pcmOffset }
-      this.pcmOffset += samples.length
-      for (const cb of this.pcmListeners) {
-        try { cb(chunk) } catch (err) { console.warn('[Audio] PCM listener error', err) }
-      }
-    } : null
+    this.player.onPCMChunk = this.pcmListeners.size
+      ? ({ samples, sampleRate }: { samples: Int16Array; sampleRate: number }) => {
+          const chunk = {
+            samples,
+            sampleRate,
+            generation: this.pcmGeneration,
+            sampleOffset: this.pcmOffset
+          }
+          this.pcmOffset += samples.length
+          for (const cb of this.pcmListeners) {
+            try {
+              cb(chunk)
+            } catch (err) {
+              console.warn('[Audio] PCM listener error', err)
+            }
+          }
+        }
+      : null
   }
 
   async stop(): Promise<void> {
@@ -134,7 +148,10 @@ export class WebAudioService implements IAudioService {
   async onPcmChunk(cb: (chunk: AudioPcmChunk) => void): Promise<() => Promise<void>> {
     this.pcmListeners.add(cb)
     this.updatePcmCapture()
-    return async () => { this.pcmListeners.delete(cb); this.updatePcmCapture() }
+    return async () => {
+      this.pcmListeners.delete(cb)
+      this.updatePcmCapture()
+    }
   }
 
   private emitStatus(s: AudioStatus) {

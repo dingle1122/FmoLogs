@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fmologs.dev/spec/schemas/source-config.schema.json",
+  "title": "SourceConfig",
+  "description": "FmoLogs v2 统一数据源配置模型",
+  "type": "object",
+  "required": ["id", "type", "name", "enabled", "config", "createdAt", "updatedAt"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "数据源配置唯一 ID"
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "数据源类型（fmo | mmdvm | reddv | manual | adif | file | legacy 等）"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "展示名称"
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "是否启用"
+    },
+    "uid": {
+      "type": "string",
+      "minLength": 1,
+      "description": "设备/平台唯一 ID（如 FMO uid）"
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "平台专属连接配置（如 FMO: { host, protocol, numId, userInfo }）"
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "创建毫秒时间戳"
+    },
+    "updatedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "更新毫秒时间戳"
+    }
+  },
+  "additionalProperties": false
+}

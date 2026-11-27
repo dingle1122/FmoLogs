@@ -1,0 +1,180 @@
+{
+  "version": "2.0.0",
+  "description": "去重策略、合并优先级、无 uid 升级与多 uid 歧义跳过黄金测试向量",
+  "nowSeconds": 1760000000,
+  "cases": [
+    {
+      "name": "daily-per-device 同设备同日合并更新时间戳与非空字段",
+      "policy": "daily-per-device",
+      "steps": [
+        {
+          "action": "ingest",
+          "sourceType": "fmo",
+          "sourceUid": "dev-001",
+          "sourceAddressId": "addr-1",
+          "record": {
+            "timestamp": 1759968060,
+            "fromCallsign": "BG5ABC",
+            "toCallsign": "BD4XYZ",
+            "fromGrid": "PM00AA",
+            "toGrid": "",
+            "freqHz": 145450000,
+            "mode": "FM",
+            "relayName": "杭州中继",
+            "relayAdmin": "BG5ADM",
+            "comment": "first"
+          }
+        },
+        {
+          "action": "ingest",
+          "sourceType": "fmo",
+          "sourceUid": "dev-001",
+          "sourceAddressId": "addr-2",
+          "record": {
+            "timestamp": 1759971600,
+            "fromCallsign": "BG5ABC",
+            "toCallsign": "BD4XYZ",
+            "fromGrid": "",
+            "toGrid": "OM89BB",
+            "freqHz": null,
+            "mode": "FM",
+            "relayName": "",
+            "relayAdmin": "",
+            "comment": "updated"
+          }
+        }
+      ],
+      "expected": {
+        "count": 1,
+        "ambiguous": 0,
+        "records": [
+          {
+            "dedupKey": "fmo:uid:dev-001:BG5ABC:BD4XYZ:2025-10-09",
+            "timestamp": 1759971600,
+            "fromGrid": "PM00AA",
+            "toGrid": "OM89BB",
+            "freqHz": 145450000,
+            "relayName": "杭州中继",
+            "comment": "updated",
+            "sourceAddressIds": ["addr-1", "addr-2"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "无 uid 历史记录被带 uid 的 FMO 同步原地升级且 id 不变",
+      "policy": "daily-per-device",
+      "steps": [
+        {
+          "action": "ingest",
+          "sourceType": "legacy",
+          "record": {
+            "timestamp": 1759968060,
+            "fromCallsign": "BG5ABC",
+            "toCallsign": "BD4XYZ",
+            "fromGrid": "PM00AA",
+            "toGrid": "",
+            "freqHz": 145450000,
+            "mode": "FM",
+            "relayName": "旧中继",
+            "relayAdmin": "",
+            "comment": ""
+          }
+        },
+        {
+          "action": "ingest",
+          "sourceType": "fmo",
+          "sourceUid": "dev-001",
+          "sourceAddressId": "addr-1",
+          "record": {
+            "timestamp": 1759968120,
+            "fromCallsign": "BG5ABC",
+            "toCallsign": "BD4XYZ",
+            "fromGrid": "",
+            "toGrid": "OM89BB",
+            "freqHz": 145450000,
+            "mode": "FM",
+            "relayName": "新中继",
+            "relayAdmin": "BG5ADM",
+            "comment": "synced"
+          }
+        }
+      ],
+      "expected": {
+        "count": 1,
+        "ambiguous": 0,
+        "preserveFirstId": true,
+        "records": [
+          {
+            "dedupKey": "fmo:uid:dev-001:BG5ABC:BD4XYZ:2025-10-09",
+            "sourceUid": "dev-001",
+            "sourceTypes": ["legacy", "fmo"],
+            "fromGrid": "PM00AA",
+            "toGrid": "OM89BB",
+            "relayName": "新中继"
+          }
+        ]
+      }
+    },
+    {
+      "name": "两台不同 uid 设备同日通联各自独立保留，无 uid 导入遇到多设备歧义跳过",
+      "policy": "daily-per-device",
+      "steps": [
+        {
+          "action": "ingest",
+          "sourceType": "fmo",
+          "sourceUid": "dev-001",
+          "record": {
+            "timestamp": 1759968100,
+            "fromCallsign": "BG5ABC",
+            "toCallsign": "BD4XYZ",
+            "fromGrid": "",
+            "toGrid": "",
+            "freqHz": 145450000,
+            "mode": "FM",
+            "relayName": "中继A",
+            "relayAdmin": "",
+            "comment": ""
+          }
+        },
+        {
+          "action": "ingest",
+          "sourceType": "fmo",
+          "sourceUid": "dev-002",
+          "record": {
+            "timestamp": 1759972000,
+            "fromCallsign": "BG5ABC",
+            "toCallsign": "BD4XYZ",
+            "fromGrid": "",
+            "toGrid": "",
+            "freqHz": 438500000,
+            "mode": "FM",
+            "relayName": "中继B",
+            "relayAdmin": "",
+            "comment": ""
+          }
+        },
+        {
+          "action": "ingest",
+          "sourceType": "adif",
+          "record": {
+            "timestamp": 1759975000,
+            "fromCallsign": "BG5ABC",
+            "toCallsign": "BD4XYZ",
+            "fromGrid": "",
+            "toGrid": "",
+            "freqHz": null,
+            "mode": "FM",
+            "relayName": "未知中继",
+            "relayAdmin": "",
+            "comment": "ambiguous"
+          }
+        }
+      ],
+      "expected": {
+        "count": 2,
+        "ambiguous": 1
+      }
+    }
+  ]
+}

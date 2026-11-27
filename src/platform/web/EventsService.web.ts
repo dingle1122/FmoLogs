@@ -1,7 +1,73 @@
 import type { IEventsService, EventsConnectConfig } from '../interfaces/IEventsService'
 import type { EventsSnapshot, EventsStatus, ServerInfo } from '../types/speaking'
-// @ts-ignore - legacy JS module
-import { FmoApiClient } from '../../services/fmoApi'
+/**
+ * 轻量一次性的 station:getCurrent 查询（不依赖旧 fmoApi 模块）。
+ */
+function fetchCurrentStationViaWs(apiUrl: string): Promise<{ uid?: string; name?: string } | null> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let ws: WebSocket | null = null
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true
+        try {
+          ws?.close()
+        } catch {
+          /* ignore */
+        }
+        reject(new Error('getCurrentStation timeout'))
+      }
+    }, 5000)
+
+    try {
+      ws = new WebSocket(apiUrl)
+    } catch (err) {
+      clearTimeout(timer)
+      reject(err)
+      return
+    }
+
+    ws.onopen = () => {
+      try {
+        ws?.send(JSON.stringify({ type: 'station', subType: 'getCurrent', data: {} }))
+      } catch (err) {
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          reject(err)
+        }
+      }
+    }
+
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(String(ev.data))
+        if (msg && msg.type === 'station' && msg.subType === 'getCurrentResponse') {
+          if (!settled) {
+            settled = true
+            clearTimeout(timer)
+            try {
+              ws?.close()
+            } catch {
+              /* ignore */
+            }
+            resolve(msg.data || null)
+          }
+        }
+      } catch {
+        /* ignore non-json */
+      }
+    }
+
+    ws.onerror = () => {
+      if (!settled) {
+        settled = true
+        clearTimeout(timer)
+        reject(new Error('WebSocket error'))
+      }
+    }
+  })
+}
 
 /**
  * Web / Tauri 桌面端事件服务。
@@ -177,25 +243,16 @@ export class WebEventsService implements IEventsService {
   private async fetchServerInfo(addressId: string): Promise<void> {
     const cfg = this.configs.get(addressId)
     if (!cfg || !cfg.apiUrl) return
-    let client: any = null
     try {
-      client = new FmoApiClient(cfg.apiUrl)
-      await client.connect()
-      const data = await client.getCurrentStation()
+      const data = await fetchCurrentStationViaWs(cfg.apiUrl)
       if (data && data.uid) {
-        console.log(`[Events][${addressId}] getCurrentStation uid=${data.uid} name=${data.name || ''}`)
+        console.log(
+          `[Events][${addressId}] getCurrentStation uid=${data.uid} name=${data.name || ''}`
+        )
         this.emitServerInfo(addressId, { uid: data.uid, name: data.name || '' })
       }
     } catch (err: any) {
       console.warn(`[Events][${addressId}] getCurrentStation failed`, err?.message || err)
-    } finally {
-      if (client) {
-        try {
-          client.close()
-        } catch {
-          /* ignore */
-        }
-      }
     }
   }
 

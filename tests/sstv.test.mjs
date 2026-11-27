@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 
 const compiled = await build({
-  entryPoints: ['src/core/sstv/imageDecoder.ts'],
+  entryPoints: ['_legacy/src/core/sstv/imageDecoder.ts'],
   bundle: true,
   platform: 'node',
   format: 'esm',

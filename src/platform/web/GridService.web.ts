@@ -1,6 +1,6 @@
 import type { IGridService } from '../interfaces/IGridService'
 import type { GridAddress } from '../types/grid'
-import { normalizeGrid, validateGrid } from '../../core/gridValidator'
+import { normalizeGrid, validateGrid } from '@fmologs/qso-core'
 
 const GRID_DB_NAME = 'FmoGridCache'
 const GRID_STORE_NAME = 'gridCache'

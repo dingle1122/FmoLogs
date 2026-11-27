@@ -34,7 +34,7 @@ globalThis.__testPlatform = {
 
 const compiled = await build({
   stdin: {
-    contents: `import { createPinia, setActivePinia } from 'pinia'; import { useAudioPlayerStore } from './src/stores/audioPlayerStore'; setActivePinia(createPinia()); export { useAudioPlayerStore };`,
+    contents: `import { createPinia, setActivePinia } from 'pinia'; import { useAudioPlayerStore } from './_legacy/src/stores/audioPlayerStore'; setActivePinia(createPinia()); export { useAudioPlayerStore };`,
     resolveDir: process.cwd(),
     loader: 'ts'
   },

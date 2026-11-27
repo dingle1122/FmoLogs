@@ -57,7 +57,4 @@ export type {
   IStorageService
 }
 
-export {
-  getEffectivePlatform,
-  isAndroidNativeRuntimeAvailable
-} from './runtime'
+export { getEffectivePlatform, isAndroidNativeRuntimeAvailable } from './runtime'
