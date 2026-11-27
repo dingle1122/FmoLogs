@@ -12,47 +12,48 @@
           <circle cx="11" cy="11" r="8" />
           <line x1="21" y1="21" x2="16.65" y2="16.65" />
         </svg>
-        <input
-          type="text"
-          class="search-input"
-          :value="keyword"
-          :placeholder="t('logs.filters.keywordPlaceholder')"
-          @input="emit('update:keyword', ($event.target as HTMLInputElement).value)"
-          @keyup.enter="emit('search')"
+        <CallsignInput
+          :model-value="searchKeyword"
+          :placeholder="t('logs.columns.toCallsign')"
+          @update:model-value="emit('update:searchKeyword', $event)"
         />
       </div>
 
       <div class="date-filter">
         <BaseDatePicker
-          :model-value="startUtcDate"
-          @update:model-value="emit('update:startUtcDate', $event)"
-        />
-        <span class="date-sep">-</span>
-        <BaseDatePicker
-          :model-value="endUtcDate"
-          @update:model-value="emit('update:endUtcDate', $event)"
+          :model-value="filterDate"
+          :placeholder="t('logs.filters.all')"
+          @update:model-value="emit('update:filterDate', $event)"
         />
       </div>
 
       <div class="quick-filters">
         <button
-          v-for="preset in presets"
-          :key="preset.id"
           type="button"
           class="quick-filter-chip"
-          :class="{ active: activePreset === preset.id }"
-          @click="selectPreset(preset.id)"
+          :class="{ active: activeQuickFilter === 'today' }"
+          :disabled="disabled"
+          @click="emit('quick-filter', 'today')"
         >
-          {{ t(preset.labelKey) }}
+          {{ t('logs.filters.today') }}
         </button>
-      </div>
-
-      <div class="filter-actions">
-        <button type="button" class="fmo-btn fmo-btn-sm fmo-btn-primary" @click="emit('search')">
-          {{ t('common.actions.search') }}
+        <button
+          type="button"
+          class="quick-filter-chip"
+          :class="{ active: activeQuickFilter === 'week' }"
+          :disabled="disabled"
+          @click="emit('quick-filter', 'week')"
+        >
+          {{ t('logs.filters.last7days') }}
         </button>
-        <button type="button" class="fmo-btn fmo-btn-sm clear-btn" @click="onReset">
-          {{ t('common.actions.clear') }}
+        <button
+          type="button"
+          class="quick-filter-chip"
+          :class="{ active: activeQuickFilter === 'month' }"
+          :disabled="disabled"
+          @click="emit('quick-filter', 'month')"
+        >
+          {{ t('logs.filters.thisMonth') }}
         </button>
       </div>
     </div>
@@ -60,130 +61,126 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
 import { t } from '@/i18n'
-import type { UtcDateRangePreset } from '@/bridge'
 import BaseDatePicker from '@/ui/primitives/BaseDatePicker.vue'
+import CallsignInput from '@/ui/primitives/CallsignInput.vue'
 
-defineProps<{
-  keyword: string
-  startUtcDate?: string
-  endUtcDate?: string
-}>()
+withDefaults(
+  defineProps<{
+    searchKeyword: string
+    filterDate?: string
+    activeQuickFilter?: '' | 'today' | 'week' | 'month'
+    disabled?: boolean
+  }>(),
+  {
+    filterDate: undefined,
+    activeQuickFilter: '',
+    disabled: false
+  }
+)
 
 const emit = defineEmits<{
-  (e: 'update:keyword', value: string): void
-  (e: 'update:startUtcDate', value: string | undefined): void
-  (e: 'update:endUtcDate', value: string | undefined): void
-  (e: 'preset', preset: UtcDateRangePreset): void
-  (e: 'search'): void
-  (e: 'reset'): void
+  (e: 'update:searchKeyword', value: string): void
+  (e: 'update:filterDate', value: string | undefined): void
+  (e: 'quick-filter', value: 'today' | 'week' | 'month'): void
 }>()
-
-const activePreset = ref<UtcDateRangePreset>('all')
-
-const presets: Array<{ id: UtcDateRangePreset; labelKey: string }> = [
-  { id: 'all', labelKey: 'logs.filters.all' },
-  { id: 'today', labelKey: 'logs.filters.today' },
-  { id: 'yesterday', labelKey: 'logs.filters.yesterday' },
-  { id: 'last7days', labelKey: 'logs.filters.last7days' },
-  { id: 'last30days', labelKey: 'logs.filters.last30days' },
-  { id: 'thisMonth', labelKey: 'logs.filters.thisMonth' }
-]
-
-function selectPreset(id: UtcDateRangePreset) {
-  activePreset.value = id
-  emit('preset', id)
-}
-
-function onReset() {
-  activePreset.value = 'all'
-  emit('reset')
-}
 </script>
 
 <style scoped>
 .query-section {
+  margin-bottom: 0;
+  flex-shrink: 0;
   background: var(--filter-panel-bg);
   border: 1px solid var(--filter-panel-border);
-  border-radius: 10px;
-  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  padding: 0.65rem 0.9rem;
+  margin-top: 0.5rem;
 }
 
 .filter-controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  margin: -4px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 .search-box {
+  display: flex;
+  align-items: center;
   position: relative;
-  flex: 1 1 190px;
-  max-width: 280px;
-  margin: 4px;
+  margin-right: 0.65rem;
 }
 
 .search-icon {
   position: absolute;
-  left: 10px;
+  left: 0.55rem;
   top: 50%;
   transform: translateY(-50%);
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   color: var(--text-tertiary);
   pointer-events: none;
+  z-index: 1;
 }
 
-.search-input {
-  width: 100%;
-  padding: 0.42rem 0.7rem 0.42rem 2rem;
-  border-radius: 8px;
+.search-box :deep(input) {
+  padding: 0.4rem 0.8rem 0.4rem 1.8rem;
   border: 1px solid var(--filter-control-border);
+  border-radius: 6px;
+  font-size: 0.9rem;
+  width: 145px;
+  height: 32px;
+  box-sizing: border-box;
   background: var(--filter-control-bg);
   color: var(--text-primary);
-  font-size: 0.86rem;
-  outline: none;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
-.search-input:focus {
+.search-box :deep(input:focus) {
+  outline: none;
   border-color: var(--filter-control-hover-border);
+  box-shadow: 0 0 0 2px var(--shadow-primary);
 }
 
 .date-filter {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  margin: 4px;
-}
-
-.date-sep {
-  margin: 0 4px;
-  color: var(--text-tertiary);
+  flex-shrink: 0;
+  margin-right: 0.65rem;
 }
 
 .quick-filters {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  margin: 4px;
 }
 
 .quick-filter-chip {
-  margin: 2px 4px 2px 0;
-  padding: 0.3rem 0.72rem;
-  border-radius: 16px;
-  border: 1px solid var(--border-primary);
+  padding: 0.25rem 0.6rem;
+  margin-left: 0.35rem;
+  font-size: 0.8rem;
+  border: 1px solid var(--filter-control-border);
+  border-radius: 14px;
   background: var(--filter-chip-bg);
   color: var(--filter-chip-text);
-  font-size: 0.8rem;
   cursor: pointer;
-  transition: all 0.15s;
+  white-space: nowrap;
+  transition: all 0.2s;
+  font-family: inherit;
+  line-height: 1.5;
 }
 
-.quick-filter-chip:hover {
-  background: var(--filter-chip-hover-bg);
-  color: var(--filter-chip-hover-text);
+.quick-filter-chip:first-child {
+  margin-left: 0;
+}
+
+@media (hover: hover) {
+  .quick-filter-chip:hover:not(:disabled) {
+    border-color: var(--filter-control-hover-border);
+    color: var(--filter-chip-hover-text);
+    background: var(--filter-chip-hover-bg);
+  }
 }
 
 .quick-filter-chip.active {
@@ -192,13 +189,37 @@ function onReset() {
   border-color: var(--filter-chip-active-bg);
 }
 
-.filter-actions {
-  display: flex;
-  align-items: center;
-  margin: 4px;
+.quick-filter-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-.clear-btn {
-  margin-left: 6px;
+@media (max-width: 760px) {
+  .query-section {
+    border-radius: 6px;
+    padding: 0.5rem 0.65rem;
+    margin-top: 0.25rem;
+  }
+
+  .quick-filters {
+    display: none;
+  }
+
+  .search-box {
+    flex: 1;
+    min-width: 0;
+    margin-right: 0.5rem;
+  }
+
+  .search-box :deep(input) {
+    width: 100%;
+    font-size: 0.85rem;
+  }
+
+  .date-filter {
+    flex: 1;
+    min-width: 0;
+    margin-right: 0;
+  }
 }
 </style>

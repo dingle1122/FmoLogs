@@ -1,80 +1,111 @@
 <template>
   <div class="settings-view">
-    <h2 class="page-title">{{ t('settings.title') }}</h2>
+    <div class="settings-content">
+      <SourcesSettingsSection />
 
-    <SourcesSettingsSection />
+      <section class="settings-section fmo-card">
+        <h3 class="section-title">{{ t('realtime.audio.volume') }} ({{ volume }}%)</h3>
+        <input
+          type="range"
+          min="0"
+          max="200"
+          :value="volume"
+          class="volume-slider"
+          @input="setVolume(Number(($event.target as HTMLInputElement).value))"
+        />
+      </section>
 
-    <section class="settings-section fmo-card">
-      <h3 class="section-title">{{ t('realtime.audio.volume') }} ({{ volume }}%)</h3>
-      <input
-        type="range"
-        min="0"
-        max="200"
-        :value="volume"
-        class="volume-slider"
-        @input="setVolume(Number(($event.target as HTMLInputElement).value))"
-      />
-    </section>
+      <section class="settings-section fmo-card">
+        <h3 class="section-title">{{ t('settings.sections.data') }}</h3>
+        <input
+          ref="fileInputRef"
+          type="file"
+          class="hidden-file-input"
+          :accept="importAccept"
+          @change="onFileSelected"
+        />
+        <div class="data-actions">
+          <button
+            type="button"
+            class="fmo-btn fmo-btn-sm fmo-btn-primary data-btn"
+            :disabled="syncing"
+            @click="handleSync(false)"
+          >
+            {{ t('common.actions.sync') }}
+          </button>
+          <button
+            type="button"
+            class="fmo-btn fmo-btn-sm data-btn"
+            :disabled="syncing"
+            @click="handleSync(true)"
+          >
+            Full {{ t('common.actions.sync') }}
+          </button>
+          <button type="button" class="fmo-btn fmo-btn-sm data-btn" @click="showManualModal = true">
+            + {{ t('common.actions.add') }}
+          </button>
+          <button type="button" class="fmo-btn fmo-btn-sm data-btn" @click="triggerImport('adif')">
+            {{ t('logs.import.adif') }}
+          </button>
+          <button
+            type="button"
+            class="fmo-btn fmo-btn-sm data-btn"
+            @click="triggerImport('fmo-backup')"
+          >
+            {{ t('logs.import.fmoBackup') }}
+          </button>
+          <button type="button" class="fmo-btn fmo-btn-sm data-btn" @click="handleExport('adif')">
+            {{ t('logs.export.adif') }}
+          </button>
+          <button type="button" class="fmo-btn fmo-btn-sm data-btn" @click="handleExport('fmo-db')">
+            {{ t('logs.export.fmoDb') }}
+          </button>
+          <button
+            type="button"
+            class="fmo-btn fmo-btn-sm data-btn"
+            @click="handleExport('fmo-zip')"
+          >
+            {{ t('logs.export.fmoZip') }}
+          </button>
+          <button
+            type="button"
+            class="fmo-btn fmo-btn-sm fmo-btn-danger data-btn"
+            @click="handleClearAll"
+          >
+            {{ t('common.actions.clear') }}
+          </button>
+        </div>
+      </section>
 
-    <section class="settings-section fmo-card">
-      <h3 class="section-title">{{ t('settings.sections.data') }}</h3>
-      <div class="data-actions">
-        <button
-          type="button"
-          class="fmo-btn fmo-btn-sm data-btn"
-          :disabled="syncing"
-          @click="handleSync(false)"
-        >
-          {{ t('common.actions.sync') }}
-        </button>
-        <button
-          type="button"
-          class="fmo-btn fmo-btn-sm data-btn"
-          :disabled="syncing"
-          @click="handleSync(true)"
-        >
-          Full {{ t('common.actions.sync') }}
-        </button>
-        <button type="button" class="fmo-btn fmo-btn-sm data-btn" @click="handleExport('adif')">
-          {{ t('logs.export.adif') }}
-        </button>
-        <button type="button" class="fmo-btn fmo-btn-sm data-btn" @click="handleExport('fmo-db')">
-          {{ t('logs.export.fmoDb') }}
-        </button>
-        <button type="button" class="fmo-btn fmo-btn-sm data-btn" @click="handleExport('fmo-zip')">
-          {{ t('logs.export.fmoZip') }}
-        </button>
-        <button
-          type="button"
-          class="fmo-btn fmo-btn-sm fmo-btn-danger data-btn"
-          @click="handleClearAll"
-        >
-          {{ t('common.actions.clear') }}
-        </button>
-      </div>
-    </section>
+      <LanguageSettingsSection />
+      <NavigationSettingsSection />
 
-    <LanguageSettingsSection />
-    <NavigationSettingsSection />
+      <section class="settings-section fmo-card">
+        <div class="section-head">
+          <h3 class="section-title">{{ t('settings.sections.theme') }}</h3>
+          <router-link to="/themes" class="fmo-btn fmo-btn-sm">
+            {{ t('nav.theme') }} &rarr;
+          </router-link>
+        </div>
+      </section>
+    </div>
 
-    <section class="settings-section fmo-card">
-      <div class="section-head">
-        <h3 class="section-title">{{ t('settings.sections.theme') }}</h3>
-        <router-link to="/themes" class="fmo-btn fmo-btn-sm">
-          {{ t('nav.theme') }} &rarr;
-        </router-link>
-      </div>
-    </section>
+    <ManualQsoModal
+      :visible="showManualModal"
+      @close="showManualModal = false"
+      @saved="toast.success(t('common.actions.save'))"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useBridge, useSources, useSync } from '@/bridge'
 import { useAudioPlayer } from '@/features/realtime/useAudioPlayer'
 import { t } from '@/i18n'
 import { translateError } from '@/i18n/errors'
 import { useConfirm, useToast } from '@/ui/primitives'
+import { ManualQsoModal } from '@/ui/qso'
 import LanguageSettingsSection from './LanguageSettingsSection.vue'
 import NavigationSettingsSection from './NavigationSettingsSection.vue'
 import SourcesSettingsSection from './SourcesSettingsSection.vue'
@@ -85,6 +116,39 @@ const { syncing, syncSelectedSources } = useSync()
 const { volume, loadPreferences, setVolume } = useAudioPlayer()
 const toast = useToast()
 const { confirm } = useConfirm()
+
+const showManualModal = ref(false)
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const pendingImporterId = ref<'adif' | 'fmo-backup'>('adif')
+
+const importAccept = computed(() =>
+  pendingImporterId.value === 'adif' ? '.adi,.adif,.txt' : '.db,.sqlite,.zip'
+)
+
+function triggerImport(importerId: 'adif' | 'fmo-backup') {
+  pendingImporterId.value = importerId
+  const input = fileInputRef.value
+  if (input) {
+    input.value = ''
+    input.click()
+  }
+}
+
+async function onFileSelected(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    const buffer = await file.arrayBuffer()
+    const payload =
+      pendingImporterId.value === 'adif' ? new TextDecoder().decode(buffer) : new Uint8Array(buffer)
+    const report = await bridge.engine.importData(pendingImporterId.value, payload, {
+      importerOptions: { fileName: file.name }
+    })
+    toast.success(`+${report.inserted} / ~${report.updated}`)
+  } catch (err) {
+    toast.error(translateError(err))
+  }
+}
 
 async function handleSync(fullSync: boolean) {
   try {
@@ -132,16 +196,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.settings-view {
+.settings-content {
   max-width: 860px;
   margin: 0 auto;
   width: 100%;
-}
-
-.page-title {
-  margin: 0 0 12px 0;
-  font-size: 1.25rem;
-  font-weight: 700;
 }
 
 .settings-section {
@@ -177,5 +235,9 @@ onMounted(async () => {
 
 .data-btn {
   margin: 3px;
+}
+
+.hidden-file-input {
+  display: none;
 }
 </style>
