@@ -263,4 +263,48 @@ describe('端到端真实 IDB 迁移、Dexie 高级查询、SpeakingWindowTracke
       if ('db' in engine.storage) await (engine.storage as any).db.delete()
     }
   })
+
+  it('回归测试：QsoEngine 统计缓存在 batch/delete 后接单条写入时不发生 revision 跳变失真', async () => {
+    const engine = new QsoEngine({ dbName: makeDbName('core_stats_rev') })
+    const nowSeconds = 1760000000
+    const nowMs = nowSeconds * 1000
+    try {
+      // 1. 插入初始 1 条并建立统计缓存
+      const r1 = await engine.ingest(
+        [
+          {
+            timestamp: 1759968100,
+            fromCallsign: 'BG5ABC',
+            toCallsign: 'BD4AAA'
+          }
+        ],
+        { sourceType: 'fmo', sourceUid: 'u1', nowMs, nowSeconds }
+      )
+      const s1 = await engine.getStats({}, nowSeconds)
+      expect(s1.totalCount).toBe(1)
+
+      // 2. 删除该条（revision 递增，但未重新 getStats）
+      await engine.deleteRecord(r1.lastRecord!.id)
+
+      // 3. 紧接着单条插入另一条（revision 跳过中间值，不能误用旧缓存）
+      await engine.ingest(
+        [
+          {
+            timestamp: 1759968200,
+            fromCallsign: 'BG5ABC',
+            toCallsign: 'BD4BBB'
+          }
+        ],
+        { sourceType: 'fmo', sourceUid: 'u1', nowMs, nowSeconds }
+      )
+
+      const s2 = await engine.getStats({}, nowSeconds)
+      expect(s2.totalCount).toBe(1)
+      expect(s2.uniqueCallsigns).toBe(1)
+      expect(s2.top20[0]?.callsign).toBe('BD4BBB')
+    } finally {
+      await engine.dispose()
+      if ('db' in engine.storage) await (engine.storage as any).db.delete()
+    }
+  })
 })

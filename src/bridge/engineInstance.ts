@@ -70,40 +70,75 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
   const connectionStates = reactive<Record<string, ConnectionSnapshot>>({})
   const syncProgressBySource = reactive<Record<string, SyncProgressEvent>>({})
 
-  const clientRealtimeUnsubs = new Map<string, () => void>()
+  const clientRealtimeUnsubs = new Map<string, { client: FmoSourceClient; unsub: () => void }>()
 
   function wireFmoRealtimeClients() {
+    const activeIds = new Set<string>()
     for (const client of engine.connections.listClients()) {
-      if (clientRealtimeUnsubs.has(client.sourceId)) continue
-      if (client instanceof FmoSourceClient) {
-        const unsub = client.onRealtimeEvent((ev) => {
-          if (ev.kind === 'speaking') {
-            engine.events.emit('realtime:speaking', {
+      if (!(client instanceof FmoSourceClient)) continue
+      activeIds.add(client.sourceId)
+
+      const existing = clientRealtimeUnsubs.get(client.sourceId)
+      if (existing && existing.client === client) continue
+      if (existing) {
+        existing.unsub()
+        clientRealtimeUnsubs.delete(client.sourceId)
+      }
+
+      const unsub = client.onRealtimeEvent((ev) => {
+        if (ev.kind === 'speaking') {
+          engine.events.emit('realtime:speaking', {
+            sourceId: ev.sourceId,
+            callsign: ev.callsign,
+            isSpeaking: ev.isSpeaking,
+            grid: ev.grid,
+            relayName: ev.relayName,
+            timestamp: ev.timestamp,
+            raw: ev.raw
+          })
+        } else if (ev.kind === 'history') {
+          const normalized = ev.items
+            .filter(
+              (item: any) => item && typeof item.callsign === 'string' && item.callsign.trim()
+            )
+            .map((item: any) => ({
               sourceId: ev.sourceId,
-              callsign: ev.callsign,
-              isSpeaking: ev.isSpeaking,
-              grid: ev.grid,
-              relayName: ev.relayName,
-              timestamp: ev.timestamp,
-              raw: ev.raw
-            })
-          } else if (ev.kind === 'station') {
-            engine.events.emit('realtime:station', {
-              sourceId: ev.sourceId,
-              uid: ev.uid,
-              name: ev.name,
-              timestamp: ev.timestamp
-            })
-          } else if (ev.kind === 'messageSummary') {
-            engine.events.emit('realtime:messageSummary', {
-              sourceId: ev.sourceId,
-              unreadCount: ev.unreadCount,
-              timestamp: ev.timestamp,
-              raw: ev.raw
-            })
+              callsign: item.callsign.trim().toUpperCase(),
+              grid: typeof item.grid === 'string' ? item.grid : undefined,
+              relayName: typeof item.relayName === 'string' ? item.relayName : undefined,
+              startedAt: Number(item.startTime ?? item.startedAt ?? ev.timestamp),
+              lastSeenAt: Number(item.endTime ?? item.lastSeenAt ?? item.startTime ?? ev.timestamp)
+            }))
+          if (normalized.length > 0) {
+            engine.speaking.hydrate(ev.sourceId, normalized)
           }
-        })
-        clientRealtimeUnsubs.set(client.sourceId, unsub)
+        } else if (ev.kind === 'station') {
+          engine.events.emit('realtime:station', {
+            sourceId: ev.sourceId,
+            uid: ev.uid,
+            name: ev.name,
+            timestamp: ev.timestamp
+          })
+        } else if (ev.kind === 'messageSummary') {
+          engine.events.emit('realtime:messageSummary', {
+            sourceId: ev.sourceId,
+            messageId: ev.messageId,
+            from: ev.from,
+            isRead: ev.isRead,
+            unreadCount: ev.unreadCount,
+            timestamp: ev.timestamp,
+            raw: ev.raw
+          })
+        }
+      })
+      clientRealtimeUnsubs.set(client.sourceId, { client, unsub })
+    }
+
+    // 清理已移除或停用的数据源订阅
+    for (const [id, entry] of Array.from(clientRealtimeUnsubs.entries())) {
+      if (!activeIds.has(id)) {
+        entry.unsub()
+        clientRealtimeUnsubs.delete(id)
       }
     }
   }
@@ -163,7 +198,12 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
     initPromise = (async () => {
       migrationState.status = 'running'
       try {
-        const res = await engine.init(migratorOptions)
+        const res = await engine.init({
+          ...migratorOptions,
+          onProgress: (state) => {
+            Object.assign(migrationState, state)
+          }
+        })
         Object.assign(migrationState, engine.getMigrationState())
 
         // 如果存量迁移恢复了旧的 ViewScope，且新 app-data 尚未保存过，则写入
@@ -214,8 +254,8 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
 
   async function dispose(): Promise<void> {
     unbindProbes()
-    for (const unsub of clientRealtimeUnsubs.values()) {
-      unsub()
+    for (const entry of clientRealtimeUnsubs.values()) {
+      entry.unsub()
     }
     clientRealtimeUnsubs.clear()
     await engine.dispose()

@@ -44,7 +44,10 @@ export interface RealtimeStationEvent {
 
 export interface RealtimeMessageSummaryEvent {
   sourceId: string
-  unreadCount: number
+  messageId?: string | number
+  from?: string
+  isRead?: boolean
+  unreadCount?: number
   timestamp: number
   raw?: unknown
 }

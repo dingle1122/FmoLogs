@@ -213,15 +213,35 @@ export async function ingestQsoBatch(
     const matchKey = policy.buildMatchKey(normalized)
     const hasUid = Boolean(ctx.sourceUid && ctx.sourceUid.trim())
 
+    const validateAndPut = async (candidate: StandardQsoRecord): Promise<boolean> => {
+      const parsed = StandardQsoRecordSchema.safeParse(candidate)
+      if (!parsed.success) {
+        await storage.addQuarantine({
+          sourceType: ctx.sourceType,
+          sourceId: ctx.sourceAddressId,
+          reason: parsed.error.issues
+            .map((iss) => `${iss.path.join('.')}: ${iss.message}`)
+            .join('; '),
+          reasonCode: 'SCHEMA_INVALID',
+          rawPayload: raw,
+          createdAt: nowMs
+        })
+        quarantined++
+        return false
+      }
+      await storage.putRecord(candidate)
+      return true
+    }
+
     // 分支 1：命中 &dedupKey → 原地更新合并
     const exactExisting = await storage.getByDedupKey(dedupKey)
     if (exactExisting) {
       const merged = mergeQsoRecord(exactExisting, normalized, ctx, { nowMs })
-      StandardQsoRecordSchema.parse(merged)
-      await storage.putRecord(merged)
-      updated++
-      lastRecord = merged
-      affectedCallsigns.add(merged.fromCallsign)
+      if (await validateAndPut(merged)) {
+        updated++
+        lastRecord = merged
+        affectedCallsigns.add(merged.fromCallsign)
+      }
       continue
     }
 
@@ -236,21 +256,21 @@ export async function ingestQsoBatch(
           upgradeSourceType: ctx.sourceType,
           nowMs
         })
-        StandardQsoRecordSchema.parse(merged)
-        await storage.putRecord(merged)
-        upgraded++
-        lastRecord = merged
-        affectedCallsigns.add(merged.fromCallsign)
+        if (await validateAndPut(merged)) {
+          upgraded++
+          lastRecord = merged
+          affectedCallsigns.add(merged.fromCallsign)
+        }
         continue
       }
 
       // 另一台不同 uid 的设备记录或全新记录 → 各自独立保留，生成新 id 插入
       const created = createNewRecord(normalized, dedupKey, matchKey, policyId, ctx, nowMs)
-      StandardQsoRecordSchema.parse(created)
-      await storage.putRecord(created)
-      inserted++
-      lastRecord = created
-      affectedCallsigns.add(created.fromCallsign)
+      if (await validateAndPut(created)) {
+        inserted++
+        lastRecord = created
+        affectedCallsigns.add(created.fromCallsign)
+      }
       continue
     }
 
@@ -258,22 +278,22 @@ export async function ingestQsoBatch(
     const matchCandidates = await storage.findByMatchKey(matchKey)
     if (matchCandidates.length === 0) {
       const created = createNewRecord(normalized, dedupKey, matchKey, policyId, ctx, nowMs)
-      StandardQsoRecordSchema.parse(created)
-      await storage.putRecord(created)
-      inserted++
-      lastRecord = created
-      affectedCallsigns.add(created.fromCallsign)
+      if (await validateAndPut(created)) {
+        inserted++
+        lastRecord = created
+        affectedCallsigns.add(created.fromCallsign)
+      }
       continue
     }
 
     const resolved = resolveNoUidAmbiguousMatch(matchCandidates, normalized)
     if (resolved) {
       const merged = mergeQsoRecord(resolved, normalized, ctx, { nowMs })
-      StandardQsoRecordSchema.parse(merged)
-      await storage.putRecord(merged)
-      updated++
-      lastRecord = merged
-      affectedCallsigns.add(merged.fromCallsign)
+      if (await validateAndPut(merged)) {
+        updated++
+        lastRecord = merged
+        affectedCallsigns.add(merged.fromCallsign)
+      }
     } else {
       ambiguous++
     }

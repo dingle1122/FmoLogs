@@ -1,3 +1,4 @@
+import { CoreError } from '../../domain/qso/errors'
 import { convertLegacyFmoFreqToHz } from '../../domain/qso/normalizer'
 import { ingestQsoBatch } from '../../domain/qso/pipeline'
 import type { MigrationState, RawQsoInput, SourceConfig } from '../../domain/qso/types'
@@ -189,6 +190,27 @@ export function createIndexedDbLegacyReader(
         }
         const raw = await readKeyFromStore(db, LEGACY_STORAGE_STORE_NAME, 'fmoAddress')
         if (!raw) return null
+        if (typeof raw === 'string') {
+          const trimmed = raw.trim()
+          // 兼容最早期纯字符串格式（如 'ws://192.168.1.10' 或 '192.168.1.10'）
+          if (trimmed && !trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+            const protoMatch = /^(wss?|https?):\/\//i.exec(trimmed)
+            const protocol =
+              protoMatch?.[1]?.toLowerCase().startsWith('wss') ||
+              protoMatch?.[1]?.toLowerCase() === 'https'
+                ? 'wss'
+                : 'ws'
+            const host = trimmed.replace(/^(wss?|https?):\/\//i, '').replace(/\/+$/, '')
+            if (!host) return null
+            const id = 'legacy-default-fmo'
+            return {
+              addresses: [{ id, name: host, host, protocol }],
+              activeId: id,
+              selectedIds: [id],
+              multiSelectMode: false
+            }
+          }
+        }
         const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
         if (!parsed || !Array.isArray(parsed.addresses)) return null
         return {
@@ -311,8 +333,11 @@ export async function runAutoMigration(
       }))
 
       for (let i = 0; i < normalizedInputs.length; i += chunkSize) {
-        // 续约租约锁
-        await acquireMigrationLease(storage, ownerId, lockTtlMs, nowFn())
+        // 续约租约锁，若已被其他标签页抢占则立即中止
+        const renewed = await acquireMigrationLease(storage, ownerId, lockTtlMs, nowFn())
+        if (!renewed) {
+          throw new CoreError('ERR_MIGRATION_LOCKED', { ownerId })
+        }
         const chunk = normalizedInputs.slice(i, i + chunkSize)
         const nowMs = nowFn()
         const res = await ingestQsoBatch(storage, chunk, {

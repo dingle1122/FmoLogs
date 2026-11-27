@@ -185,4 +185,86 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
       endUtcDate: '2025-10-08'
     })
   })
+
+  it('回归测试：修改数据源配置重建客户端后，实时事件持续送达不断流', async () => {
+    const kv = new MemoryKeyValueStorage()
+    const createdSockets: Array<{ url: string; onopen?: any; onmessage?: any; close: () => void }> =
+      []
+    const bridge = createBridgeContext({
+      dbName: `bridge_rewire_${Date.now()}`,
+      kvStorage: kv,
+      hooks: testHooks,
+      bindLifecycleProbes: false,
+      fmoClientOptions: {
+        wsFactory: (url) => {
+          const sock: any = {
+            readyState: 1,
+            url,
+            onopen: null,
+            onmessage: null,
+            onerror: null,
+            onclose: null,
+            send() {},
+            close() {}
+          }
+          createdSockets.push(sock)
+          return sock
+        },
+        serverInfoPollIntervalMs: 60_000
+      }
+    })
+
+    try {
+      await bridge.init({
+        reader: { readLegacyLogs: async () => [], readLegacyAddresses: async () => null }
+      })
+
+      await bridge.engine.upsertSource({
+        id: 'fmo-r1',
+        type: 'fmo',
+        name: 'FMO',
+        enabled: true,
+        config: { host: '192.168.1.10', protocol: 'ws' },
+        createdAt: 1000,
+        updatedAt: 1000
+      })
+      await bridge.refreshSources()
+
+      // 修改 host 触发同 sourceId 重建新客户端
+      await bridge.engine.upsertSource({
+        id: 'fmo-r1',
+        type: 'fmo',
+        name: 'FMO',
+        enabled: true,
+        config: { host: '192.168.1.20', protocol: 'ws' },
+        createdAt: 1000,
+        updatedAt: 2000
+      })
+      await bridge.refreshSources()
+
+      const received: string[] = []
+      bridge.engine.events.on('realtime:speaking', (ev) => received.push(ev.callsign))
+
+      const newClient = bridge.engine.getSourceClient('fmo-r1')!
+      await newClient.connect()
+      const latestEventsWs = createdSockets
+        .filter((s) => s.url.includes('192.168.1.20/events'))
+        .pop()!
+      latestEventsWs.onopen?.({})
+      latestEventsWs.onmessage?.({
+        data: JSON.stringify({
+          type: 'qso',
+          subType: 'callsign',
+          data: { callsign: 'BG5REWIRE', isSpeaking: true }
+        })
+      })
+
+      expect(received).toContain('BG5REWIRE')
+    } finally {
+      await bridge.dispose()
+      if ('db' in bridge.engine.storage) {
+        await (bridge.engine.storage as any).db.delete()
+      }
+    }
+  })
 })

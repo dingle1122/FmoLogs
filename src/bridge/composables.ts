@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, watch } from 'vue'
 import {
   formatUtcDate,
   type QsoPageResult,
@@ -235,6 +235,10 @@ export function useRealtimeSpeaking(ctx?: BridgeContext) {
   const unsub = bridge.engine.events.on('realtime:speaking', () => {
     speakingTick.value++
   })
+
+  if (getCurrentScope()) {
+    onScopeDispose(unsub)
+  }
 
   const currentPrimarySpeaking = computed<SpeakingHistoryItem | null>(() => {
     void speakingTick.value

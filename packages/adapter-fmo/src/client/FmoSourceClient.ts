@@ -67,9 +67,20 @@ export type FmoRealtimeEvent =
   | {
       kind: 'messageSummary'
       sourceId: string
-      unreadCount: number
+      messageId?: string | number
+      from?: string
+      isRead?: boolean
+      unreadCount?: number
       timestamp: number
       raw: unknown
+    }
+  | {
+      kind: 'backupProgress'
+      sourceId: string
+      stage: string
+      percent: number
+      error: boolean
+      timestamp: number
     }
   | {
       kind: 'station'
@@ -149,6 +160,7 @@ export class FmoSourceClient implements ISourceClient {
   // /ws RPC 连接与按 key 串行队列
   private rpcSocket: MinimalWebSocket | null = null
   private rpcConnectPromise: Promise<void> | null = null
+  private rpcConnectReject: ((err: Error) => void) | null = null
   private readonly pumpingKeys = new Set<string>()
   private readonly activeRpcByKey = new Map<string, ActiveRpcTask>()
   private readonly queueByKey = new Map<string, QueuedRpcTask[]>()
@@ -291,7 +303,10 @@ export class FmoSourceClient implements ISourceClient {
   async probeHealth(): Promise<void> {
     if (this.disposed || this.manualDisconnect) return
     if (this.isNativeEventsManaged) {
-      await this.hooks.nativeEventsBridge?.getSnapshot(this.sourceId).catch(() => {})
+      const snap = await this.hooks.nativeEventsBridge?.getSnapshot(this.sourceId).catch(() => null)
+      if (snap) {
+        this.applyNativeSnapshot(snap)
+      }
       return
     }
     if (!this.eventsSocket || this.eventsSocket.readyState !== WS_READY_STATE.OPEN) {
@@ -407,39 +422,47 @@ export class FmoSourceClient implements ISourceClient {
 
     this.rpcConnectPromise = new Promise<void>((resolve, reject) => {
       let settled = false
+      const settleResolve = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        this.rpcConnectPromise = null
+        this.rpcConnectReject = null
+        resolve()
+      }
+      const settleReject = (err: Error) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        this.rpcConnectPromise = null
+        this.rpcConnectReject = null
+        reject(err)
+      }
+      this.rpcConnectReject = settleReject
+
       let socket: MinimalWebSocket
       try {
         socket = this.wsFactory(this.endpoints.wsUrl)
       } catch (err) {
-        this.rpcConnectPromise = null
-        reject(err instanceof Error ? err : new Error(String(err)))
+        settleReject(err instanceof Error ? err : new Error(String(err)))
         return
       }
 
       this.rpcSocket = socket
       const timer = setTimeout(() => {
-        if (!settled) {
-          settled = true
-          this.rpcConnectPromise = null
-          try {
-            socket.close()
-          } catch {
-            /* ignore */
-          }
-          if (this.rpcSocket === socket) {
-            this.rpcSocket = null
-          }
-          reject(new CoreError('ERR_WS_CONNECT_TIMEOUT', { sourceId: this.sourceId }))
+        try {
+          socket.close()
+        } catch {
+          /* ignore */
         }
+        if (this.rpcSocket === socket) {
+          this.rpcSocket = null
+        }
+        settleReject(new CoreError('ERR_WS_CONNECT_TIMEOUT', { sourceId: this.sourceId }))
       }, this.connectTimeoutMs)
 
       socket.onopen = () => {
-        if (!settled) {
-          settled = true
-          clearTimeout(timer)
-          this.rpcConnectPromise = null
-          resolve()
-        }
+        settleResolve()
       }
 
       socket.onmessage = (ev) => {
@@ -448,23 +471,13 @@ export class FmoSourceClient implements ISourceClient {
 
       socket.onerror = () => {
         const err = new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId })
-        if (!settled) {
-          settled = true
-          clearTimeout(timer)
-          this.rpcConnectPromise = null
-          reject(err)
-        }
+        settleReject(err)
         this.rejectAllRpc(err)
       }
 
       socket.onclose = () => {
         const err = new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId })
-        if (!settled) {
-          settled = true
-          clearTimeout(timer)
-          this.rpcConnectPromise = null
-          reject(err)
-        }
+        settleReject(err)
         if (this.rpcSocket === socket) {
           this.rpcSocket = null
         }
@@ -508,7 +521,12 @@ export class FmoSourceClient implements ISourceClient {
   }
 
   private closeRpcSocket(reason: Error): void {
+    const rejectConnect = this.rpcConnectReject
+    this.rpcConnectReject = null
     this.rpcConnectPromise = null
+    if (rejectConnect) {
+      rejectConnect(reason)
+    }
     if (this.rpcSocket) {
       const sock = this.rpcSocket
       this.rpcSocket = null
@@ -577,13 +595,19 @@ export class FmoSourceClient implements ISourceClient {
           reachedCursor = true
           break
         }
-        const detailRes = await this.request<{ log?: FmoRawQsoRecord } & FmoRawQsoRecord>(
-          'qso',
-          'getDetail',
-          {
-            logId: summary.logId
-          }
-        )
+        let detailRes: ({ log?: FmoRawQsoRecord } & FmoRawQsoRecord) | null = null
+        try {
+          detailRes = await this.request<{ log?: FmoRawQsoRecord } & FmoRawQsoRecord>(
+            'qso',
+            'getDetail',
+            {
+              logId: summary.logId
+            }
+          )
+        } catch {
+          // 单条详情拉取失败跳过，不中断整次同步
+          continue
+        }
         const record: FmoRawQsoRecord | undefined =
           detailRes &&
           typeof detailRes === 'object' &&
@@ -662,6 +686,52 @@ export class FmoSourceClient implements ISourceClient {
       url: this.endpoints.eventsUrl,
       apiUrl: this.endpoints.wsUrl
     })
+
+    const initialSnap = await bridge.getSnapshot(this.sourceId).catch(() => null)
+    if (initialSnap) {
+      this.applyNativeSnapshot(initialSnap)
+    }
+  }
+
+  private applyNativeSnapshot(snapshot: unknown): void {
+    if (!snapshot || typeof snapshot !== 'object') return
+    const connections = Array.isArray((snapshot as { connections?: unknown[] }).connections)
+      ? (snapshot as { connections: any[] }).connections
+      : []
+    const now = Date.now()
+
+    for (const entry of connections) {
+      if (!entry || entry.addressId !== this.sourceId) continue
+
+      if (entry.serverInfo && (entry.serverInfo.uid || entry.serverInfo.name)) {
+        this.emitRealtime({
+          kind: 'station',
+          sourceId: this.sourceId,
+          uid: entry.serverInfo.uid !== undefined ? String(entry.serverInfo.uid) : undefined,
+          name: String(entry.serverInfo.name ?? ''),
+          timestamp: now
+        })
+      }
+
+      if (Array.isArray(entry.history) && entry.history.length > 0) {
+        this.emitRealtime({
+          kind: 'history',
+          sourceId: this.sourceId,
+          items: entry.history,
+          timestamp: now
+        })
+      }
+
+      this.emitRealtime({
+        kind: 'speaking',
+        sourceId: this.sourceId,
+        callsign: String(entry.currentSpeaker ?? ''),
+        isSpeaking: Boolean(entry.currentSpeaker),
+        grid: typeof entry.currentGrid === 'string' ? entry.currentGrid : undefined,
+        timestamp: now,
+        raw: entry
+      })
+    }
   }
 
   private detachNativeEventsProxy(): void {
@@ -813,14 +883,35 @@ export class FmoSourceClient implements ISourceClient {
           items,
           timestamp: now
         })
+      } else if (msg.type === 'qso' && msg.subType === 'progress') {
+        const d = msg.data ?? {}
+        this.emitRealtime({
+          kind: 'backupProgress',
+          sourceId: this.sourceId,
+          stage: String(d.stage ?? ''),
+          percent: Number(d.percent ?? 0),
+          error: Boolean(d.error),
+          timestamp: now
+        })
       } else if (msg.type === 'message' && msg.subType === 'summary') {
-        const unreadCount = Number(msg.data?.unreadCount ?? msg.data?.unread ?? 0)
+        const d = msg.data ?? {}
+        const rawUnread = d.unreadCount ?? d.unread
+        const unreadNum = rawUnread !== undefined ? Number(rawUnread) : undefined
         this.emitRealtime({
           kind: 'messageSummary',
           sourceId: this.sourceId,
-          unreadCount: Number.isFinite(unreadCount) ? unreadCount : 0,
-          timestamp: now,
-          raw: msg.data
+          messageId: d.messageId ?? d.id,
+          from:
+            typeof d.from === 'string'
+              ? d.from
+              : typeof d.callsign === 'string'
+                ? d.callsign
+                : undefined,
+          isRead: d.isRead === undefined ? undefined : d.isRead === true || d.isRead === 1,
+          unreadCount:
+            unreadNum !== undefined && Number.isFinite(unreadNum) ? unreadNum : undefined,
+          timestamp: typeof d.timestamp === 'number' ? d.timestamp : now,
+          raw: d
         })
       }
     }

@@ -1,3 +1,6 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 import type { EngineHostHooks, NativeEventsBridge } from '@fmologs/qso-core'
 // @ts-ignore vite ?url asset import for Chrome 51 asm.js fallback
 import sqlJsAsmUrl from 'sql.js/dist/sql-asm.js?url'
@@ -143,8 +146,58 @@ function saveFileInBrowser(filename: string, data: Uint8Array | string, mimeType
   }, 100)
 }
 
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, i + chunkSize)
+    binary += String.fromCharCode(...sub)
+  }
+  return btoa(binary)
+}
+
+function base64ToUint8(base64: string): Uint8Array {
+  const binary = atob(base64)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i)
+  }
+  return out
+}
+
+async function saveFileOnNativeAndroid(
+  filename: string,
+  data: Uint8Array | string
+): Promise<{ filename: string; uri?: string }> {
+  const path = `FmoLogs/${filename}`
+  if (typeof data === 'string') {
+    await Filesystem.writeFile({
+      path,
+      data,
+      directory: Directory.Documents,
+      encoding: Encoding.UTF8,
+      recursive: true
+    })
+  } else {
+    await Filesystem.writeFile({
+      path,
+      data: uint8ToBase64(data),
+      directory: Directory.Documents,
+      recursive: true
+    })
+  }
+  const { uri } = await Filesystem.getUri({ path, directory: Directory.Documents })
+  try {
+    await Share.share({ title: filename, url: uri })
+  } catch {
+    /* ignore user cancel */
+  }
+  return { filename, uri }
+}
+
 export function createHostHooks(): EngineHostHooks {
   const platform = getPlatform()
+  const isNative = Capacitor.isNativePlatform()
 
   const nativeEventsBridge: NativeEventsBridge | undefined = platform.capabilities.hasNativeEvents
     ? {
@@ -163,10 +216,24 @@ export function createHostHooks(): EngineHostHooks {
   return {
     httpFetch: (input, init) => fetch(input, init),
     triggerNoCorsPost:
-      !platform.capabilities.hasNativeEvents && typeof document !== 'undefined'
-        ? triggerFormPostInBrowser
-        : undefined,
+      !isNative && typeof document !== 'undefined' ? triggerFormPostInBrowser : undefined,
     async downloadBinary(url: string) {
+      if (isNative) {
+        const res = await CapacitorHttp.request({
+          method: 'GET',
+          url,
+          responseType: 'blob'
+        })
+        if (res.status < 200 || res.status >= 300) {
+          throw new Error(`HTTP ${res.status}`)
+        }
+        const headers: Record<string, string> = {}
+        for (const [k, v] of Object.entries(res.headers || {})) {
+          headers[k.toLowerCase()] = String(v)
+        }
+        const data = typeof res.data === 'string' ? base64ToUint8(res.data) : new Uint8Array()
+        return { data, headers }
+      }
       const response = await fetch(url)
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`)
@@ -179,6 +246,9 @@ export function createHostHooks(): EngineHostHooks {
       return { data, headers }
     },
     async saveFile(filename: string, data: Uint8Array | string, mimeType: string) {
+      if (isNative) {
+        return saveFileOnNativeAndroid(filename, data)
+      }
       saveFileInBrowser(filename, data, mimeType)
       return { filename }
     },

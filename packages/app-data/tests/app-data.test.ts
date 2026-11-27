@@ -16,8 +16,9 @@ describe('@fmologs/app-data 私有业务数据层', () => {
     expect(await appData.preferences.setAudioVolume(260)).toBe(200)
     expect(await appData.preferences.setAudioVolume(-10)).toBe(0)
 
-    await appData.preferences.setPrioritizeToday(false)
     expect(await appData.preferences.getPrioritizeToday()).toBe(false)
+    await appData.preferences.setPrioritizeToday(true)
+    expect(await appData.preferences.getPrioritizeToday()).toBe(true)
 
     const savedScope = await appData.preferences.setViewScope({
       primarySourceId: 'src-1',

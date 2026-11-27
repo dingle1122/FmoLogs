@@ -70,6 +70,10 @@ export const adifImporter: IQsoImporter = {
 
     for (const r of rawList) {
       const hasFmoMode = Boolean(r.app_fmo_mode && r.app_fmo_mode.trim() !== '')
+      const rawComment =
+        r.app_fmo_comment_utf8 ||
+        (hasFmoMode && r.comment?.trim() === 'via FMO network' ? '' : r.comment) ||
+        ''
       const item: RawQsoInput = {
         timestamp: parseAdifDateTime(r.qso_date, r.time_on),
         freqHz: parseAdifFreqToHz(r.freq),
@@ -77,7 +81,7 @@ export const adifImporter: IQsoImporter = {
         fromGrid: r.my_gridsquare || '',
         toCallsign: r.call || '',
         toGrid: r.gridsquare || '',
-        comment: r.app_fmo_comment_utf8 || r.comment || '',
+        comment: rawComment,
         mode: r.app_fmo_mode || r.mode || '',
         relayName: r.app_fmo_relayname || '',
         relayAdmin: r.app_fmo_relayadmin || '',

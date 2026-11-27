@@ -67,8 +67,7 @@ export class PreferencesRepository {
 
   async getPrioritizeToday(): Promise<boolean> {
     const raw = await this.storage.getItem(PREF_KEYS.PRIORITIZE_TODAY)
-    if (raw === null) return true
-    return raw !== 'false'
+    return raw === 'true'
   }
 
   async setPrioritizeToday(enabled: boolean): Promise<void> {

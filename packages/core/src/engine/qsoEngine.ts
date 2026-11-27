@@ -117,13 +117,12 @@ export class QsoEngine {
     return { ...this.migrationState }
   }
 
-  async init(
-    migratorOptions?: Omit<AutoMigratorOptions, 'onProgress'>
-  ): Promise<AutoMigrationResult> {
+  async init(migratorOptions?: AutoMigratorOptions): Promise<AutoMigrationResult> {
     const result = await runAutoMigration(this.storage, {
       ...migratorOptions,
       onProgress: (state) => {
         this.migrationState = { ...state }
+        migratorOptions?.onProgress?.(state)
       }
     })
 
@@ -143,10 +142,16 @@ export class QsoEngine {
     const changedCount = res.inserted + res.updated + res.upgraded
     if (changedCount > 0) {
       const kind = rawRecords.length === 1 && res.inserted === 1 ? 'single' : 'batch'
-      this.bumpRevisionAndEmit(kind, res.affectedCallsigns, res.lastRecord)
+      this.revision++
       if (kind === 'single' && res.lastRecord) {
-        this.statsTracker.applySingle(res.lastRecord, this.revision)
+        this.statsTracker.applySingle(res.lastRecord, this.revision, ctx.nowSeconds)
       }
+      this.events.emit('qso:changed', {
+        revision: this.revision,
+        kind,
+        affectedCallsigns: res.affectedCallsigns,
+        record: res.lastRecord
+      })
     }
     return res
   }

@@ -37,10 +37,10 @@ export class FmoDeviceConfigCapability {
   }
 
   async getScreenMode(): Promise<unknown> {
-    return this.client.request('config', 'getScreenMode', {})
+    return this.client.request('ui', 'getScreenMode', {})
   }
 
   async setScreenMode(mode: number | string): Promise<unknown> {
-    return this.client.request('config', 'setScreenMode', { mode })
+    return this.client.request('ui', 'setScreenMode', { mode })
   }
 }

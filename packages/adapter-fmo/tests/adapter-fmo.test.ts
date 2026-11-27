@@ -154,7 +154,17 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
       async disconnect() {},
       async setPrimary() {},
       async getSnapshot() {
-        return { connections: [] }
+        return {
+          connections: [
+            {
+              addressId: 'fmo-1',
+              currentSpeaker: 'BG5SNAP',
+              currentGrid: 'PM00AA',
+              history: [{ callsign: 'BG5SNAP', grid: 'PM00AA', startTime: Date.now() - 5000 }],
+              serverInfo: { uid: '777', name: '快照中继' }
+            }
+          ]
+        }
       },
       async refreshServerInfo() {},
       onMessage(cb) {
@@ -189,6 +199,8 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     await client.connect()
     expect(connectCalled).toBe(true)
     expect(sockets.length).toBe(0) // 绝不创建 JS WebSocket
+    // 连接时自动应用初始原生快照（station + history + speaking）
+    expect(received).toEqual(['station', 'history', 'speaking'])
 
     callbacks.status?.('fmo-1', 'connected')
     expect(client.getState().status).toBe('connected')
@@ -199,7 +211,7 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     )
     callbacks.info?.('fmo-1', { uid: '888', name: '原生中继' })
 
-    expect(received).toEqual(['speaking', 'station'])
+    expect(received).toEqual(['station', 'history', 'speaking', 'speaking', 'station'])
     expect(sockets.length).toBe(0) // 仍无任何轮询 WS
 
     await client.dispose()
@@ -291,20 +303,21 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     expect(eventsWs).toBeDefined()
     eventsWs.open()
 
-    // 收到粘包帧
+    // 收到粘包帧（真实 FMO message:summary 含 messageId/from/timestamp/isRead）
     eventsWs.receive(
-      '{"type":"qso","subType":"callsign","data":{"callsign":"BG5AAA","isSpeaking":true}}{"type":"message","subType":"summary","data":{"unreadCount":2}}'
+      '{"type":"qso","subType":"callsign","data":{"callsign":"BG5AAA","isSpeaking":true}}{"type":"message","subType":"summary","data":{"messageId":99,"from":"BD4XYZ","timestamp":1760000000,"isRead":false}}'
     )
     expect(realtimeKinds).toEqual(['speaking', 'messageSummary'])
 
-    // 复用同一个 /ws 连接调用台站、消息、设备配置能力（注意 eventsWs.open 已触发一次 station:getCurrent 轮询）
+    // 复用同一个 /ws 连接调用台站、真实消息协议与 ui:getScreenMode
     const stationCap = new FmoStationControl(client)
     const msgCap = new FmoMessagingCapability(client)
     const cfgCap = new FmoDeviceConfigCapability(client)
 
     const pList = stationCap.getStationList(0, 10)
-    const pMsg = msgCap.sendMessage('bd4xyz', 'hello')
-    const pCoord = cfgCap.getCoordinate()
+    const pMsg = msgCap.sendMessage('bd4xyz', 7, 'hello')
+    const pRead = msgCap.setRead(99)
+    const pScreen = cfgCap.getScreenMode()
 
     await Promise.resolve()
     const rpcWs = sockets.find((s) => s.url.endsWith('/ws'))!
@@ -312,6 +325,17 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     rpcWs.open()
     await Promise.resolve()
     await Promise.resolve()
+
+    // 校验发出的协议字段严格符合真实 FMO 协议
+    expect(
+      rpcWs.sent.some((s) => s.includes('"callsign":"BD4XYZ"') && s.includes('"ssid":7'))
+    ).toBe(true)
+    expect(
+      rpcWs.sent.some((s) => s.includes('"subType":"setRead"') && s.includes('"messageId":99'))
+    ).toBe(true)
+    expect(
+      rpcWs.sent.some((s) => s.includes('"type":"ui"') && s.includes('"subType":"getScreenMode"'))
+    ).toBe(true)
 
     // 响应轮询触发的 station:getCurrent → 应发出 station 实时事件
     rpcWs.receive({
@@ -327,29 +351,96 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
       data: { list: [{ uid: 1, name: 'S1' }] }
     })
     rpcWs.receive({ type: 'message', subType: 'sendResponse', code: 0, data: { ok: true } })
-    rpcWs.receive({
-      type: 'config',
-      subType: 'getCordinateResponse',
-      code: 0,
-      data: { latitude: 30, longitude: 120 }
-    })
+    rpcWs.receive({ type: 'message', subType: 'setReadResponse', code: 0, data: { result: 0 } })
+    rpcWs.receive({ type: 'ui', subType: 'getScreenModeResponse', code: 0, data: { mode: 1 } })
 
     expect(await pList).toEqual({ list: [{ uid: 1, name: 'S1' }] })
     expect(await pMsg).toEqual({ ok: true })
-    expect(await pCoord).toEqual({ latitude: 30, longitude: 120 })
+    expect(await pRead).toEqual({ result: 0 })
+    expect(await pScreen).toEqual({ mode: 1 })
     expect(realtimeKinds).toContain('station')
 
     await client.dispose()
   })
 
-  it('downloadFmoBackup 支持新固件异步触发与老固件 405 自动回退下载', async () => {
+  it('回归测试：RPC 握手期调用 disconnect() 立即 reject，不悬挂至超时', async () => {
+    const client = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url) => new MockWebSocket(url), // 永不 open
+      connectTimeoutMs: 10_000
+    })
+
+    const reqPromise = client.request('user', 'getInfo', {})
+    await Promise.resolve()
+    const t0 = Date.now()
+    await client.disconnect()
+
+    await expect(reqPromise).rejects.toSatisfy(
+      (err: unknown) => err instanceof CoreError && err.code === 'ERR_WS_DISCONNECTED'
+    )
+    expect(Date.now() - t0).toBeLessThan(500)
+    await client.dispose()
+  })
+
+  it('downloadFmoBackup 支持新固件等待 qso:progress(100%) 后下载，以及老固件 405 自动回退', async () => {
     expect(
       parseBackupFilenameFromHeaders({
         'content-disposition': "attachment; filename*=UTF-8''fmo_2025.zip"
       })
     ).toBe('fmo_2025.zip')
 
-    const mockBytes = new Uint8Array([1, 2, 3, 4])
+    // 1. 新固件异步导出：必须等到 qso:progress percent=100 才触发 downloadBinary
+    const sockets: MockWebSocket[] = []
+    const client = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url) => {
+        const ws = new MockWebSocket(url)
+        sockets.push(ws)
+        return ws
+      },
+      serverInfoPollIntervalMs: 60_000
+    })
+    await client.connect()
+    const eventsWs = sockets.find((s) => s.url.endsWith('/events'))!
+    eventsWs.open()
+
+    let downloadedAt = 0
+    const mockBytes = new Uint8Array([9, 8, 7])
+    const asyncHooks: EngineHostHooks = {
+      httpFetch: async () => ({ status: 202, ok: true }) as Response,
+      downloadBinary: async () => {
+        downloadedAt = Date.now()
+        return {
+          data: mockBytes,
+          headers: { 'content-disposition': 'attachment; filename="async.zip"' }
+        }
+      },
+      saveFile: async () => undefined
+    }
+
+    const dlPromise = downloadFmoBackup({
+      host: '192.168.1.10',
+      protocol: 'ws',
+      hooks: asyncHooks,
+      client
+    })
+
+    await Promise.resolve()
+    await Promise.resolve()
+    // 尚未收到 percent=100 前不应提前下载
+    expect(downloadedAt).toBe(0)
+
+    eventsWs.receive({
+      type: 'qso',
+      subType: 'progress',
+      data: { stage: 'export', percent: 100 }
+    })
+
+    const asyncRes = await dlPromise
+    expect(asyncRes.mode).toBe('async')
+    expect(asyncRes.filename).toBe('async.zip')
+    expect(downloadedAt).toBeGreaterThan(0)
+    await client.dispose()
+
+    // 2. 老固件 405 自动回退直接 GET 下载
     const legacyHooks: EngineHostHooks = {
       httpFetch: async () => ({ status: 405, ok: false }) as Response,
       downloadBinary: async () => ({

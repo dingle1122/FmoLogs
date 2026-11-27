@@ -87,8 +87,13 @@ export class IncrementalStatsTracker {
     nowSeconds = Math.floor(Date.now() / 1000)
   ): QsoStatsSummary | null {
     const today = formatUtcDate(nowSeconds)
-    if (this.revision < 0 || today !== this.todayUtcDate || this.seenIds.has(record.id)) {
-      // 跨日、未初始化或原地更新已有记录时，由调用方触发全量重建以保持精确
+    if (
+      this.revision < 0 ||
+      revision !== this.revision + 1 ||
+      today !== this.todayUtcDate ||
+      this.seenIds.has(record.id)
+    ) {
+      // 未初始化、跳过了中间 revision、跨日或原地更新已有记录时，由调用方下次查询全量重建
       return null
     }
     this.revision = revision

@@ -38,7 +38,11 @@ const forbiddenCssPatterns = [
   { name: ':is() selector', regex: /:is\(/g },
   { name: 'color-mix()', regex: /color-mix\(/g },
   { name: 'oklch()/oklab()', regex: /\b(?:oklch|oklab)\(/g },
-  { name: '@layer rule', regex: /@layer\b/g }
+  { name: '@layer rule', regex: /@layer\b/g },
+  {
+    name: 'Flex/CSS gap property (unsupported in Chrome 51 flex)',
+    regex: /(?<![a-z-])(?:row-|column-)?gap\s*:/g
+  }
 ]
 
 for (const file of cssFiles) {
