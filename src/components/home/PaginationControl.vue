@@ -52,8 +52,8 @@
         v-else
         class="page-current"
         :disabled="disabled"
-        title="点击修改页码"
-        aria-label="当前页码，点击修改"
+        :title="t('logs.pagination.jumpTitle')"
+        :aria-label="t('logs.pagination.jumpTitle')"
         @click="startEditing"
       >
         {{ currentPage }}
@@ -61,7 +61,9 @@
       <span class="page-sep">/</span>
       <span class="page-total">{{ totalPages }}</span>
       <template v-if="totalRecords !== undefined">
-        <span class="page-total-records">共 {{ totalRecords }} 条</span>
+        <span class="page-total-records">{{
+          t('logs.pagination.totalRecords', { total: totalRecords })
+        }}</span>
       </template>
     </div>
     <button
@@ -102,6 +104,7 @@
 
 <script setup>
 import { nextTick, ref } from 'vue'
+import { t } from '@/i18n'
 
 const isEditing = ref(false)
 const pageInput = ref(null)

@@ -1,6 +1,6 @@
 <template>
   <div class="about-view">
-    <h1 class="page-title">关于</h1>
+    <h1 class="page-title">{{ t('misc.about.title') }}</h1>
     <div class="about-header">
       <div class="about-left">
         <img src="/vite.svg" alt="FmoLogs" class="about-logo" />
@@ -8,11 +8,8 @@
         <div class="about-version">{{ appVersion }}</div>
       </div>
       <div class="about-description">
-        <p>
-          FmoLogs 是一款 FMO
-          通联日志管理工具，支持导入本地日志文件、实时同步远程通联记录，还能查询和统计通联数据。
-        </p>
-        <p>所有数据都保存在你的设备中，不上传云端，充分保护隐私安全。</p>
+        <p>{{ t('misc.about.desc1') }}</p>
+        <p>{{ t('misc.about.desc2') }}</p>
         <p class="about-links-text">
           <a
             href="https://github.com/dingle1122/FmoLogs"
@@ -20,7 +17,7 @@
             rel="noopener noreferrer"
             class="inline-link"
           >
-            GitHub 仓库
+            {{ t('misc.about.github') }}
           </a>
           ·
           <a
@@ -29,14 +26,14 @@
             rel="noopener noreferrer"
             class="inline-link"
           >
-            问题反馈
+            {{ t('misc.about.issues') }}
           </a>
         </p>
       </div>
     </div>
 
     <div v-if="thanksList.length > 0" class="about-thanks">
-      <div class="thanks-title">特别感谢</div>
+      <div class="thanks-title">{{ t('misc.about.thanksTitle') }}</div>
       <div class="thanks-list">
         <div v-for="person in thanksList" :key="person.name" class="thanks-item">
           <strong>{{ person.name }}</strong> - {{ person.contribution }}
@@ -45,7 +42,7 @@
     </div>
 
     <div v-if="sponsorList.length > 0" class="about-sponsors">
-      <div class="sponsors-title">赞助名单</div>
+      <div class="sponsors-title">{{ t('misc.about.sponsorsTitle') }}</div>
       <div class="sponsors-list">
         <span v-for="sponsor in sponsorList" :key="sponsor" class="sponsor-tag">{{ sponsor }}</span>
       </div>
@@ -53,10 +50,10 @@
 
     <div v-if="coffee.length > 0" class="about-coffee">
       <div class="coffee-toggle" @click="showCoffee = !showCoffee">
-        <span>请作者喝杯咖啡</span>
+        <span>{{ t('misc.about.coffeeTitle') }}</span>
       </div>
       <div v-if="showCoffee" class="coffee-content">
-        <p class="coffee-hint">如果这个项目对你有帮助，欢迎支持一下</p>
+        <p class="coffee-hint">{{ t('misc.about.coffeeHint') }}</p>
         <div class="coffee-qrcode-list">
           <div v-for="(item, index) in coffee" :key="index" class="coffee-item">
             <div class="coffee-qrcode-wrap">
@@ -69,14 +66,15 @@
     </div>
 
     <div class="about-footer">
-      <p>由 BH5HSJ 后视镜 贡献</p>
-      <p>开源项目 · 欢迎贡献</p>
+      <p>{{ t('misc.about.footerAuthor') }}</p>
+      <p>{{ t('misc.about.footerOpenSource') }}</p>
     </div>
   </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
+import { t } from '@/i18n'
 import packageInfo from '../../package.json'
 import { aboutConfig } from 'virtual:about-config'
 

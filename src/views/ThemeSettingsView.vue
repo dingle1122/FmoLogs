@@ -3,21 +3,23 @@
     <div class="theme-settings-content">
       <div class="theme-page-header">
         <div>
-          <h1 class="theme-page-title">主题设置</h1>
+          <h1 class="theme-page-title">{{ t('settings.sections.theme') }}</h1>
           <p class="theme-page-subtitle">
-            你可以上传主题文件，也可以粘贴主题链接导入。导入后的主题会保存在这里，想换哪一个就点“启用”。
+            {{ t('settings.theme.subtitle') }}
           </p>
         </div>
       </div>
 
       <div class="theme-toolbar">
-        <button class="btn-add" type="button" @click="triggerThemeUpload">上传主题</button>
+        <button class="btn-add" type="button" @click="triggerThemeUpload">
+          {{ t('settings.theme.upload') }}
+        </button>
         <button
           class="btn-ghost"
           :disabled="activeThemeId === DEFAULT_THEME_ID"
           @click="handleActivateTheme(DEFAULT_THEME_ID)"
         >
-          恢复默认
+          {{ t('settings.theme.restoreDefault') }}
         </button>
         <button
           class="btn-secondary"
@@ -25,7 +27,7 @@
           aria-controls="theme-example-panel"
           @click="toggleThemeExample"
         >
-          {{ showThemeExample ? '隐藏示例' : '查看示例' }}
+          {{ showThemeExample ? t('settings.theme.hideExample') : t('settings.theme.showExample') }}
         </button>
       </div>
 
@@ -42,11 +44,11 @@
           v-model.trim="themeUrlName"
           class="theme-url-name-input"
           type="text"
-          placeholder="主题名称（可选）"
+          :placeholder="t('settings.theme.urlNamePlaceholder')"
           autocomplete="off"
         />
         <button class="btn-secondary" type="submit" :disabled="isImportingThemeUrl">
-          {{ isImportingThemeUrl ? '导入中' : '导入链接' }}
+          {{ isImportingThemeUrl ? t('settings.theme.importing') : t('settings.theme.importUrl') }}
         </button>
       </form>
 
@@ -56,18 +58,21 @@
 
       <div v-if="showThemeExample" id="theme-example-panel" class="theme-example-panel">
         <div class="theme-example-header">
-          <span class="theme-example-title">默认主题开发示例</span>
+          <span class="theme-example-title">{{ t('settings.theme.exampleTitle') }}</span>
           <span class="theme-example-caption">
-            以当前默认主题为起点，直接导入保持默认外观。按注释修改所需变量， 保存为 .css
-            后上传；同名导入会更新。完整说明见开发文档。
+            {{ t('settings.theme.subtitle') }}
           </span>
         </div>
         <div class="theme-example-actions">
           <button class="btn-ghost" @click="copySampleTheme">
-            {{ sampleCopied ? '已复制' : '复制示例' }}
+            {{ sampleCopied ? t('settings.theme.copied') : t('settings.theme.copyExample') }}
           </button>
-          <button class="btn-ghost" @click="downloadSampleTheme">下载示例</button>
-          <button class="btn-ghost" @click="downloadThemeGuide">下载开发文档</button>
+          <button class="btn-ghost" @click="downloadSampleTheme">
+            {{ t('settings.theme.downloadExample') }}
+          </button>
+          <button class="btn-ghost" @click="downloadThemeGuide">
+            {{ t('settings.theme.downloadGuide') }}
+          </button>
         </div>
         <pre class="theme-example-code"><code>{{ THEME_SAMPLE_CSS }}</code></pre>
       </div>
@@ -186,6 +191,7 @@
 
 <script setup>
 import { ref, reactive, onUnmounted, watch, nextTick } from 'vue'
+import { t } from '@/i18n'
 import { storeToRefs } from 'pinia'
 import confirmDialog from '../composables/useConfirm'
 import { useSettingsStore } from '../stores/settingsStore'

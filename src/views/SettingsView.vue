@@ -6,7 +6,7 @@
         <!-- FMO地址管理 -->
         <div class="setting-group">
           <div class="setting-item">
-            <span class="setting-label">FMO地址</span>
+            <span class="setting-label">{{ t('settings.sections.fmoAddress') }}</span>
             <div class="setting-actions">
               <!-- 多选同步开关 -->
               <div v-if="addressList.length > 0" class="multi-select-toggle">
@@ -254,9 +254,9 @@
 
         <!-- 应用更新 -->
         <div v-if="androidUpdateEnabled" class="setting-group-update">
-          <div class="setting-group-title">应用更新</div>
+          <div class="setting-group-title">{{ t('settings.sections.update') }}</div>
           <div class="update-version-row">
-            <span class="update-version-label">当前版本</span>
+            <span class="update-version-label">{{ t('misc.about.version') }}</span>
             <span class="update-version-value">{{ currentAppVersion }}</span>
           </div>
           <div v-if="updateVisible" class="update-progress-card">
@@ -287,7 +287,7 @@
         <!-- 数据管理 -->
         <div class="setting-group-data">
           <div class="setting-item-data-header">
-            <span class="setting-label">数据管理</span>
+            <span class="setting-label">{{ t('settings.sections.data') }}</span>
           </div>
           <div v-if="!isLegacyAndroidRuntime" class="setting-item-data-row">
             <button class="btn-primary btn-full" @click="$emit('select-files')">导入FMO日志</button>

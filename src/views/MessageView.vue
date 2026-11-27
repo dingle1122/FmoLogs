@@ -10,7 +10,7 @@
             <line x1="22" y1="2" x2="11" y2="13" />
             <polygon points="22 2 15 22 11 13 2 9 22 2" />
           </svg>
-          发送消息
+          {{ t('messages.send') }}
         </button>
 
         <!-- 操作按钮组 -->
@@ -21,7 +21,7 @@
               <polyline points="1 20 1 14 7 14" />
               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
             </svg>
-            刷新
+            {{ t('common.actions.refresh') }}
           </button>
           <button
             v-if="messageList.length > 0"
@@ -35,7 +35,7 @@
                 d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
               />
             </svg>
-            清空
+            {{ t('common.actions.clear') }}
           </button>
         </div>
 
@@ -43,7 +43,7 @@
         <div class="message-list-container">
           <div v-if="loading && messageList.length === 0" class="loading-state">
             <div class="spinner"></div>
-            <span>加载中...</span>
+            <span>{{ t('common.status.loading') }}</span>
           </div>
 
           <div v-else-if="messageList.length === 0" class="empty-state">
@@ -52,8 +52,8 @@
                 d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
               />
             </svg>
-            <p>暂无消息</p>
-            <span class="empty-hint">点击上方按钮发送第一条消息</span>
+            <p>{{ t('messages.empty') }}</p>
+            <span class="empty-hint">{{ t('messages.emptyHint') }}</span>
           </div>
 
           <div v-else class="message-list">
@@ -75,9 +75,13 @@
               <div class="message-item-header">
                 <div class="message-item-sender">
                   <span class="sender">{{ msg.from }}</span>
-                  <span v-if="!msg.isRead" class="unread-indicator">未读</span>
+                  <span v-if="!msg.isRead" class="unread-indicator">{{
+                    t('messages.unread')
+                  }}</span>
                 </div>
-                <span v-if="!msg.message && !msg.preview" class="detail-tag">点击查看详情</span>
+                <span v-if="!msg.message && !msg.preview" class="detail-tag">{{
+                  t('messages.clickDetail')
+                }}</span>
               </div>
               <div class="message-item-time">
                 <span class="time">{{ formatTime(msg.timestamp) }}</span>
@@ -91,7 +95,13 @@
               :disabled="loadingMore || !hasMore"
               @click="loadMore"
             >
-              {{ loadingMore ? '加载中...' : hasMore ? '加载更多' : '没有更多消息了' }}
+              {{
+                loadingMore
+                  ? t('common.status.loading')
+                  : hasMore
+                    ? t('messages.loadMore')
+                    : t('messages.noMore')
+              }}
             </button>
           </div>
         </div>
@@ -104,7 +114,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="15 18 9 12 15 6" />
             </svg>
-            返回列表
+            {{ t('messages.backToList') }}
           </button>
           <button
             v-if="currentDetail && !currentDetail.isRead"
@@ -112,7 +122,7 @@
             :disabled="markingRead"
             @click="markAsRead"
           >
-            标记已读
+            {{ t('messages.markRead') }}
           </button>
         </div>
 
@@ -250,6 +260,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue'
+import { t } from '@/i18n'
 import { getMessageService, validateCallsign, validateSSID } from '../services/messageService'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'

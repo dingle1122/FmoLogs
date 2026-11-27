@@ -11,13 +11,15 @@
             {{ todayLogs }}/{{ totalLogs }}
           </strong>
           <template v-if="uniqueCallsigns > 0">
-            <span class="unique-count">({{ uniqueCallsigns }}人)</span>
+            <span class="unique-count">{{
+              t('logs.stats.peopleCount', { count: uniqueCallsigns })
+            }}</span>
           </template>
         </span>
         <span
           v-if="currentStationName"
           class="station-tag"
-          title="当前信道"
+          :title="t('realtime.station.current')"
           @click="$emit('open-channel-list')"
         >
           <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" class="station-icon">

@@ -26,6 +26,7 @@ const locationReportRoute = {
   path: '/location-report',
   label: '自动定位',
   titleKey: 'nav.location',
+  descKey: 'misc.moreDesc.locationReport',
   type: 'locationReport',
   icon: 'locationReport',
   description: '定时上报GPS定位到FMO'
@@ -35,6 +36,7 @@ const aboutRoute = {
   path: '/about',
   label: '关于',
   titleKey: 'nav.about',
+  descKey: 'misc.moreDesc.about',
   type: 'about',
   icon: 'about',
   description: '版本信息与特别感谢'
@@ -45,6 +47,7 @@ export const MORE_ROUTES = [
     path: '/dashboard',
     label: '仪表盘',
     titleKey: 'nav.dashboard',
+    descKey: 'misc.moreDesc.dashboard',
     type: 'dashboard',
     icon: 'dashboard',
     description: '查看实时发言、事件流与历史发言'
@@ -53,6 +56,7 @@ export const MORE_ROUTES = [
     path: '/top20',
     label: '排行榜',
     titleKey: 'nav.top20',
+    descKey: 'misc.moreDesc.top20',
     type: 'top20',
     icon: 'top20',
     description: '查看通联统计排行'
@@ -61,6 +65,7 @@ export const MORE_ROUTES = [
     path: '/settings',
     label: '设置',
     titleKey: 'nav.settings',
+    descKey: 'misc.moreDesc.settings',
     type: 'settings',
     icon: 'settings',
     description: 'FMO地址、播放与数据管理'
@@ -69,6 +74,7 @@ export const MORE_ROUTES = [
     path: '/themes',
     label: '主题',
     titleKey: 'nav.theme',
+    descKey: 'misc.moreDesc.themes',
     type: 'themes',
     icon: 'themes',
     description: '上传、切换与管理自定义主题'
@@ -77,6 +83,7 @@ export const MORE_ROUTES = [
     path: '/sstv',
     label: 'SSTV',
     titleKey: 'nav.sstv',
+    descKey: 'misc.moreDesc.sstv',
     type: 'sstv',
     icon: 'sstv',
     description: '从 PD90、PD120 或 Robot36 音频恢复图像'
@@ -85,6 +92,7 @@ export const MORE_ROUTES = [
     path: '/remote-control',
     label: '远程控制',
     titleKey: 'nav.aprs',
+    descKey: 'misc.moreDesc.remoteControl',
     type: 'remoteControl',
     icon: 'remoteControl',
     description: 'APRS 远程设备控制'
@@ -93,6 +101,7 @@ export const MORE_ROUTES = [
     path: '/friend-links',
     label: '友情链接',
     titleKey: 'nav.friendLinks',
+    descKey: 'misc.moreDesc.friendLinks',
     type: 'friendLinks',
     icon: 'friendLinks',
     description: '业余无线电相关站点'

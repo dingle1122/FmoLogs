@@ -14,8 +14,8 @@
         <line x1="9" y1="13" x2="15" y2="13" />
         <line x1="9" y1="17" x2="13" y2="17" />
       </svg>
-      <p class="empty-title">暂无通联数据</p>
-      <p class="empty-desc">导入数据库文件或同步FMO服务器即可查看</p>
+      <p class="empty-title">{{ t('logs.empty.noDataTitle') }}</p>
+      <p class="empty-desc">{{ t('logs.empty.noDataDesc') }}</p>
     </div>
 
     <!-- 已加载但无匹配数据 -->
@@ -31,8 +31,8 @@
         <line x1="21" y1="21" x2="16.65" y2="16.65" />
         <line x1="8" y1="11" x2="14" y2="11" />
       </svg>
-      <p class="empty-title">暂无匹配结果</p>
-      <p class="empty-desc">尝试调整筛选条件或导入更多数据</p>
+      <p class="empty-title">{{ t('logs.empty.noMatchTitle') }}</p>
+      <p class="empty-desc">{{ t('logs.empty.noMatchDesc') }}</p>
     </div>
 
     <!-- 有数据时显示表格 -->
@@ -41,7 +41,7 @@
         <thead>
           <tr>
             <th v-for="col in displayColumns" :key="col" :class="'col-' + col">
-              {{ ColumnNames[col] || col }}
+              {{ getColumnLabel(col) }}
             </th>
           </tr>
         </thead>
@@ -142,6 +142,23 @@
 import { ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { ColumnNames, formatTimestamp, formatFreqHz, isTodayContact } from './constants'
 import { gridToAddress } from '../../services/gridService'
+import { t } from '@/i18n'
+
+const COLUMN_LABEL_KEYS = {
+  dailyIndex: 'logs.columns.dailyIndex',
+  timestamp: 'logs.columns.utcTime',
+  freqHz: 'logs.columns.freq',
+  toCallsign: 'logs.columns.toCallsign',
+  toGrid: 'logs.columns.grid',
+  toComment: 'logs.columns.comment',
+  mode: 'logs.columns.mode',
+  relayName: 'logs.columns.relay',
+  count: 'logs.columns.count'
+}
+
+function getColumnLabel(col) {
+  return COLUMN_LABEL_KEYS[col] ? t(COLUMN_LABEL_KEYS[col]) : ColumnNames[col] || col
+}
 
 const props = defineProps({
   queryResult: {

@@ -61,7 +61,7 @@
             </div>
           </div>
         </div>
-        <div v-else class="empty-hint">暂无记录</div>
+        <div v-else class="empty-hint">{{ t('logs.recordsModal.empty') }}</div>
       </div>
     </div>
   </div>
@@ -69,6 +69,7 @@
 
 <script setup>
 import { ref, watch, nextTick, reactive } from 'vue'
+import { t } from '@/i18n'
 import { formatTimestamp, formatFreqHz, isTodayContact } from '../constants'
 import { gridToAddress } from '../../../services/gridService'
 

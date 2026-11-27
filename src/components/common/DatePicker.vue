@@ -11,11 +11,11 @@
         <button class="nav-btn" @click="prevMonth">&lt;</button>
         <div class="nav-title">
           <div class="nav-year">
-            {{ currentYear }}年
+            {{ currentYear }}{{ t('logs.calendar.yearSuffix') }}
             <span v-if="yearStats > 0" class="stats-badge">&#9733; {{ yearStats }}</span>
           </div>
           <div class="nav-month">
-            {{ currentMonth + 1 }}月
+            {{ currentMonth + 1 }}{{ t('logs.calendar.monthSuffix') }}
             <span v-if="monthStats > 0" class="stats-badge">&#9733; {{ monthStats }}</span>
           </div>
         </div>
@@ -53,6 +53,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { t } from '@/i18n'
 import { getMonthlyContactStatsFromIndexedDB } from '../../services/db'
 
 const props = defineProps({

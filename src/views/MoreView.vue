@@ -12,7 +12,9 @@
         </div>
         <div class="menu-content">
           <div class="menu-label">{{ t(route.titleKey) }}</div>
-          <div v-if="route.description" class="menu-desc">{{ route.description }}</div>
+          <div v-if="route.descKey || route.description" class="menu-desc">
+            {{ route.descKey ? t(route.descKey) : route.description }}
+          </div>
         </div>
         <svg
           class="menu-arrow"

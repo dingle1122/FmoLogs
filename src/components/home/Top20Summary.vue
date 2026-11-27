@@ -14,14 +14,14 @@
           <line x1="9" y1="13" x2="15" y2="13" />
           <line x1="9" y1="17" x2="13" y2="17" />
         </svg>
-        <p class="empty-title">暂无通联数据</p>
-        <p class="empty-desc">导入数据库文件或同步FMO服务器即可查看</p>
+        <p class="empty-title">{{ t('logs.empty.noDataTitle') }}</p>
+        <p class="empty-desc">{{ t('logs.empty.noDataDesc') }}</p>
       </div>
     </div>
     <template v-else-if="top20Result">
       <!-- 对方呼号 TOP20 -->
       <div class="top20-card">
-        <h3>对方呼号 TOP20</h3>
+        <h3>{{ t('logs.top20.toCallsignTitle') }}</h3>
         <div class="top20-list">
           <div
             v-for="(item, index) in top20Result.toCallsign"
@@ -34,13 +34,15 @@
               ><strong>{{ item.count }}</strong></span
             >
           </div>
-          <div v-if="top20Result.toCallsign.length === 0" class="empty-item">暂无数据</div>
+          <div v-if="top20Result.toCallsign.length === 0" class="empty-item">
+            {{ t('common.status.empty') }}
+          </div>
         </div>
       </div>
 
       <!-- 接收网格 TOP20 -->
       <div class="top20-card">
-        <h3>接收网格 TOP20</h3>
+        <h3>{{ t('logs.top20.toGridTitle') }}</h3>
         <div class="top20-list">
           <div
             v-for="(item, index) in top20Result.toGrid"
@@ -62,13 +64,15 @@
               ><strong>{{ item.count }}</strong></span
             >
           </div>
-          <div v-if="top20Result.toGrid.length === 0" class="empty-item">暂无数据</div>
+          <div v-if="top20Result.toGrid.length === 0" class="empty-item">
+            {{ t('common.status.empty') }}
+          </div>
         </div>
       </div>
 
       <!-- 中继名称 TOP20 -->
       <div class="top20-card">
-        <h3>信道名称 TOP20</h3>
+        <h3>{{ t('logs.top20.relayNameTitle') }}</h3>
         <div class="top20-list">
           <div
             v-for="(item, index) in top20Result.relayName"
@@ -84,7 +88,9 @@
               ><strong>{{ item.count }}</strong></span
             >
           </div>
-          <div v-if="top20Result.relayName.length === 0" class="empty-item">暂无数据</div>
+          <div v-if="top20Result.relayName.length === 0" class="empty-item">
+            {{ t('common.status.empty') }}
+          </div>
         </div>
       </div>
     </template>
@@ -94,6 +100,7 @@
 <script setup>
 import { watch, reactive } from 'vue'
 import { gridToAddress } from '../../services/gridService'
+import { t } from '@/i18n'
 
 const props = defineProps({
   top20Result: {

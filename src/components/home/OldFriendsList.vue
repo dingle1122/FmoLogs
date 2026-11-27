@@ -14,8 +14,8 @@
           <line x1="9" y1="13" x2="15" y2="13" />
           <line x1="9" y1="17" x2="13" y2="17" />
         </svg>
-        <p class="empty-title">暂无通联数据</p>
-        <p class="empty-desc">导入数据库文件或同步FMO服务器即可查看</p>
+        <p class="empty-title">{{ t('logs.empty.noDataTitle') }}</p>
+        <p class="empty-desc">{{ t('logs.empty.noDataDesc') }}</p>
       </div>
     </div>
     <template v-else-if="oldFriendsResult && oldFriendsResult.data.length > 0">
@@ -42,8 +42,12 @@
             <span v-if="!item.toGrid">-</span>
           </div>
           <div class="friend-time">
-            <div class="time-label">首次：{{ formatTimestampMinute(item.firstTime) }}</div>
-            <div class="time-label">最新：{{ formatTimestampMinute(item.latestTime) }}</div>
+            <div class="time-label">
+              {{ t('logs.oldFriends.firstContact') }}{{ formatTimestampMinute(item.firstTime) }}
+            </div>
+            <div class="time-label">
+              {{ t('logs.oldFriends.latestContact') }}{{ formatTimestampMinute(item.latestTime) }}
+            </div>
           </div>
         </div>
       </div>
@@ -81,6 +85,7 @@
 import { ref, onMounted, onUnmounted, watch, reactive, computed } from 'vue'
 import { formatTimestampMinute, isTodayContact } from './constants'
 import { gridToAddress } from '../../services/gridService'
+import { t } from '@/i18n'
 
 const props = defineProps({
   oldFriendsResult: {

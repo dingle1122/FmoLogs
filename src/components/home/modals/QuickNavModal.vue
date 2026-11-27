@@ -2,7 +2,7 @@
   <div v-if="visible" class="modal-overlay" @click.self="$emit('close')">
     <div class="modal modal-quick-nav">
       <div class="modal-header">
-        <h3>页面导航</h3>
+        <h3>{{ t('settings.navigation.quickNavTitle') }}</h3>
         <button class="close-btn" @click="$emit('close')">&times;</button>
       </div>
       <div class="modal-body">
