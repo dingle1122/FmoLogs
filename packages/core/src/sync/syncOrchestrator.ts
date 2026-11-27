@@ -50,8 +50,7 @@ export class SyncOrchestrator {
       sourceId: source.id,
       stage: 'connecting',
       current: 0,
-      total: 0,
-      message: '正在连接数据源...'
+      total: 0
     })
 
     try {
@@ -71,8 +70,7 @@ export class SyncOrchestrator {
         sourceId: source.id,
         stage: 'fetching',
         current: 0,
-        total: 0,
-        message: '正在拉取通联日志...'
+        total: 0
       })
 
       const pulled = await client.pullQsoLogs({
@@ -94,8 +92,7 @@ export class SyncOrchestrator {
         sourceId: source.id,
         stage: 'ingesting',
         current: 0,
-        total: pulled.records.length,
-        message: `正在入库 ${pulled.records.length} 条记录...`
+        total: pulled.records.length
       })
 
       const nowMs = options.nowMs ?? Date.now()
@@ -129,8 +126,7 @@ export class SyncOrchestrator {
         sourceId: source.id,
         stage: 'done',
         current: pulled.records.length,
-        total: pulled.records.length,
-        message: '同步完成'
+        total: pulled.records.length
       })
 
       this.events.emit('sync:finished', {

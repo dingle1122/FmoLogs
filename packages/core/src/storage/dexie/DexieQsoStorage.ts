@@ -131,11 +131,41 @@ export class DexieQsoStorage implements IQsoStorage {
   async queryPage(filter: QsoQueryFilter): Promise<QsoPageResult> {
     const page = Math.max(1, Math.trunc(filter.page || 1))
     const pageSize = Math.max(1, Math.trunc(filter.pageSize || 50))
-    const allMatched = await this.collectMatchingOrdered(filter)
-    const total = allMatched.length
-    const totalPages = Math.max(1, Math.ceil(total / pageSize))
     const offset = (page - 1) * pageSize
-    const slice = allMatched.slice(offset, offset + pageSize)
+    const fromCallsigns = normalizeCallsignList(filter.fromCallsigns)
+    const hasFilterPredicate =
+      Boolean(filter.startUtcDate) ||
+      Boolean(filter.endUtcDate) ||
+      Boolean(filter.sourceIds && filter.sourceIds.length > 0) ||
+      Boolean(filter.keyword && filter.keyword.trim() !== '')
+
+    let total: number
+    let slice: StandardQsoRecord[]
+
+    // 快速路径：无额外过滤条件时，直接走 Dexie 索引的 count + offset + limit，避免全表载入内存
+    if (!hasFilterPredicate && fromCallsigns.length === 0) {
+      total = await this.db.qso_logs.count()
+      slice = await this.db.qso_logs
+        .orderBy('timestamp')
+        .reverse()
+        .offset(offset)
+        .limit(pageSize)
+        .toArray()
+    } else if (!hasFilterPredicate && fromCallsigns.length === 1) {
+      const call = fromCallsigns[0]!
+      const range = () =>
+        this.db.qso_logs
+          .where('[fromCallsign+timestamp]')
+          .between([call, Dexie.minKey], [call, Dexie.maxKey])
+      total = await range().count()
+      slice = await range().reverse().offset(offset).limit(pageSize).toArray()
+    } else {
+      const allMatched = await this.collectMatchingOrdered(filter)
+      total = allMatched.length
+      slice = allMatched.slice(offset, offset + pageSize)
+    }
+
+    const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
     // 仅查询当前页涉及到的 (fromCallsign, utcDate) 日期组计算 dailyIndex，不扫全表
     const dateGroups = new Map<string, [string, string]>()

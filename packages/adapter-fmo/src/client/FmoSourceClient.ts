@@ -572,20 +572,37 @@ export class FmoSourceClient implements ISourceClient {
 
       let reachedCursor = false
       for (const summary of list) {
-        if (!ctx.fullSync && lastTimestamp > 0 && (summary.timestamp ?? 0) <= lastTimestamp) {
+        const summaryTs = typeof summary.timestamp === 'number' ? summary.timestamp : 0
+        if (!ctx.fullSync && lastTimestamp > 0 && summaryTs > 0 && summaryTs <= lastTimestamp) {
           reachedCursor = true
           break
         }
-        const detail = await this.request<FmoRawQsoRecord>('qso', 'getDetail', {
-          logId: summary.logId
-        })
-        if (detail) {
-          rawRecords.push(detail)
-          if (typeof detail.timestamp === 'number' && detail.timestamp > maxSeenTimestamp) {
-            maxSeenTimestamp = detail.timestamp
+        const detailRes = await this.request<{ log?: FmoRawQsoRecord } & FmoRawQsoRecord>(
+          'qso',
+          'getDetail',
+          {
+            logId: summary.logId
+          }
+        )
+        const record: FmoRawQsoRecord | undefined =
+          detailRes &&
+          typeof detailRes === 'object' &&
+          detailRes.log &&
+          typeof detailRes.log === 'object'
+            ? detailRes.log
+            : detailRes
+        if (record) {
+          rawRecords.push(record)
+          const nowLimit = Math.floor(Date.now() / 1000) + 120
+          if (
+            typeof record.timestamp === 'number' &&
+            record.timestamp > maxSeenTimestamp &&
+            record.timestamp <= nowLimit
+          ) {
+            maxSeenTimestamp = record.timestamp
           }
         }
-        ctx.onProgress?.(rawRecords.length, rawRecords.length, `已拉取 ${rawRecords.length} 条`)
+        ctx.onProgress?.(rawRecords.length, rawRecords.length)
       }
 
       if (reachedCursor || list.length < pageSize) break
@@ -690,7 +707,7 @@ export class FmoSourceClient implements ISourceClient {
     }
 
     socket.onerror = () => {
-      this.setStatus('error', 'FMO /events 连接异常')
+      this.setStatus('error', 'ERR_WS_DISCONNECTED')
     }
 
     socket.onclose = () => {

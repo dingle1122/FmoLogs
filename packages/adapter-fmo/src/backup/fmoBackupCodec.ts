@@ -90,7 +90,8 @@ function toUint8Array(input: Uint8Array | ArrayBuffer | string): Uint8Array {
 export function createFmoBackupImporter(loadSqlJs: SqlJsLoader): IQsoImporter {
   return {
     id: 'fmo-backup',
-    label: 'FMO 备份 (.db / .zip)',
+    label: 'FMO Backup (.db / .zip)',
+    labelKey: 'logs.import.fmoBackup',
     extensions: ['.db', '.sqlite', '.zip'],
 
     async parse(input: Uint8Array | ArrayBuffer | string): Promise<ParsedImportChunk[]> {
@@ -124,6 +125,7 @@ export function createFmoDbExporter(loadSqlJs: SqlJsLoader): IQsoExporter {
   return {
     id: 'fmo-db',
     label: 'FMO SQLite (.db)',
+    labelKey: 'logs.export.fmoDb',
     extension: '.db',
     mimeType: 'application/octet-stream',
 
@@ -137,7 +139,8 @@ export function createFmoDbExporter(loadSqlJs: SqlJsLoader): IQsoExporter {
 export function createFmoZipExporter(loadSqlJs: SqlJsLoader): IQsoExporter {
   return {
     id: 'fmo-zip',
-    label: 'FMO 分片备份 (.zip)',
+    label: 'FMO Sharded Backup (.zip)',
+    labelKey: 'logs.export.fmoZip',
     extension: '.zip',
     mimeType: 'application/zip',
 

@@ -117,22 +117,50 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
       expect(logs.result.value.total).toBe(1)
       expect(logs.result.value.items[0]?.toCallsign).toBe('BD4BBB')
 
-      // 实时发言事件响应式更新
+      // 实时发言事件响应式更新并自动持久化到 appData.speakingHistory
       const speaking = useRealtimeSpeaking(bridge)
+      const nowMs = Date.now()
       bridge.engine.events.emit('realtime:speaking', {
         sourceId: 'addr-2',
         callsign: 'bd4bbb',
         isSpeaking: true,
         grid: 'OM89BB',
-        timestamp: Date.now()
+        timestamp: nowMs
       })
       expect(speaking.currentPrimarySpeaking.value?.callsign).toBe('BD4BBB')
       expect(speaking.primaryHistory.value.length).toBe(1)
       speaking.dispose()
-    } finally {
+
+      // 等待异步持久化完成后，验证持久化写入及新实例启动水合
+      await Promise.resolve()
+      await Promise.resolve()
+      const savedHistory = await bridge.appData.speakingHistory.load('addr-2', nowMs)
+      expect(savedHistory.length).toBe(1)
+      expect(savedHistory[0]?.callsign).toBe('BD4BBB')
+
+      // 模拟页面刷新：新建 BridgeContext 共用同一 db 与 kv，init() 应自动水合 1h 历史
+      const dbName = (bridge.engine.storage as any).db.name as string
       await bridge.dispose()
+
+      const bridge2 = createBridgeContext({
+        dbName,
+        kvStorage: kv,
+        hooks: testHooks,
+        bindLifecycleProbes: false
+      })
+      try {
+        await bridge2.init()
+        expect(bridge2.engine.speaking.getHistory('addr-2', nowMs)[0]?.callsign).toBe('BD4BBB')
+      } finally {
+        await bridge2.dispose()
+        if ('db' in bridge2.engine.storage) {
+          await (bridge2.engine.storage as any).db.delete()
+        }
+      }
+    } finally {
+      await bridge.dispose().catch(() => {})
       if ('db' in bridge.engine.storage) {
-        await (bridge.engine.storage as any).db.delete()
+        await (bridge.engine.storage as any).db.delete().catch(() => {})
       }
     }
   })

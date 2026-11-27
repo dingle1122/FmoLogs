@@ -58,6 +58,7 @@ function parseAdifFreqToHz(rawFreq?: string): number | null {
 export const adifImporter: IQsoImporter = {
   id: 'adif',
   label: 'ADIF (.adi / .adif)',
+  labelKey: 'logs.import.adif',
   extensions: ['.adi', '.adif'],
 
   async parse(input: Uint8Array | ArrayBuffer | string): Promise<ParsedImportChunk[]> {
@@ -112,6 +113,7 @@ export const adifImporter: IQsoImporter = {
 export const adifExporter: IQsoExporter = {
   id: 'adif',
   label: 'ADIF (.adi)',
+  labelKey: 'logs.export.adif',
   extension: '.adi',
   mimeType: 'text/plain;charset=utf-8',
 

@@ -68,6 +68,19 @@ export class SpeakingWindowTracker {
     return [...(this.historyBySource.get(sourceId) ?? [])]
   }
 
+  hydrate(sourceId: string, items: SpeakingHistoryItem[], nowMs = Date.now()): void {
+    const cutoff = nowMs - this.windowMs
+    const valid = items
+      .filter((item) => item && item.callsign && item.lastSeenAt >= cutoff)
+      .map((item) => ({
+        ...item,
+        sourceId,
+        callsign: item.callsign.trim().toUpperCase()
+      }))
+      .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+    this.historyBySource.set(sourceId, valid)
+  }
+
   clearSource(sourceId: string): void {
     this.currentBySource.delete(sourceId)
     this.historyBySource.delete(sourceId)

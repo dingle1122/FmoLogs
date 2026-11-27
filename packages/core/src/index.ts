@@ -1,7 +1,12 @@
 export const QSO_CORE_VERSION = '2.0.0'
 
 // Domain: Grid
-export { normalizeGrid, validateGrid, type GridValidation } from './domain/qso/gridValidator'
+export {
+  normalizeGrid,
+  validateGrid,
+  type GridErrorCode,
+  type GridValidation
+} from './domain/qso/gridValidator'
 
 // Domain: Types, Errors & Schema
 export * from './domain/qso/types'

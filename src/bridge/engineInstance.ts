@@ -130,6 +130,14 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
     syncProgressBySource[progress.sourceId] = progress
   })
 
+  // Web 端将 1h 发言历史同步持久化到 @fmologs/app-data（按 sourceId 隔离）
+  engine.events.on('realtime:speaking', (ev) => {
+    if (!hooks.nativeEventsBridge?.isNativeManaged && ev.isSpeaking && ev.callsign) {
+      const items = engine.speaking.getHistory(ev.sourceId, ev.timestamp)
+      void appData.speakingHistory.save(ev.sourceId, items, ev.timestamp).catch(() => {})
+    }
+  })
+
   const unbindProbes =
     options.bindLifecycleProbes !== false
       ? bindHostLifecycleProbes(() => {
@@ -171,6 +179,24 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
         wireFmoRealtimeClients()
         await viewScope.hydrate(list)
         await appData.speakingHistory.cleanupLegacySingleKeys()
+        if (!hooks.nativeEventsBridge?.isNativeManaged) {
+          for (const src of list) {
+            const persisted = await appData.speakingHistory.load(src.id)
+            if (persisted.length > 0) {
+              engine.speaking.hydrate(
+                src.id,
+                persisted.map((item) => ({
+                  sourceId: item.sourceId || src.id,
+                  callsign: item.callsign || '',
+                  grid: item.grid,
+                  relayName: item.relayName,
+                  startedAt: item.startedAt ?? 0,
+                  lastSeenAt: item.lastSeenAt ?? 0
+                }))
+              )
+            }
+          }
+        }
         const savedLocale = await appData.preferences.getLocale()
         setLocalePreference(savedLocale)
         initialized.value = true

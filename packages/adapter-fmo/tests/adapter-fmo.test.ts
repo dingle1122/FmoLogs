@@ -368,4 +368,63 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     expect(res.filename).toBe('legacy.db')
     expect(res.data).toEqual(mockBytes)
   })
+
+  it('pullQsoLogs 正确解包真实 FMO { log: {...} } 嵌套详情并按游标增量停止', async () => {
+    const client = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url) => {
+        const ws = new MockWebSocket(url)
+        const origSend = ws.send.bind(ws)
+        ws.send = (data: string) => {
+          origSend(data)
+          const req = JSON.parse(data)
+          queueMicrotask(() => {
+            if (req.type === 'qso' && req.subType === 'getList') {
+              ws.receive({
+                type: 'qso',
+                subType: 'getListResponse',
+                code: 0,
+                data: {
+                  list: [
+                    { logId: 102, timestamp: 1759968200 },
+                    { logId: 101, timestamp: 1759968100 }
+                  ]
+                }
+              })
+            } else if (req.type === 'qso' && req.subType === 'getDetail') {
+              // 真实 FMO 设备的 getDetailResponse 把详情包在 data.log 中，freqHz 为百赫兹
+              ws.receive({
+                type: 'qso',
+                subType: 'getDetailResponse',
+                code: 0,
+                data: {
+                  log: {
+                    logId: 102,
+                    timestamp: 1759968200,
+                    fromCallsign: 'BG5ABC',
+                    toCallsign: 'BD4REAL',
+                    freqHz: 1454500,
+                    toComment: '真实协议解包'
+                  }
+                }
+              })
+            }
+          })
+        }
+        queueMicrotask(() => ws.open())
+        return ws
+      }
+    })
+
+    const res = await client.pullQsoLogs({
+      source: sampleSource,
+      cursor: { lastTimestamp: 1759968100 }
+    })
+    expect(res.records.length).toBe(1)
+    expect(res.records[0]?.toCallsign).toBe('BD4REAL')
+    expect(res.records[0]?.freqHz).toBe(145450000)
+    expect(res.records[0]?.comment).toBe('真实协议解包')
+    expect(res.nextCursor).toEqual({ lastTimestamp: 1759968200 })
+
+    await client.dispose()
+  })
 })
