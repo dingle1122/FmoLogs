@@ -440,7 +440,23 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     expect(downloadedAt).toBeGreaterThan(0)
     await client.dispose()
 
-    // 2. 老固件 405 自动回退直接 GET 下载
+    // 2. 老固件 405 自动回退直接 GET 下载（即使传入 client 也会立即 cancel 进度监听不泄漏）
+    const client2 = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url) => new MockWebSocket(url),
+      serverInfoPollIntervalMs: 60_000
+    })
+    let listenerAdded = 0
+    let listenerRemoved = 0
+    const origOnRealtime = client2.onRealtimeEvent.bind(client2)
+    client2.onRealtimeEvent = (cb) => {
+      listenerAdded++
+      const unsub = origOnRealtime(cb)
+      return () => {
+        listenerRemoved++
+        unsub()
+      }
+    }
+
     const legacyHooks: EngineHostHooks = {
       httpFetch: async () => ({ status: 405, ok: false }) as Response,
       downloadBinary: async () => ({
@@ -453,11 +469,15 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
     const res = await downloadFmoBackup({
       host: '192.168.1.10',
       protocol: 'ws',
-      hooks: legacyHooks
+      hooks: legacyHooks,
+      client: client2
     })
     expect(res.mode).toBe('legacy')
     expect(res.filename).toBe('legacy.db')
     expect(res.data).toEqual(mockBytes)
+    expect(listenerAdded).toBe(1)
+    expect(listenerRemoved).toBe(1)
+    await client2.dispose()
   })
 
   it('pullQsoLogs 正确解包真实 FMO { log: {...} } 嵌套详情并按游标增量停止', async () => {

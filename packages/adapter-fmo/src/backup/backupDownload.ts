@@ -50,35 +50,55 @@ function waitForExportProgress(
   firstProgressTimeoutMs: number,
   exportCompleteTimeoutMs: number,
   onProgress?: (progress: FmoBackupProgress) => void
-): Promise<'completed' | 'fallback-legacy'> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    let seenProgress = false
+): { promise: Promise<'completed' | 'fallback-legacy'>; cancel: () => void } {
+  let settled = false
+  let seenProgress = false
+  let firstTimer: ReturnType<typeof setTimeout> | null = null
+  let completeTimer: ReturnType<typeof setTimeout> | null = null
+  let unsub: () => void = () => {}
 
+  const cleanup = () => {
+    if (firstTimer) {
+      clearTimeout(firstTimer)
+      firstTimer = null
+    }
+    if (completeTimer) {
+      clearTimeout(completeTimer)
+      completeTimer = null
+    }
+    unsub()
+    unsub = () => {}
+  }
+
+  let resolveOuter!: (val: 'completed' | 'fallback-legacy') => void
+
+  const promise = new Promise<'completed' | 'fallback-legacy'>((resolve, reject) => {
+    resolveOuter = resolve
     const finish = (outcome: 'completed' | 'fallback-legacy' | Error) => {
       if (settled) return
       settled = true
-      clearTimeout(firstTimer)
-      clearTimeout(completeTimer)
-      unsub()
+      cleanup()
       if (outcome instanceof Error) reject(outcome)
       else resolve(outcome)
     }
 
-    const firstTimer = setTimeout(() => {
+    firstTimer = setTimeout(() => {
       if (!seenProgress) {
         finish('fallback-legacy')
       }
     }, firstProgressTimeoutMs)
 
-    const completeTimer = setTimeout(() => {
+    completeTimer = setTimeout(() => {
       finish(new CoreError('ERR_BACKUP_TRIGGER_FAILED', { status: 408 }))
     }, exportCompleteTimeoutMs)
 
-    const unsub = client.onRealtimeEvent((ev) => {
+    unsub = client.onRealtimeEvent((ev) => {
       if (ev.kind !== 'backupProgress' || ev.stage !== 'export') return
       seenProgress = true
-      clearTimeout(firstTimer)
+      if (firstTimer) {
+        clearTimeout(firstTimer)
+        firstTimer = null
+      }
       onProgress?.({ phase: 'exporting', mode: 'async', percent: ev.percent })
       if (ev.error) {
         finish(new CoreError('ERR_BACKUP_TRIGGER_FAILED', { status: 500 }))
@@ -89,6 +109,15 @@ function waitForExportProgress(
       }
     })
   })
+
+  const cancel = () => {
+    if (settled) return
+    settled = true
+    cleanup()
+    resolveOuter('fallback-legacy')
+  }
+
+  return { promise, cancel }
 }
 
 /**
@@ -116,35 +145,41 @@ export async function downloadFmoBackup(
   onProgress?.({ phase: 'starting', mode, percent: 0 })
 
   // 先挂好进度监听，再发 POST 触发，防止快速导出丢事件
-  const waitPromise = client
+  const waiter = client
     ? waitForExportProgress(client, firstProgressTimeoutMs, exportCompleteTimeoutMs, onProgress)
     : null
 
-  if (hooks.triggerNoCorsPost) {
-    try {
-      await hooks.triggerNoCorsPost(backupUrl)
-    } catch {
-      mode = 'legacy'
-    }
-  } else {
-    try {
-      const res = await hooks.httpFetch(backupUrl, { method: 'POST' })
-      if (res.status === 404 || res.status === 405 || res.status === 501) {
+  try {
+    if (hooks.triggerNoCorsPost) {
+      try {
+        await hooks.triggerNoCorsPost(backupUrl)
+      } catch {
         mode = 'legacy'
-      } else if (!res.ok && res.status !== 202) {
-        throw new CoreError('ERR_BACKUP_TRIGGER_FAILED', { status: res.status })
       }
-    } catch (err) {
-      if (err instanceof CoreError) throw err
-      mode = 'legacy'
+    } else {
+      try {
+        const res = await hooks.httpFetch(backupUrl, { method: 'POST' })
+        if (res.status === 404 || res.status === 405 || res.status === 501) {
+          mode = 'legacy'
+        } else if (!res.ok && res.status !== 202) {
+          throw new CoreError('ERR_BACKUP_TRIGGER_FAILED', { status: res.status })
+        }
+      } catch (err) {
+        if (err instanceof CoreError) throw err
+        mode = 'legacy'
+      }
     }
-  }
 
-  if (mode === 'async' && waitPromise) {
-    const outcome = await waitPromise
-    if (outcome === 'fallback-legacy') {
-      mode = 'legacy'
+    if (mode === 'async' && waiter) {
+      const outcome = await waiter.promise
+      if (outcome === 'fallback-legacy') {
+        mode = 'legacy'
+      }
+    } else {
+      waiter?.cancel()
     }
+  } finally {
+    waiter?.cancel()
   }
 
   onProgress?.({ phase: 'downloading', mode, percent: 80 })

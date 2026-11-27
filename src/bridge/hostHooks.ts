@@ -195,6 +195,41 @@ async function saveFileOnNativeAndroid(
   return { filename, uri }
 }
 
+async function nativeHttpFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url =
+    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+  const method = (init?.method || 'GET').toUpperCase()
+  const headers: Record<string, string> = {}
+  if (init?.headers) {
+    if (init.headers instanceof Headers) {
+      init.headers.forEach((v, k) => {
+        headers[k] = v
+      })
+    } else if (Array.isArray(init.headers)) {
+      for (const [k, v] of init.headers) headers[k] = v
+    } else {
+      Object.assign(headers, init.headers)
+    }
+  }
+  const res = await CapacitorHttp.request({
+    method,
+    url,
+    headers,
+    data: init?.body,
+    responseType: 'text'
+  })
+  const textBody = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '')
+  const ok = res.status >= 200 && res.status < 300
+  return {
+    ok,
+    status: res.status,
+    statusText: String(res.status),
+    headers: new Headers(res.headers || {}),
+    text: async () => textBody,
+    json: async () => (typeof res.data === 'string' ? JSON.parse(res.data) : res.data)
+  } as Response
+}
+
 export function createHostHooks(): EngineHostHooks {
   const platform = getPlatform()
   const isNative = Capacitor.isNativePlatform()
@@ -214,7 +249,7 @@ export function createHostHooks(): EngineHostHooks {
     : undefined
 
   return {
-    httpFetch: (input, init) => fetch(input, init),
+    httpFetch: isNative ? nativeHttpFetch : (input, init) => fetch(input, init),
     triggerNoCorsPost:
       !isNative && typeof document !== 'undefined' ? triggerFormPostInBrowser : undefined,
     async downloadBinary(url: string) {

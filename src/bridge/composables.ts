@@ -1,4 +1,4 @@
-import { computed, getCurrentScope, onScopeDispose, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   formatUtcDate,
   type QsoPageResult,
@@ -230,25 +230,16 @@ export function useQsoStats(ctx?: BridgeContext) {
 
 export function useRealtimeSpeaking(ctx?: BridgeContext) {
   const bridge = useBridge(ctx)
-  const speakingTick = ref(0)
-
-  const unsub = bridge.engine.events.on('realtime:speaking', () => {
-    speakingTick.value++
-  })
-
-  if (getCurrentScope()) {
-    onScopeDispose(unsub)
-  }
 
   const currentPrimarySpeaking = computed<SpeakingHistoryItem | null>(() => {
-    void speakingTick.value
+    void bridge.speakingVersion.value
     const id = bridge.viewScope.state.primarySourceId
     if (!id) return null
     return bridge.engine.speaking.getCurrent(id)
   })
 
   const primaryHistory = computed<SpeakingHistoryItem[]>(() => {
-    void speakingTick.value
+    void bridge.speakingVersion.value
     const id = bridge.viewScope.state.primarySourceId
     if (!id) return []
     return bridge.engine.speaking.getHistory(id)
@@ -257,7 +248,7 @@ export function useRealtimeSpeaking(ctx?: BridgeContext) {
   return {
     currentPrimarySpeaking,
     primaryHistory,
-    dispose: unsub
+    dispose: () => {}
   }
 }
 

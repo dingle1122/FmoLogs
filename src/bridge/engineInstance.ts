@@ -30,6 +30,7 @@ export interface BridgeContext {
   readonly connectionStates: Record<string, ConnectionSnapshot>
   readonly syncProgressBySource: Record<string, SyncProgressEvent>
   readonly dataRevision: Ref<number>
+  readonly speakingVersion: Ref<number>
   init(migratorOptions?: Omit<AutoMigratorOptions, 'onProgress'>): Promise<void>
   refreshSources(): Promise<SourceConfig[]>
   dispose(): Promise<void>
@@ -61,6 +62,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
   const initialized = ref(false)
   const sources = ref<SourceConfig[]>([])
   const dataRevision = ref(0)
+  const speakingVersion = ref(0)
   const migrationState = reactive<MigrationState>({
     status: 'idle',
     processed: 0,
@@ -111,6 +113,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
             }))
           if (normalized.length > 0) {
             engine.speaking.hydrate(ev.sourceId, normalized)
+            speakingVersion.value++
           }
         } else if (ev.kind === 'station') {
           engine.events.emit('realtime:station', {
@@ -167,6 +170,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
 
   // Web 端将 1h 发言历史同步持久化到 @fmologs/app-data（按 sourceId 隔离）
   engine.events.on('realtime:speaking', (ev) => {
+    speakingVersion.value++
     if (!hooks.nativeEventsBridge?.isNativeManaged && ev.isSpeaking && ev.callsign) {
       const items = engine.speaking.getHistory(ev.sourceId, ev.timestamp)
       void appData.speakingHistory.save(ev.sourceId, items, ev.timestamp).catch(() => {})
@@ -234,6 +238,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
                   lastSeenAt: item.lastSeenAt ?? 0
                 }))
               )
+              speakingVersion.value++
             }
           }
         }
@@ -271,6 +276,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
     connectionStates,
     syncProgressBySource,
     dataRevision,
+    speakingVersion,
     init,
     refreshSources,
     dispose

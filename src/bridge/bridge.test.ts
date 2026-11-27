@@ -260,6 +260,18 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
       })
 
       expect(received).toContain('BG5REWIRE')
+
+      // 验证仅收到独立 qso:history 帧时 useRealtimeSpeaking().primaryHistory 立即响应式更新
+      const speaking = useRealtimeSpeaking(bridge)
+      const now = Date.now()
+      latestEventsWs.onmessage?.({
+        data: JSON.stringify({
+          type: 'qso',
+          subType: 'history',
+          data: [{ callsign: 'BD4HIST', grid: 'OM89BB', startTime: now - 5000 }]
+        })
+      })
+      expect(speaking.primaryHistory.value.some((i) => i.callsign === 'BD4HIST')).toBe(true)
     } finally {
       await bridge.dispose()
       if ('db' in bridge.engine.storage) {
