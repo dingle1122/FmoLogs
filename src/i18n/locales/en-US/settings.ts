@@ -19,9 +19,11 @@ export const settings: MessageSchema['settings'] = {
     enUS: 'English'
   },
   navigation: {
-    hint: 'Customize bottom bar and quick menu order; new features appear automatically',
+    hint: 'Customize top/bottom bar items and order; hidden items remain accessible in More',
     resetDefault: 'Reset Default Order',
-    quickNavTitle: 'Navigation'
+    quickNavTitle: 'Navigation',
+    moveUp: 'Move up',
+    moveDown: 'Move down'
   },
   audio: {
     volume: 'Playback Volume'

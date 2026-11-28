@@ -3,7 +3,7 @@ import { ref } from 'vue'
 // @ts-ignore - legacy JS
 import { FmoApiClient } from '../services/fmoApi'
 // @ts-ignore - legacy JS
-import { getAvailableFromCallsigns } from '../services/db'
+import { queryAvailableFromCallsigns } from '@/bridge'
 // @ts-ignore - legacy JS
 import { normalizeHost } from '../utils/urlUtils'
 import {
@@ -178,7 +178,7 @@ export const useSyncStore = defineStore('sync', () => {
   async function updateAfterSync(wasEmpty: boolean, syncedCount: number, message: string | null) {
     if (syncedCount === 0) return { callsigns: [] as string[], wasEmpty }
 
-    const callsigns: string[] = await getAvailableFromCallsigns()
+    const callsigns: string[] = await queryAvailableFromCallsigns()
 
     if (wasEmpty && syncedCount > 0) {
       // v2: 响应式更新，不再整页 reload
@@ -397,7 +397,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (failedCount > 0) console.warn('同步失败的记录:', syncFailedRecords.value)
       if (skippedCount > 0) console.warn('同步跳过的异常记录:', syncSkippedRecords.value)
 
-      const callsigns: string[] = await getAvailableFromCallsigns()
+      const callsigns: string[] = await queryAvailableFromCallsigns()
       await ctx.onSyncComplete?.({ callsigns, syncedCount: totalSynced, reload: true })
 
       if (!isAborted) {
@@ -449,7 +449,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (failedCount > 0) console.warn('同步失败的记录:', syncFailedRecords.value)
       if (skippedCount > 0) console.warn('同步跳过的异常记录:', syncSkippedRecords.value)
 
-      const callsigns: string[] = await getAvailableFromCallsigns()
+      const callsigns: string[] = await queryAvailableFromCallsigns()
       await ctx.onSyncComplete?.({ callsigns, syncedCount: totalSynced, reload: true })
 
       if (!isAborted) {
@@ -504,7 +504,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (failedCount > 0) console.warn('同步失败的记录:', syncFailedRecords.value)
       if (skippedCount > 0) console.warn('同步跳过的异常记录:', syncSkippedRecords.value)
 
-      const callsigns: string[] = await getAvailableFromCallsigns()
+      const callsigns: string[] = await queryAvailableFromCallsigns()
       await ctx.onSyncComplete?.({ callsigns, syncedCount: totalSynced, reload: true })
 
       if (!isAborted) {
@@ -618,7 +618,7 @@ export const useSyncStore = defineStore('sync', () => {
       }
 
       const totalSynced = allResults.reduce((sum, r) => sum + r.syncedCount, 0)
-      const callsigns: string[] = await getAvailableFromCallsigns()
+      const callsigns: string[] = await queryAvailableFromCallsigns()
 
       const failedCount = syncFailedRecords.value.length
       const skippedCount = syncSkippedRecords.value.length

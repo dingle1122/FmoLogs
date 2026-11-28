@@ -217,7 +217,7 @@
 
     <!-- 底部导航栏（手机端显示） -->
     <nav v-show="!isDashboardFullscreen" class="query-nav mobile-nav">
-      <router-link v-for="item in NAV_ROUTES" :key="item.path" :to="item.path" class="nav-tab">
+      <router-link v-for="item in primaryNavRoutes" :key="item.path" :to="item.path" class="nav-tab">
         <SvgIcon :name="item.icon" :size="22" class="nav-icon" />
         <span class="nav-label">{{ t(item.titleKey) }}</span>
         <span
@@ -260,17 +260,19 @@ import {
 } from '../composables/useModalBackHandler'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'
-import { exportDataToDbFile, exportDataToFmoZip, exportDataToAdif } from '../services/db'
+import { exportQsoToDb, exportQsoToFmoZip, exportQsoToAdif } from '@/bridge'
 import { FmoApiClient } from '../services/fmoApi'
 import { normalizeHost } from '../utils/urlUtils'
 import { getPlatform } from '../platform'
 import { NAV_ROUTES } from '../components/home/constants'
 import { t } from '@/i18n'
+import { useNavigation } from '@/bridge'
 import { getMessageService } from '../services/messageService'
 import packageInfo from '../../package.json'
 import { isAndroidNativeRuntimeAvailable } from '../platform/runtime'
 
 // 路由
+const { primaryNavRoutes } = useNavigation()
 const route = useRoute()
 const router = useRouter()
 
@@ -1088,7 +1090,7 @@ async function handleRepairData() {
 async function handleExportData() {
   try {
     loading.value = true
-    const result = await exportDataToDbFile(selectedFromCallsign.value)
+    const result = await exportQsoToDb(selectedFromCallsign.value)
     loading.value = false
     if (result && result.displayPath) {
       toast.success(t('common.app.savedToPath', { path: result.displayPath }))
@@ -1102,7 +1104,7 @@ async function handleExportData() {
 async function handleExportFmoZip() {
   try {
     loading.value = true
-    const result = await exportDataToFmoZip(selectedFromCallsign.value)
+    const result = await exportQsoToFmoZip(selectedFromCallsign.value)
     loading.value = false
     if (result && result.displayPath) {
       toast.success(t('common.app.savedToPath', { path: result.displayPath }))
@@ -1117,8 +1119,7 @@ async function handleExportFmoZip() {
 async function handleExportAdif() {
   try {
     loading.value = true
-    const appVersion = packageInfo.version
-    const result = await exportDataToAdif(selectedFromCallsign.value, appVersion)
+    const result = await exportQsoToAdif(selectedFromCallsign.value)
     loading.value = false
     if (result && result.displayPath) {
       toast.success(t('common.app.savedToPath', { path: result.displayPath }))

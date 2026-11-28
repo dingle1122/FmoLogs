@@ -54,7 +54,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { t } from '@/i18n'
-import { getMonthlyContactStatsFromIndexedDB } from '../../services/db'
+import { queryMonthlyCalendarStats } from '@/bridge'
 
 const props = defineProps({
   modelValue: {
@@ -113,7 +113,7 @@ async function loadMonthStats() {
 
   loading.value = true
   try {
-    const result = await getMonthlyContactStatsFromIndexedDB(
+    const result = await queryMonthlyCalendarStats(
       props.fromCallsign,
       currentYear.value,
       currentMonth.value + 1,

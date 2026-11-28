@@ -1,15 +1,13 @@
 import { ref } from 'vue'
 import {
-  loadDbFilesFromFileList,
-  importFmoDbFilesToIndexedDB,
-  importAdifFilesToIndexedDB,
-  getAvailableFromCallsigns,
-  clearIndexedDBData,
-  getTotalRecordsCountFromIndexedDB,
-  getTodayRecordsCountFromIndexedDB,
-  getUniqueCallsignCountFromIndexedDB,
-  repairQsoData
-} from '../services/db'
+  readBinaryDbFiles,
+  importFmoBackupFiles,
+  importAdifFiles,
+  queryAvailableFromCallsigns,
+  clearAllQsoRecords,
+  queryQsoSummaryCounts,
+  repairQsoRecords
+} from '@/bridge'
 
 function normalizeCallsign(callsign) {
   return typeof callsign === 'string' ? callsign.trim().toUpperCase() : ''
@@ -45,12 +43,12 @@ export function useDbManager() {
     // 并行导入两种类型的文件
     const results = await Promise.all([
       dbFiles.length > 0
-        ? importFmoDbFilesToIndexedDB(dbFiles, (progress) => {
+        ? importFmoBackupFiles(dbFiles, (progress) => {
             importProgress.value = progress
           })
         : Promise.resolve({ totalRecords: 0, callsigns: [] }),
       adifFiles.length > 0
-        ? importAdifFilesToIndexedDB(adifFiles, (progress) => {
+        ? importAdifFiles(adifFiles, (progress) => {
             importProgress.value = progress
           })
         : Promise.resolve({ totalRecords: 0, callsigns: [] })
@@ -63,14 +61,14 @@ export function useDbManager() {
     const allCallsigns = [...new Set([...results[0].callsigns, ...results[1].callsigns])]
 
     if (totalRecords === 0 && allCallsigns.length === 0) {
-      const existingCallsigns = await getAvailableFromCallsigns()
+      const existingCallsigns = await queryAvailableFromCallsigns()
       if (existingCallsigns.length === 0) {
         error.value = '没有成功导入任何数据'
         return false
       }
       availableFromCallsigns.value = existingCallsigns
     } else {
-      const currentCallsigns = await getAvailableFromCallsigns()
+      const currentCallsigns = await queryAvailableFromCallsigns()
       availableFromCallsigns.value = currentCallsigns
     }
 
@@ -92,14 +90,15 @@ export function useDbManager() {
 
   async function updateStats() {
     if (!selectedFromCallsign.value) return
-    totalLogs.value = await getTotalRecordsCountFromIndexedDB(selectedFromCallsign.value)
-    todayLogs.value = await getTodayRecordsCountFromIndexedDB(selectedFromCallsign.value)
-    uniqueCallsigns.value = await getUniqueCallsignCountFromIndexedDB(selectedFromCallsign.value)
+    const stats = await queryQsoSummaryCounts(selectedFromCallsign.value)
+    totalLogs.value = stats.totalCount
+    todayLogs.value = stats.todayCount
+    uniqueCallsigns.value = stats.uniqueCallsigns
   }
 
   async function tryRestoreDirectory() {
     try {
-      const callsigns = await getAvailableFromCallsigns()
+      const callsigns = await queryAvailableFromCallsigns()
       if (callsigns.length > 0) {
         availableFromCallsigns.value = callsigns
         selectedFromCallsign.value = normalizeCallsign(callsigns[0])
@@ -141,8 +140,8 @@ export function useDbManager() {
         return false
       }
 
-      // .db 文件需要先通过 loadDbFilesFromFileList 验证
-      const dbFiles = await loadDbFilesFromFileList(validFiles)
+      // .db 文件需要先读取二进制
+      const dbFiles = await readBinaryDbFiles(validFiles)
       const adifFiles = validFiles.filter((f) => f.name.toLowerCase().match(/\.(adi|adif)$/))
 
       if (dbFiles.length === 0 && adifFiles.length === 0) {
@@ -165,7 +164,7 @@ export function useDbManager() {
   }
 
   async function clearAllData() {
-    await clearIndexedDBData()
+    await clearAllQsoRecords()
     dbLoaded.value = false
     dbCount.value = 0
     totalLogs.value = 0
@@ -176,8 +175,8 @@ export function useDbManager() {
   }
 
   async function repairAbnormalData() {
-    const result = await repairQsoData()
-    const callsigns = await getAvailableFromCallsigns()
+    const result = await repairQsoRecords()
+    const callsigns = await queryAvailableFromCallsigns()
     availableFromCallsigns.value = callsigns
     selectedFromCallsign.value = normalizeCallsign(selectedFromCallsign.value)
     if (

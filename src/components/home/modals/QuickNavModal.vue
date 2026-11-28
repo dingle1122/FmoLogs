@@ -8,7 +8,7 @@
       <div class="modal-body">
         <nav class="nav-list">
           <router-link
-            v-for="item in ALL_PAGE_ROUTES"
+            v-for="item in orderedNavItems"
             :key="item.path"
             :to="item.path"
             class="nav-item"
@@ -28,8 +28,10 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { t } from '@/i18n'
-import { ALL_PAGE_ROUTES } from '../constants'
+import { useNavigation } from '@/bridge'
 import SvgIcon from '../../common/SvgIcon.vue'
+
+const { orderedNavItems } = useNavigation()
 
 defineProps({
   visible: {

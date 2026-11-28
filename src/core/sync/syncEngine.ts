@@ -9,13 +9,11 @@
  */
 
 import { getEffectivePlatform } from '../../platform/runtime'
-// @ts-ignore - legacy JS
 import {
-  importFmoBackupDataToIndexedDB,
-  isQsoExistsInIndexedDB,
-  saveSingleQsoToIndexedDB
-  // @ts-ignore
-} from '../../services/db'
+  importFmoBackupPayload,
+  checkQsoExists,
+  ingestSingleFmoQso
+} from '@/bridge'
 import { backupLogsDataWithCompatibility } from '../../services/fmoBackupService'
 // @ts-ignore - legacy JS
 import { buildHttpUrl } from '../../utils/urlUtils'
@@ -196,7 +194,7 @@ export async function processSingleQsoItem(
     let qso: any = null
 
     if (currentFromCallsign) {
-      const exists = await isQsoExistsInIndexedDB(
+      const exists = await checkQsoExists(
         currentFromCallsign,
         item.timestamp,
         item.toCallsign
@@ -215,7 +213,7 @@ export async function processSingleQsoItem(
       qso = detailResponse.log
       if (qso && !validateDetailRecord(item, qso, nowSeconds, ctx)) qso = null
       if (qso) {
-        const exists = await isQsoExistsInIndexedDB(
+        const exists = await checkQsoExists(
           normalizeCallsign(qso.fromCallsign),
           qso.timestamp,
           qso.toCallsign
@@ -225,7 +223,7 @@ export async function processSingleQsoItem(
     }
 
     if (qso) {
-      await saveSingleQsoToIndexedDB(qso)
+      await ingestSingleFmoQso(qso)
     }
 
     return qso
@@ -342,7 +340,7 @@ export async function syncIncrementalForAddress(
         let exists = false
 
         if (itemCtx.currentFromCallsign) {
-          exists = await isQsoExistsInIndexedDB(
+          exists = await checkQsoExists(
             itemCtx.currentFromCallsign,
             item.timestamp,
             item.toCallsign
@@ -361,12 +359,12 @@ export async function syncIncrementalForAddress(
           qso = detailResponse.log
           if (qso && !validateDetailRecord(item, qso, nowSeconds, itemCtx)) qso = null
           if (qso) {
-            exists = await isQsoExistsInIndexedDB(qso.fromCallsign, qso.timestamp, qso.toCallsign)
+            exists = await checkQsoExists(qso.fromCallsign, qso.timestamp, qso.toCallsign)
           }
         }
 
         if (qso && !exists) {
-          await saveSingleQsoToIndexedDB(qso)
+          await ingestSingleFmoQso(qso)
           totalSynced++
           statusCallback(`已处理 ${totalProcessed} 条，新增 ${totalSynced} 条`)
         }
@@ -453,7 +451,7 @@ async function syncFullViaWebSocketForAddress(
         }
 
         if (qso) {
-          await saveSingleQsoToIndexedDB(qso)
+          await ingestSingleFmoQso(qso)
           totalSynced++
           statusCallback(`已处理 ${totalProcessed} 条，已同步 ${totalSynced} 条`)
         }
@@ -516,7 +514,7 @@ async function syncFullViaDbBackupForAddress(
   }
 
   statusCallback('正在导入备份文件...')
-  const result = await importFmoBackupDataToIndexedDB(
+  const result = await importFmoBackupPayload(
     {
       name: downloaded.filename || `fmo-backup-${Date.now()}`,
       data: downloaded.data

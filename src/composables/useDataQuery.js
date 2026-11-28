@@ -1,13 +1,11 @@
 import { ref, computed } from 'vue'
 import {
-  getTop20StatsFromIndexedDB,
-  getAllOldFriendsFromIndexedDB,
-  getCallsignRecordsFromIndexedDB,
-  getAllRecordsFromIndexedDB,
-  getTotalRecordsCountFromIndexedDB,
-  getTodayRecordsCountFromIndexedDB,
-  getUniqueCallsignCountFromIndexedDB
-} from '../services/db'
+  queryTop20Stats,
+  queryOldFriends,
+  queryCallsignHistory,
+  queryQsoRecordsPage,
+  queryQsoSummaryCounts
+} from '@/bridge'
 import { QueryTypes, PAGE_SIZE, OLD_FRIENDS_PAGE_SIZE } from '../components/home/constants'
 
 export function useDataQuery() {
@@ -67,18 +65,18 @@ export function useDataQuery() {
       const fromCallsign = selectedFromCallsign
 
       if (currentQueryType.value === QueryTypes.TOP20_SUMMARY) {
-        top20Result.value = await getTop20StatsFromIndexedDB(fromCallsign)
+        top20Result.value = await queryTop20Stats(fromCallsign)
         queryResult.value = null
         oldFriendsResult.value = null
       } else if (currentQueryType.value === QueryTypes.OLD_FRIENDS) {
         // 全量加载老朋友数据，前端排序后再懒加载展示
-        const allData = await getAllOldFriendsFromIndexedDB(
+        const allData = await queryOldFriends(
           oldFriendsSearchKeyword.value.trim(),
           fromCallsign
         )
         oldFriendsAllData.value = allData
         oldFriendsDisplayCount.value = OLD_FRIENDS_PAGE_SIZE
-        // 构建兼容旧格式的 result 对象（首次展示 displayCount 条）
+        // 构建分页结构（首次展示 displayCount 条）
         oldFriendsResult.value = {
           data: allData.slice(0, OLD_FRIENDS_PAGE_SIZE),
           total: allData.length,
@@ -89,7 +87,7 @@ export function useDataQuery() {
         queryResult.value = null
         top20Result.value = null
       } else if (currentQueryType.value === QueryTypes.ALL) {
-        queryResult.value = await getAllRecordsFromIndexedDB(
+        queryResult.value = await queryQsoRecordsPage(
           currentPage.value,
           PAGE_SIZE,
           searchKeyword.value.trim(),
@@ -100,15 +98,16 @@ export function useDataQuery() {
         oldFriendsResult.value = null
       } else {
         currentPage.value = 1
-        queryResult.value = await getAllRecordsFromIndexedDB(1, PAGE_SIZE, '', fromCallsign, null)
+        queryResult.value = await queryQsoRecordsPage(1, PAGE_SIZE, '', fromCallsign, null)
         top20Result.value = null
         oldFriendsResult.value = null
       }
 
       // 更新统计数据
-      totalLogs.value = await getTotalRecordsCountFromIndexedDB(fromCallsign)
-      todayLogs.value = await getTodayRecordsCountFromIndexedDB(fromCallsign)
-      uniqueCallsigns.value = await getUniqueCallsignCountFromIndexedDB(fromCallsign)
+      const stats = await queryQsoSummaryCounts(fromCallsign)
+      totalLogs.value = stats.totalCount
+      todayLogs.value = stats.todayCount
+      uniqueCallsigns.value = stats.uniqueCallsigns
     } catch (err) {
       error.value = `查询失败: ${err.message}`
       queryResult.value = null
@@ -155,7 +154,7 @@ export function useDataQuery() {
 
     const nextPage = currentPage.value + 1
     try {
-      const moreData = await getAllRecordsFromIndexedDB(
+      const moreData = await queryQsoRecordsPage(
         nextPage,
         PAGE_SIZE,
         searchKeyword.value.trim(),
@@ -232,7 +231,7 @@ export function useCallsignRecords() {
   const highlightTimestamp = ref(null)
 
   async function loadCallsignRecords(selectedFromCallsign) {
-    callsignRecords.value = await getCallsignRecordsFromIndexedDB(
+    callsignRecords.value = await queryCallsignHistory(
       currentCallsign.value,
       selectedFromCallsign
     )

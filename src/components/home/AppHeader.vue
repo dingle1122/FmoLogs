@@ -32,7 +32,12 @@
       </div>
     </div>
     <nav class="header-nav">
-      <router-link v-for="route in NAV_ROUTES" :key="route.path" :to="route.path" class="nav-tab">
+      <router-link
+        v-for="route in primaryNavRoutes"
+        :key="route.path"
+        :to="route.path"
+        class="nav-tab"
+      >
         {{ t(route.titleKey) }}
         <span v-if="route.type === 'messages' && hasUnreadMessages" class="unread-badge"></span>
       </router-link>
@@ -66,10 +71,11 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { t } from '@/i18n'
+import { useNavigation } from '@/bridge'
 import MarqueeScroll from '../MarqueeScroll.vue'
-import { NAV_ROUTES } from './constants'
 
 const router = useRouter()
+const { primaryNavRoutes } = useNavigation()
 
 defineProps({
   todayLogs: {

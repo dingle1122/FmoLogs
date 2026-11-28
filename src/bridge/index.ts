@@ -10,11 +10,13 @@ export {
   useAppData,
   useBridge,
   useLocale,
+  useNavigation,
   useQsoLogs,
   useQsoStats,
   useRealtimeSpeaking,
   useSources,
   useSync,
+  type ResolvedNavItem,
   type UtcDateRangePreset
 } from './composables'
 export {
@@ -24,3 +26,29 @@ export {
 } from './viewScope'
 export { bindHostLifecycleProbes, createHostHooks } from './hostHooks'
 export { createBridgeAppData, createPlatformKvStorage } from './appDataHost'
+export {
+  checkQsoExists,
+  clearAllQsoRecords,
+  exportQsoToAdif,
+  exportQsoToDb,
+  exportQsoToFmoZip,
+  importAdifFiles,
+  importFmoBackupFiles,
+  importFmoBackupPayload,
+  ingestSingleFmoQso,
+  loadFmoSourceList,
+  queryAvailableFromCallsigns,
+  queryCallsignHistory,
+  queryContactCounts,
+  queryMonthlyCalendarStats,
+  queryOldFriends,
+  queryQsoRecordsPage,
+  queryQsoSummaryCounts,
+  queryTop20Stats,
+  readBinaryDbFiles,
+  repairQsoRecords,
+  saveFmoSourceList,
+  type FmoAddressEntry,
+  type FmoAddressStorage,
+  type QsoViewRow
+} from './qsoData'

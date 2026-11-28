@@ -260,6 +260,61 @@
           </div>
         </div>
 
+        <!-- 自定义菜单排序与显隐 -->
+        <div class="setting-group-audio">
+          <div class="setting-item">
+            <span class="setting-group-title setting-group-title-inline">{{
+              t('settings.sections.navigation')
+            }}</span>
+            <button class="btn-secondary nav-reset-btn" @click="resetNavConfig">
+              {{ t('settings.navigation.resetDefault') }}
+            </button>
+          </div>
+          <div class="nav-config-hint">{{ t('settings.navigation.hint') }}</div>
+          <div class="nav-config-list">
+            <div
+              v-for="(item, idx) in orderedNavItems"
+              :key="item.id"
+              class="nav-config-row"
+              :class="{ 'is-visible': item.visible }"
+            >
+              <label class="nav-config-toggle">
+                <input
+                  type="checkbox"
+                  :checked="item.visible"
+                  @change="setNavItemVisible(item.id, $event.target.checked)"
+                />
+                <SvgIcon :name="item.icon" :size="18" class="nav-config-icon" />
+                <span class="nav-config-name">{{ t(item.titleKey) }}</span>
+              </label>
+              <div class="nav-config-actions">
+                <button
+                  type="button"
+                  class="btn-icon"
+                  :title="t('settings.navigation.moveUp')"
+                  :disabled="idx === 0"
+                  @click="moveNavItem(item.id, -1)"
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                    <path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="btn-icon"
+                  :title="t('settings.navigation.moveDown')"
+                  :disabled="idx === orderedNavItems.length - 1"
+                  @click="moveNavItem(item.id, 1)"
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                    <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 应用更新 -->
         <div v-if="androidUpdateEnabled" class="setting-group-update">
           <div class="setting-group-title">{{ t('settings.sections.update') }}</div>
@@ -467,9 +522,11 @@ import packageInfo from '../../package.json'
 import { buildWebSocketUrl, normalizeHost } from '../utils/urlUtils'
 import confirmDialog from '../composables/useConfirm'
 import { clearGridCache } from '../services/gridService'
-import { useLocale } from '@/bridge'
+import { useLocale, useNavigation } from '@/bridge'
+import SvgIcon from '../components/common/SvgIcon.vue'
 
 const { preference: localePreference, t, setLocale } = useLocale()
+const { orderedNavItems, setNavItemVisible, moveNavItem, resetNavConfig } = useNavigation()
 async function handleLocaleChange(val) {
   await setLocale(val)
 }
@@ -1285,6 +1342,80 @@ function handleVolumeChange(e) {
   font-weight: 600;
   color: var(--text-primary);
   margin-bottom: 0.75rem;
+}
+
+.setting-group-title-inline {
+  margin-bottom: 0;
+}
+
+.nav-reset-btn {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.nav-config-hint {
+  font-size: 0.82rem;
+  color: var(--text-tertiary);
+  margin-bottom: 0.75rem;
+}
+
+.nav-config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.nav-config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg-container);
+  transition: border-color 0.2s;
+}
+
+.nav-config-row.is-visible {
+  border-color: var(--border-primary);
+  background: var(--bg-card);
+}
+
+.nav-config-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.nav-config-toggle input[type='checkbox'] {
+  accent-color: var(--color-primary);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.nav-config-icon {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.nav-config-name {
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-config-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
 }
 
 .setting-label-normal {

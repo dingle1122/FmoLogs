@@ -2,11 +2,11 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 // @ts-ignore - legacy JS
 import {
-  saveFmoAddresses,
-  getFmoAddresses,
-  getAllRecordsFromIndexedDB,
-  getContactCountsFromIndexedDB
-} from '../services/db'
+  saveFmoSourceList,
+  loadFmoSourceList,
+  queryQsoRecordsPage,
+  queryContactCounts
+} from '@/bridge'
 // @ts-ignore - legacy JS
 import { FmoApiClient } from '../services/fmoApi'
 // @ts-ignore - legacy JS
@@ -705,7 +705,7 @@ export const useSettingsStore = defineStore('settings', () => {
     await initThemeSettings()
     await initDashboardLayout()
 
-    const storage: AddressStorage = (await getFmoAddresses()) as AddressStorage
+    const storage: AddressStorage = (await loadFmoSourceList()) as unknown as AddressStorage
     let addressStorageChanged = false
     storage.addresses.forEach((address) => {
       if (normalizeAddressItem(address)) addressStorageChanged = true
@@ -716,7 +716,7 @@ export const useSettingsStore = defineStore('settings', () => {
     multiSelectMode.value = storage.multiSelectMode || false
 
     if (storage.addresses.length > 0) {
-      if (addressStorageChanged) await saveFmoAddresses(storage)
+      if (addressStorageChanged) await saveFmoSourceList(storage)
 
       if (storage.activeId) {
         const activeAddr = storage.addresses.find((a) => a.id === storage.activeId)
@@ -739,7 +739,7 @@ export const useSettingsStore = defineStore('settings', () => {
                   wlanIP: userInfo.wlanIP || ''
                 }
               }
-              await saveFmoAddresses(fmoAddressStorage.value)
+              await saveFmoSourceList(fmoAddressStorage.value)
             }
             client.close()
           } catch (err) {
@@ -794,13 +794,13 @@ export const useSettingsStore = defineStore('settings', () => {
       selectedAddressIds.value.splice(index, 1)
     }
     fmoAddressStorage.value.selectedIds = [...selectedAddressIds.value]
-    await saveFmoAddresses(fmoAddressStorage.value)
+    await saveFmoSourceList(fmoAddressStorage.value)
   }
 
   async function setMultiSelectMode(value: boolean) {
     multiSelectMode.value = value
     fmoAddressStorage.value.multiSelectMode = value
-    await saveFmoAddresses(fmoAddressStorage.value)
+    await saveFmoSourceList(fmoAddressStorage.value)
   }
 
   async function addFmoAddress(name: string, host: string, proto: string): Promise<ActionResult> {
@@ -845,7 +845,7 @@ export const useSettingsStore = defineStore('settings', () => {
     fmoAddressStorage.value.addresses.push(newAddress)
     fmoAddressStorage.value.activeId = id
 
-    await saveFmoAddresses(fmoAddressStorage.value)
+    await saveFmoSourceList(fmoAddressStorage.value)
     return { success: true, message: '地址已添加', id, reconnect: true }
   }
 
@@ -882,7 +882,7 @@ export const useSettingsStore = defineStore('settings', () => {
       protocol: endpoint.protocol
     }
 
-    await saveFmoAddresses(fmoAddressStorage.value)
+    await saveFmoSourceList(fmoAddressStorage.value)
     return { success: true, message: '地址已更新' }
   }
 
@@ -909,7 +909,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     fmoAddressStorage.value.selectedIds = [...selectedAddressIds.value]
-    await saveFmoAddresses(fmoAddressStorage.value)
+    await saveFmoSourceList(fmoAddressStorage.value)
     return { success: true, message: '地址已删除', reconnect: wasActive }
   }
 
@@ -946,7 +946,7 @@ export const useSettingsStore = defineStore('settings', () => {
         console.log('获取用户信息失败:', err)
       }
 
-      await saveFmoAddresses(fmoAddressStorage.value)
+      await saveFmoSourceList(fmoAddressStorage.value)
       return { success: true, message: '已切换到: ' + address.name, reconnect: true }
     } else {
       if (isHttps && address.protocol === 'ws') {
@@ -967,7 +967,7 @@ export const useSettingsStore = defineStore('settings', () => {
     fmoAddressStorage.value.activeId = null
     selectedAddressIds.value = []
     fmoAddressStorage.value.selectedIds = []
-    await saveFmoAddresses(fmoAddressStorage.value)
+    await saveFmoSourceList(fmoAddressStorage.value)
     return { success: true, reconnect: hadAddresses }
   }
 
@@ -993,7 +993,7 @@ export const useSettingsStore = defineStore('settings', () => {
             wlanIP: userInfo.wlanIP || ''
           }
         }
-        await saveFmoAddresses(fmoAddressStorage.value)
+        await saveFmoSourceList(fmoAddressStorage.value)
       }
       client.close()
       return { success: true, message: '用户信息已更新' }
@@ -1011,7 +1011,7 @@ export const useSettingsStore = defineStore('settings', () => {
       ...(address.userInfo || { uid: null, wlanIP: '' }),
       callsign: normalizeCallsign(callsign)
     }
-    await saveFmoAddresses(fmoAddressStorage.value)
+    await saveFmoSourceList(fmoAddressStorage.value)
     return true
   }
 
@@ -1054,7 +1054,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     try {
-      const allRecords = await getAllRecordsFromIndexedDB(1, 999999, '', selectedFromCallsign)
+      const allRecords = await queryQsoRecordsPage(1, 999999, '', selectedFromCallsign)
       const callsigns = new Set<string>()
       const today = new Date()
 
@@ -1085,7 +1085,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     try {
-      contactCounts.value = await getContactCountsFromIndexedDB(selectedFromCallsign)
+      contactCounts.value = await queryContactCounts(selectedFromCallsign)
     } catch (error) {
       console.error('加载通联次数失败:', error)
       contactCounts.value = new Map()
@@ -1094,7 +1094,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function setActiveAddressId(id: string) {
     fmoAddressStorage.value.activeId = id
-    await saveFmoAddresses(fmoAddressStorage.value)
+    await saveFmoSourceList(fmoAddressStorage.value)
   }
 
   return {

@@ -2,7 +2,7 @@
   <div class="more-view">
     <div class="menu-list">
       <router-link
-        v-for="route in MORE_ROUTES"
+        v-for="route in moreNavRoutes"
         :key="route.path"
         :to="route.path"
         class="menu-item"
@@ -12,8 +12,8 @@
         </div>
         <div class="menu-content">
           <div class="menu-label">{{ t(route.titleKey) }}</div>
-          <div v-if="route.descKey || route.description" class="menu-desc">
-            {{ route.descKey ? t(route.descKey) : route.description }}
+          <div v-if="route.descKey" class="menu-desc">
+            {{ t(route.descKey) }}
           </div>
         </div>
         <svg
@@ -34,8 +34,10 @@
 
 <script setup>
 import { t } from '@/i18n'
-import { MORE_ROUTES } from '../components/home/constants'
+import { useNavigation } from '@/bridge'
 import SvgIcon from '../components/common/SvgIcon.vue'
+
+const { moreNavRoutes } = useNavigation()
 </script>
 
 <style scoped>

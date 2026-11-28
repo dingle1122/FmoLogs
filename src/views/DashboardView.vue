@@ -764,7 +764,7 @@ import { useSpeakingStatusStore } from '../stores/speakingStore'
 import { useAudioPlayerStore } from '../stores/audioPlayerStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatTimeAgo, formatDurationMmSs } from '../components/home/constants'
-import { getAllRecordsFromIndexedDB } from '../services/db'
+import { queryQsoRecordsPage } from '@/bridge'
 import { gridToAddress } from '../services/gridService'
 import { normalizeHost } from '../utils/urlUtils'
 import { FmoApiClient } from '../services/fmoApi'
@@ -1408,7 +1408,7 @@ async function loadTodayContactRecords() {
   }
 
   try {
-    const result = await getAllRecordsFromIndexedDB(
+    const result = await queryQsoRecordsPage(
       1,
       999999,
       '',

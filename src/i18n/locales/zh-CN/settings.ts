@@ -17,9 +17,11 @@ export const settings = {
     enUS: 'English'
   },
   navigation: {
-    hint: '自定义底部栏与快捷菜单顺序，新增功能会自动补齐',
+    hint: '自定义顶部/底部导航栏的显示项与顺序，隐藏项仍可在“更多”中访问',
     resetDefault: '恢复默认排序',
-    quickNavTitle: '页面导航'
+    quickNavTitle: '页面导航',
+    moveUp: '上移',
+    moveDown: '下移'
   },
   audio: {
     volume: '播放音量'

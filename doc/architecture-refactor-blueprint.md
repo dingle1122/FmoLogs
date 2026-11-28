@@ -365,15 +365,12 @@ export interface EngineHostHooks {
 
 ## 六、样式、展示组件、自定义菜单与现有模块对照
 
-### 1. Chrome 51 安全的 Tailwind v3 与主题兼容
-- 锁定 `tailwindcss@^3`，关闭 `*Opacity` 核心插件，禁用 `rgb(var(--x) / <alpha>)`、flex `gap` 与 `:where()`。
-- 保留 `colors.css` 对外公开的 `--brand-*` / `--theme-*` / `--component-*` 变量与关键容器类名兼容层，保护老用户自定义主题。
+### 1. 样式与主题兼容（已修订决策）
+- **保留原版 Vue 组件与原生 CSS 样式**（`src/style.css`、`src/styles/colors.css`、`theme-overrides.css`），确保升级 v2.0.0 后用户视觉体验 1:1 无感切换、老用户自定义 CSS 主题 100% 兼容；取消引入 Tailwind v3 与前端样式重写。
 
-### 2. 展示组件 3 层拆分 & 配置驱动自定义菜单
-1. `src/ui/primitives/`：`BaseModal` / `BaseDrawer`（内置 `useModalBackHandler` 支持 Android 返回键）、`BaseDatePicker`、`BasePagination`、`ToastHost`、`ConfirmHost`。
-2. `src/ui/qso/` & `src/ui/source/`：`QsoLogTable`、`QsoFilterBar`、`QsoStatsBar`、`CallsignBadge`、`CallsignHistoryDialog`、`Top20RankingCard`、`OldFriendCard`、`SourceStatusBadge`、`SourceConnectionCard`、`SourceSelector`、`SpeakingTicker`。
-3. `src/layout/` & `src/features/`：拆解 `MainLayout.vue`（2,133 行）、`SettingsView.vue`（2,181 行）、`DashboardView.vue`（3,374 行）。
-4. `src/router/navRegistry.ts` + `@fmologs/app-data/navigation`：静态菜单元数据（含 `badgeKey`、`visibleWhen(capabilities)`）+ 持久化用户排序与显隐（新增菜单自动补齐、移动端溢出折叠进“更多”、一键恢复默认）。
+### 2. 自定义菜单（共享配置驱动）
+- 通过 `src/router/navRegistry.ts` + `@fmologs/app-data/navigation` + `src/bridge` (`useNavigation()`) 实现配置驱动菜单。
+- 桌面端顶部导航与移动端底部导航**共用一套显隐与排序配置**，用户在设置页可自由勾选显示项、调整顺序或一键恢复默认；隐藏项始终可在“更多”页访问。
 
 ### 3. 现有模块保留/迁移全量对照表
 
@@ -428,13 +425,13 @@ export interface EngineHostHooks {
   - 用 Bridge 替换旧 `db.js` / `settingsStore.ts` / `syncStore.ts` / `speakingStore.ts`；修正 UTC 筛选 Bug；彻底移除 `window.location.reload()`。
 - **验收标准（DoD）**：旧库自动迁移在真实浏览器与单测中无损跑通；多地址同步与切换无页面重载；语言切换与持久化可用；全量 `lint` + `typecheck` + `test` + `build` + Chrome 51 产物扫描通过。
 
-### Phase 4：Tailwind v3、展示组件化、自定义菜单排序、页面重建与收尾清理
+### Phase 4：新架构直连、自定义菜单排序、全站 i18n 与收尾清理（已修订）
 - **工作项**：
-  - 配置 Chrome 51 安全版 Tailwind v3 与 `colors.css` 主题变量兼容层。
-  - 落地 `src/ui/{primitives,qso,source}`（含 Android 返回键支持）与 `src/layout/`（全新 `AppShell` 替代原 `MainLayout.vue`）。
-  - 落地 `navRegistry.ts`（使用 `titleKey` 对接 i18n）与设置页自定义菜单排序、语言切换 UI；对照 `_legacy/src/` 完成全部业务页面（`logs` / `settings` / `dashboard` / `realtime` / `aprs` / `messages` / `sstv` / `misc`）模块化重建，页面文案统一走 `t()`。
+  - 保留原版 Vue 页面与原生 CSS 视觉，彻底移除旧 `src/services/db.js` 兼容壳，全部页面/Composables/Store 直接对接 `src/bridge`（`QsoEngine` + `FmoLogsV2` + `@fmologs/adapter-fmo` + `@fmologs/app-data`）。
+  - 落地 `src/router/navRegistry.ts` 与 `useNavigation()`，在设置页提供顶部/底部共享的菜单显隐与排序设置，以及语言切换入口。
+  - 采用零依赖轻量 `src/i18n/` 引擎（无 `eval`/`new Function`，Chrome 51 & Tauri CSP 安全），完成全站页面与弹窗 `zh-CN` / `en-US` 100% 覆盖。
   - 对照功能清单确认无遗漏后，**彻底删除 `_legacy/` 目录**。
-- **验收标准（DoD）**：`_legacy/` 已清理；老用户数据自动迁移与自定义 CSS 主题正常生效；移动端/桌面端菜单自定义排序与溢出折叠正常；中/英文（`zh-CN` / `en-US`）切换无刷新生效且无明显硬编码残留；全量 `lint` + `typecheck` + `test` + `build` + `check-chrome51-dist.mjs` 全部通过，准备推送发布 `v2.0.0`。
+- **验收标准（DoD）**：`_legacy/` 与 `src/services/db.js` 已清理；老用户数据自动迁移与自定义 CSS 主题正常生效；顶部/底部共享菜单排序与显隐正常；中/英文（`zh-CN` / `en-US`）切换无刷新生效且无硬编码残留；全量 `typecheck` + `test` + `build` 全部通过，准备推送发布 `v2.0.0`。
 
 ---
 
@@ -494,7 +491,7 @@ src/i18n/
 - **编译期防漏翻**：`en-US` 及后续新增语言包必须通过 TypeScript 类型约束（`satisfies MessageSchema`），确保 `npm run typecheck` 自动拦截缺失键、多余键或嵌套结构不一致问题。
 
 ### 5. 特殊场景约定
-1. **网格逆地理编码（`src/services/gridService.ts`）**：中文省市逆地理编码属于宿主层能力；在 `zh-CN` 下按既有逻辑展示中文归属地，在非中文语言下若无对应英文地名数据，优先展示 Maidenhead 网格坐标（避免在英文界面混入突兀的中文地名）。
+1. **网格逆地理编码（`src/services/gridService.ts`）**：中文省市逆地理编码属于宿主层能力；在 `zh-CN` 与 `en-US` 下均正常调用并展示转换后的地址（即使英文界面下仍展示中文归属地，不隐藏地址信息）。
 2. **自定义菜单与用户数据**：用户自定义的菜单顺序/显隐只存菜单 `id`（不持久化翻译后的标题文本），切换语言时菜单名称自动跟随 `navRegistry.ts` 的 `titleKey` 更新。
 3. **Android 原生层文案**：`NativeEventsService` 等原生前台通知栏标题暂保留独立处理；后续如需要同步语言，可通过 `EngineHostHooks` / Capacitor 插件在启动与切换语言时将本地化标题传入原生层。
 4. **实施切入点**：

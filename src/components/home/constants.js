@@ -1,6 +1,46 @@
-export { QueryTypes, ColumnNames, formatTimestamp, formatFreqHz } from '../../services/db'
 import { formatRelativeTime } from '../../i18n/format'
 import { getPlatform } from '../../platform'
+
+export const QueryTypes = {
+  ALL: 'all',
+  TOP20_SUMMARY: 'top20Summary',
+  OLD_FRIENDS: 'oldFriends',
+  TO_CALLSIGN: 'toCallsign',
+  TO_GRID: 'toGrid'
+}
+
+export const ColumnNames = {
+  dailyIndex: '序号',
+  timestamp: '日期',
+  freqHz: '频率(MHz)',
+  fromCallsign: '本台呼号',
+  fromGrid: '发射网格',
+  toCallsign: '对方呼号',
+  toGrid: '接收网格',
+  toComment: '留言',
+  mode: '模式',
+  relayName: '信道',
+  count: '计数'
+}
+
+export function formatFreqHz(freqHz) {
+  if (!freqHz || !Number.isFinite(Number(freqHz))) return ''
+  const num = Number(freqHz)
+  if (num <= 0) return ''
+  return num >= 10_000_000 ? (num / 1_000_000).toFixed(4) : (num / 10_000).toFixed(4)
+}
+
+export function formatTimestamp(timestamp) {
+  if (!timestamp) return ''
+  const date = new Date(timestamp * 1000)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  const seconds = String(date.getSeconds()).padStart(2, '0')
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+}
 
 // 主导航路由（桌面端 Header + 手机端底部 Tab）
 export const NAV_ROUTES = [
