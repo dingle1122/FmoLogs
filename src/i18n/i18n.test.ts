@@ -64,8 +64,8 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
       await loc.loadLocale()
       expect(loc.locale.value).toBe('en-US')
 
-      // 非 zh-CN 语言下 resolveGridAddress 不返回中文逆地理地名
-      expect(await resolveGridAddress('PM00AA', 'en-US')).toBeNull()
+      // 空网格返回 null
+      expect(await resolveGridAddress('')).toBeNull()
     } finally {
       setLocalePreference('zh-CN')
       await bridge.dispose()

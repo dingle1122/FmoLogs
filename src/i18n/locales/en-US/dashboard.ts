@@ -56,12 +56,12 @@ export const dashboard = {
     resetDefaultTitle: 'Reset to default layout'
   },
   screenMode: {
-    standby: 'Standby Mode',
-    standard: 'Standard Mode',
+    standby: 'Standby',
+    standard: 'Normal',
     refresh: 'Refresh',
     refreshTitle: 'Refresh mode',
-    switchToStandard: 'Switch to Standard',
-    switchToStandby: 'Switch to Standby',
+    switchToStandard: '→ Normal',
+    switchToStandby: '→ Standby',
     switchMode: 'Switch Mode'
   },
   audio: {
