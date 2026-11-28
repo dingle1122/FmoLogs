@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-// @ts-ignore - legacy JS
-import { buildWebSocketUrl } from '../utils/urlUtils'
+import { ensureFmoRpcConnected, sendFmoRpc } from '@/bridge'
 
 interface MessageSummary {
   messageId: string | number
@@ -71,72 +70,19 @@ export const useMessageStore = defineStore('message', () => {
     }
   }
 
-  // ========== WebSocket ==========
-  function connect(addr: string, proto: string): Promise<void> {
-    if (socket && socket.readyState === WebSocket.OPEN) {
-      return Promise.resolve()
-    }
-    if (socket && socket.readyState === WebSocket.CONNECTING && connectPromise) {
-      return connectPromise
-    }
-
+  // ========== WebSocket（复用全局持久化 FMO RPC 连接池） ==========
+  async function connect(addr: string, proto: string): Promise<void> {
     fmoAddress = addr
     protocol = proto
-
-    const wsUrl = buildWebSocketUrl(addr, '/ws', proto)
-
-    connectPromise = new Promise<void>((resolve, reject) => {
-      console.log(`[MessageStore] 连接到: ${wsUrl}`)
-      socket = new WebSocket(wsUrl)
-
-      socket.onopen = () => {
-        console.log('[MessageStore] WebSocket 已连接')
-        connected.value = true
-        connectPromise = null
-        emit('onDeviceStatusChange', { status: 'connected' })
-        resolve()
-      }
-
-      socket.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data)
-          handleWebSocketMessage(msg)
-        } catch (err) {
-          console.error('[MessageStore] 解析消息失败:', err)
-        }
-      }
-
-      socket.onerror = (error) => {
-        console.error('[MessageStore] WebSocket 错误:', error)
-        connected.value = false
-        connectPromise = null
-        emit('onDeviceStatusChange', { status: 'error' })
-        reject(error)
-      }
-
-      socket.onclose = () => {
-        console.log('[MessageStore] WebSocket 已关闭')
-        connected.value = false
-        connectPromise = null
-        clearQueue()
-        emit('onDeviceStatusChange', { status: 'disconnected' })
-      }
-    })
-
-    return connectPromise
+    const ok = await ensureFmoRpcConnected(addr, proto)
+    connected.value = ok
+    emit('onDeviceStatusChange', { status: ok ? 'connected' : 'error' })
+    if (!ok) {
+      throw new Error('WebSocket connection failed')
+    }
   }
 
   function disconnect() {
-    if (socket) {
-      try {
-        if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-          socket.close()
-        }
-      } catch (err) {
-        console.error('[MessageStore] 关闭 WebSocket 失败:', err)
-      }
-      socket = null
-    }
     connected.value = false
     clearQueue()
   }
@@ -222,14 +168,18 @@ export const useMessageStore = defineStore('message', () => {
   }
 
   async function requestWithConnection(addr: string, proto: string, subType: string, data: any) {
-    const shouldDisconnect = !connected.value
-    if (shouldDisconnect) {
-      await connect(addr, proto)
-    }
+    busy.value = true
     try {
-      return await queueRequest(subType, data)
+      const resData = await sendFmoRpc<any>(addr, 'message', subType, data, proto)
+      connected.value = true
+      const resultData =
+        subType === 'getDetail' && resData && resData.message
+          ? { ...resData.message, status: 'success' }
+          : { ...(resData || {}), status: 'success' }
+      emit(subType, resultData)
+      return resultData
     } finally {
-      if (shouldDisconnect) disconnect()
+      busy.value = false
     }
   }
 

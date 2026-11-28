@@ -412,6 +412,13 @@ export class FmoSourceClient implements ISourceClient {
     }
   }
 
+  connectRpc(): Promise<void> {
+    if (this.disposed) {
+      return Promise.reject(new CoreError('ERR_WS_DISPOSED', { sourceId: this.sourceId }))
+    }
+    return this.ensureRpcConnected()
+  }
+
   private ensureRpcConnected(): Promise<void> {
     if (this.rpcSocket && this.rpcSocket.readyState === WS_READY_STATE.OPEN) {
       return Promise.resolve()

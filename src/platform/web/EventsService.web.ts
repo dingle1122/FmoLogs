@@ -1,72 +1,22 @@
 import type { IEventsService, EventsConnectConfig } from '../interfaces/IEventsService'
 import type { EventsSnapshot, EventsStatus, ServerInfo } from '../types/speaking'
+import { sendFmoRpc } from '@/bridge/fmoRpcPool'
+
 /**
- * 轻量一次性的 station:getCurrent 查询（不依赖旧 fmoApi 模块）。
+ * 通过共享持久化 FmoSourceClient 查询当前信道（不再每次新建/关闭临时 WebSocket）。
  */
-function fetchCurrentStationViaWs(apiUrl: string): Promise<{ uid?: string; name?: string } | null> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    let ws: WebSocket | null = null
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true
-        try {
-          ws?.close()
-        } catch {
-          /* ignore */
-        }
-        reject(new Error('getCurrentStation timeout'))
-      }
-    }, 5000)
-
-    try {
-      ws = new WebSocket(apiUrl)
-    } catch (err) {
-      clearTimeout(timer)
-      reject(err)
-      return
-    }
-
-    ws.onopen = () => {
-      try {
-        ws?.send(JSON.stringify({ type: 'station', subType: 'getCurrent', data: {} }))
-      } catch (err) {
-        if (!settled) {
-          settled = true
-          clearTimeout(timer)
-          reject(err)
-        }
-      }
-    }
-
-    ws.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(String(ev.data))
-        if (msg && msg.type === 'station' && msg.subType === 'getCurrentResponse') {
-          if (!settled) {
-            settled = true
-            clearTimeout(timer)
-            try {
-              ws?.close()
-            } catch {
-              /* ignore */
-            }
-            resolve(msg.data || null)
-          }
-        }
-      } catch {
-        /* ignore non-json */
-      }
-    }
-
-    ws.onerror = () => {
-      if (!settled) {
-        settled = true
-        clearTimeout(timer)
-        reject(new Error('WebSocket error'))
-      }
-    }
-  })
+async function fetchCurrentStationViaWs(
+  apiUrl: string
+): Promise<{ uid?: string; name?: string } | null> {
+  const data = await sendFmoRpc<{ uid?: string; name?: string }>(
+    apiUrl,
+    'station',
+    'getCurrent',
+    {},
+    'ws',
+    5000
+  )
+  return data || null
 }
 
 /**

@@ -522,7 +522,7 @@ import packageInfo from '../../package.json'
 import { buildWebSocketUrl, normalizeHost } from '../utils/urlUtils'
 import confirmDialog from '../composables/useConfirm'
 import { clearGridCache } from '../services/gridService'
-import { useLocale, useNavigation } from '@/bridge'
+import { useLocale, useNavigation, ensureFmoRpcConnected } from '@/bridge'
 import SvgIcon from '../components/common/SvgIcon.vue'
 
 const { preference: localePreference, t, setLocale } = useLocale()
@@ -862,41 +862,9 @@ const backupButtonText = computed(() => {
   return t('settings.fmo.backupLogs')
 })
 
-// 验证WebSocket连接
+// 验证WebSocket连接（复用持久化 RPC 连接池）
 async function validateConnection(host, proto) {
-  const wsUrl = buildWebSocketUrl(host, '/ws', proto)
-
-  return new Promise((resolve) => {
-    let socket
-    try {
-      socket = new WebSocket(wsUrl)
-    } catch {
-      resolve(false)
-      return
-    }
-
-    const timeout = setTimeout(() => {
-      socket.close()
-      resolve(false)
-    }, 5000)
-
-    socket.onopen = () => {
-      clearTimeout(timeout)
-      socket.close()
-      resolve(true)
-    }
-
-    socket.onerror = () => {
-      clearTimeout(timeout)
-      socket.close()
-      resolve(false)
-    }
-
-    socket.onclose = () => {
-      clearTimeout(timeout)
-      resolve(false)
-    }
-  })
+  return ensureFmoRpcConnected(host, proto)
 }
 
 function showAddForm() {

@@ -5,7 +5,8 @@ import {
   saveFmoSourceList,
   loadFmoSourceList,
   queryQsoRecordsPage,
-  queryContactCounts
+  queryContactCounts,
+  ensureFmoRpcConnected
 } from '@/bridge'
 // @ts-ignore - legacy JS
 import { FmoApiClient } from '../services/fmoApi'
@@ -755,24 +756,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function validateConnection(host: string, proto: string): Promise<boolean> {
-    const wsUrl = buildWebSocketUrl(host, '/ws', proto)
-    return new Promise((resolve) => {
-      const socket = new WebSocket(wsUrl)
-      const timeout = setTimeout(() => {
-        socket.close()
-        resolve(false)
-      }, 5000)
-      socket.onopen = () => {
-        clearTimeout(timeout)
-        socket.close()
-        resolve(true)
-      }
-      socket.onerror = () => {
-        clearTimeout(timeout)
-        socket.close()
-        resolve(false)
-      }
-    })
+    return ensureFmoRpcConnected(host, proto)
   }
 
   function generateId(): string {

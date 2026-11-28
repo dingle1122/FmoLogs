@@ -111,7 +111,7 @@ export async function saveFmoSourceList(storage: Partial<FmoAddressStorage>): Pr
       uid: item.userInfo?.uid != null ? String(item.userInfo.uid) : prev?.uid,
       config: {
         host: item.host || '',
-        protocol: item.protocol || 'http',
+        protocol: item.protocol || 'ws',
         numId: item.numId,
         userInfo: item.userInfo,
         callsign: item.userInfo?.callsign || prev?.config?.callsign
@@ -141,7 +141,7 @@ export async function loadFmoSourceList(): Promise<FmoAddressStorage> {
       numId: typeof s.config?.numId === 'number' ? s.config.numId : idx + 1,
       name: s.name,
       host: String(s.config?.host || ''),
-      protocol: String(s.config?.protocol || 'http'),
+      protocol: String(s.config?.protocol || 'ws'),
       userInfo: (s.config?.userInfo as Record<string, any>) || undefined
     }))
 

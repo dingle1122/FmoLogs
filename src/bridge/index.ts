@@ -27,6 +27,13 @@ export {
 export { bindHostLifecycleProbes, createHostHooks } from './hostHooks'
 export { createBridgeAppData, createPlatformKvStorage } from './appDataHost'
 export {
+  disposeAllPooledFmoClients,
+  disposePooledFmoClient,
+  ensureFmoRpcConnected,
+  getPooledFmoClient,
+  sendFmoRpc
+} from './fmoRpcPool'
+export {
   checkQsoExists,
   clearAllQsoRecords,
   exportQsoToAdif,
