@@ -67,7 +67,7 @@ const props = defineProps({
   },
   placeholder: {
     type: String,
-    default: '选择日期'
+    default: ''
   }
 })
 
@@ -84,7 +84,9 @@ const monthStats = ref(0)
 const loading = ref(false)
 let statsRequestId = 0
 
-const weekDays = ['日', '一', '二', '三', '四', '五', '六']
+const weekDays = computed(() =>
+  ['0', '1', '2', '3', '4', '5', '6'].map((i) => t(`logs.calendar.weekdays.${i}`))
+)
 
 const selectedDate = computed({
   get: () => props.modelValue,
@@ -95,7 +97,7 @@ const displayText = computed(() => {
   if (selectedDate.value) {
     return selectedDate.value
   }
-  return props.placeholder
+  return props.placeholder || t('logs.calendar.selectDate')
 })
 
 // 加载当前月/年总数，以及日历可见日期（含相邻月份）的每日统计。

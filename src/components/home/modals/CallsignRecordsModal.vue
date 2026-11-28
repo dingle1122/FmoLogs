@@ -21,11 +21,11 @@
             }"
           >
             <div class="record-row">
-              <span class="record-label">日期：</span>
+              <span class="record-label">{{ t('logs.recordsModal.date') }}</span>
               <span class="record-value">{{ formatTimestamp(record.timestamp) }}</span>
             </div>
             <div class="record-row">
-              <span class="record-label">接收方：</span>
+              <span class="record-label">{{ t('logs.recordsModal.receiver') }}</span>
               <span class="record-value">{{ record.toCallsign }} / {{ record.toGrid || '-' }}</span>
             </div>
             <div v-if="gridAddressMap[record.toGrid]" class="record-row">
@@ -33,7 +33,7 @@
               <span class="record-value address-line">{{ gridAddressMap[record.toGrid] }}</span>
             </div>
             <div class="record-row">
-              <span class="record-label">发送方：</span>
+              <span class="record-label">{{ t('logs.recordsModal.sender') }}</span>
               <span class="record-value"
                 >{{ record.fromCallsign }} / {{ record.fromGrid || '-' }}</span
               >
@@ -43,11 +43,11 @@
               <span class="record-value address-line">{{ gridAddressMap[record.fromGrid] }}</span>
             </div>
             <div class="record-row">
-              <span class="record-label">频率：</span>
+              <span class="record-label">{{ t('logs.recordsModal.freq') }}</span>
               <span class="record-value">{{ formatFreqHz(record.freqHz) }} MHz</span>
             </div>
             <div v-if="record.relayName?.trim() || record.relayAdmin?.trim()" class="record-row">
-              <span class="record-label">信道：</span>
+              <span class="record-label">{{ t('logs.recordsModal.relay') }}</span>
               <span class="record-value"
                 >{{ record.relayName
                 }}<template v-if="record.relayAdmin?.trim()"
@@ -56,7 +56,7 @@
               >
             </div>
             <div v-if="record.toComment" class="record-row">
-              <span class="record-label">留言：</span>
+              <span class="record-label">{{ t('logs.recordsModal.comment') }}</span>
               <span class="record-value">{{ record.toComment }}</span>
             </div>
           </div>

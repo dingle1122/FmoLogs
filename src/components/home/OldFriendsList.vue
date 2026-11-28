@@ -55,9 +55,9 @@
       <div ref="loadMoreRef" class="load-more-trigger">
         <template v-if="loadingMore">
           <span class="loading-spinner"></span>
-          加载中...
+          {{ t('common.status.loading') }}
         </template>
-        <template v-else-if="!hasMore"> 没有更多数据 </template>
+        <template v-else-if="!hasMore"> {{ t('logs.empty.noMoreData') }} </template>
       </div>
     </template>
     <div v-else-if="oldFriendsResult" class="empty-hint">
@@ -73,8 +73,8 @@
           <line x1="21" y1="21" x2="16.65" y2="16.65" />
           <line x1="8" y1="11" x2="14" y2="11" />
         </svg>
-        <p class="empty-title">暂无老朋友</p>
-        <p class="empty-desc">导入数据后即可查看老朋友统计</p>
+        <p class="empty-title">{{ t('logs.oldFriends.emptyTitle') }}</p>
+        <p class="empty-desc">{{ t('logs.oldFriends.emptyDesc') }}</p>
       </div>
     </div>
   </div>

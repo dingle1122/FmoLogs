@@ -4,7 +4,7 @@
     <div v-if="!isNativeAprs" class="server-config-section">
       <div class="section-header">
         <div class="section-label-with-status">
-          <span class="section-label">远程控制服务器</span>
+          <span class="section-label">{{ t('aprs.server') }}</span>
           <span
             class="connection-status"
             :class="{
@@ -15,7 +15,9 @@
             :title="statusMessage"
           ></span>
         </div>
-        <button class="btn-add-server" @click="showAddServerDialog = true">+ 添加</button>
+        <button class="btn-add-server" @click="showAddServerDialog = true">
+          {{ t('aprs.addServerBtn') }}
+        </button>
       </div>
 
       <div class="server-selector">
@@ -34,7 +36,7 @@
             <button
               v-if="!currentServerIsDefault"
               class="btn-icon"
-              title="编辑"
+              :title="t('aprs.edit')"
               @click="editCurrentServer"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
@@ -46,7 +48,7 @@
             <button
               v-if="!currentServerIsDefault"
               class="btn-icon btn-icon-danger"
-              title="删除"
+              :title="t('aprs.delete')"
               @click="deleteCurrentServer"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
@@ -64,12 +66,12 @@
     <div class="aprs-form">
       <!-- 呼号 -->
       <div class="form-group" :class="{ 'form-group-full': !advancedMode }">
-        <label class="form-label">呼号</label>
+        <label class="form-label">{{ t('aprs.callsign') }}</label>
         <div class="callsign-input">
           <CallsignInput
             id="callsign-base"
             v-model="callsignBase"
-            placeholder="如 BG5ESN"
+            :placeholder="t('aprs.callsignPlaceholder')"
             class="form-input callsign-base"
             @input="onCallsignChange"
           />
@@ -78,12 +80,12 @@
 
       <!-- FMO呼号（高级选项） -->
       <div v-if="advancedMode" class="form-group form-group-fmo-callsign">
-        <label class="form-label">FMO呼号</label>
+        <label class="form-label">{{ t('aprs.fmoCallsign') }}</label>
         <div class="callsign-input">
           <CallsignInput
             id="fmo-callsign-base"
             v-model="fmoCallsignBase"
-            placeholder="如 BH5HSJ（默认与呼号相同）"
+            :placeholder="t('aprs.fmoCallsignPlaceholder')"
             class="form-input"
             @input="onFmoCallsignChange"
           />
@@ -92,7 +94,7 @@
 
       <!-- 控制尾缀 -->
       <div class="form-group form-group-ssid">
-        <label class="form-label">控制尾缀</label>
+        <label class="form-label">{{ t('aprs.controlSsid') }}</label>
         <select
           id="control-ssid"
           v-model="controlSsid"
@@ -107,7 +109,7 @@
 
       <!-- FMO尾缀 -->
       <div class="form-group form-group-ssid">
-        <label class="form-label">FMO尾缀</label>
+        <label class="form-label">{{ t('aprs.fmoSsid') }}</label>
         <select
           id="fmo-ssid"
           v-model="fmoSsid"
@@ -120,13 +122,13 @@
 
       <!-- APRS密钥 -->
       <div class="form-group form-group-password">
-        <label class="form-label">APRS密钥</label>
+        <label class="form-label">{{ t('aprs.passcode') }}</label>
         <div class="password-input-wrapper">
           <input
             id="aprs-passcode"
             v-model="passcode"
             :type="showPasscode ? 'text' : 'password'"
-            placeholder="5位数字"
+            :placeholder="t('aprs.passcodePlaceholder')"
             class="form-input"
             @input="saveCurrentParams"
           />
@@ -153,13 +155,13 @@
 
       <!-- 设备密钥 -->
       <div class="form-group form-group-password">
-        <label class="form-label">设备密钥</label>
+        <label class="form-label">{{ t('aprs.deviceSecret') }}</label>
         <div class="password-input-wrapper">
           <input
             id="device-secret"
             v-model="secret"
             :type="showSecret ? 'text' : 'password'"
-            placeholder="在设备配置中设置的密钥"
+            :placeholder="t('aprs.deviceSecretPlaceholder')"
             class="form-input"
             @input="saveCurrentParams"
           />
@@ -187,7 +189,7 @@
             type="checkbox"
             @change="onAdvancedModeChange"
           />
-          <span>高级选项（允许设置不同的FMO呼号）</span>
+          <span>{{ t('aprs.advancedOption') }}</span>
         </label>
       </div>
     </div>
@@ -199,25 +201,25 @@
         :disabled="!canSend"
         @click="handleSendCommand('NORMAL')"
       >
-        普通模式
+        {{ t('aprs.normalMode') }}
       </button>
       <button
         class="btn-control btn-standby"
         :disabled="!canSend"
         @click="handleSendCommand('STANDBY')"
       >
-        待机模式
+        {{ t('aprs.standbyMode') }}
       </button>
       <button class="btn-control btn-reboot" :disabled="!canSend" @click="handleRebootCommand">
-        软重启
+        {{ t('aprs.softReboot') }}
       </button>
     </div>
 
     <!-- 历史记录 -->
     <div v-if="history.length > 0" class="aprs-history">
       <div class="history-header">
-        <span>操作记录</span>
-        <button class="btn-text-danger" @click="clearHistory">清空</button>
+        <span>{{ t('aprs.history') }}</span>
+        <button class="btn-text-danger" @click="clearHistory">{{ t('aprs.clearHistory') }}</button>
       </div>
       <div class="timeline">
         <div v-for="(item, index) in history" :key="index" class="timeline-item">
@@ -248,12 +250,14 @@
     >
       <div class="dialog modal-panel-common">
         <div class="dialog-header modal-header-common">
-          <span class="dialog-title">{{ showEditServerDialog ? '编辑服务器' : '添加服务器' }}</span>
+          <span class="dialog-title">{{
+            showEditServerDialog ? t('aprs.dialog.editTitle') : t('aprs.dialog.addTitle')
+          }}</span>
           <button class="close-btn" @click="closeServerDialog">&times;</button>
         </div>
         <div class="dialog-body">
           <div class="form-group">
-            <label class="form-label">服务器地址</label>
+            <label class="form-label">{{ t('aprs.dialog.serverUrlLabel') }}</label>
             <input
               id="server-url"
               v-model="serverFormData.url"
@@ -267,9 +271,11 @@
           </div>
         </div>
         <div class="dialog-footer modal-footer-common">
-          <button class="btn-secondary" @click="closeServerDialog">取消</button>
+          <button class="btn-secondary" @click="closeServerDialog">
+            {{ t('aprs.dialog.cancel') }}
+          </button>
           <button class="btn-primary" @click="submitServerForm">
-            {{ showEditServerDialog ? '保存' : '添加' }}
+            {{ showEditServerDialog ? t('aprs.dialog.save') : t('aprs.dialog.add') }}
           </button>
         </div>
       </div>
@@ -279,12 +285,15 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useI18nState } from '@/i18n'
 import { storeToRefs } from 'pinia'
 import { getPlatform } from '../../../platform'
 import { useAprsStore } from '../../../stores/aprsStore'
 import confirmDialog from '../../../composables/useConfirm'
 import { useModalBackHandler, registerModal } from '../../../composables/useModalBackHandler'
 import CallsignInput from '../../common/CallsignInput.vue'
+
+const { t, locale } = useI18nState()
 
 // 原生 APRS 直连模式：隐藏服务器列表/添加/编辑/删除等中转相关 UI
 const isNativeAprs = getPlatform().capabilities.hasNativeAprs
@@ -568,7 +577,9 @@ function editCurrentServer() {
 async function deleteCurrentServer() {
   const server = serverList.value.find((s) => s.id === activeServerId.value)
   if (server && !server.isDefault) {
-    const confirmed = await confirmDialog.show(`确定要删除服务器"${server.url}"吗？`)
+    const confirmed = await confirmDialog.show(
+      t('aprs.dialog.confirmDelete', { url: server.url })
+    )
     if (confirmed) {
       deleteServer(server.id)
     }
@@ -580,13 +591,13 @@ function submitServerForm() {
   const { url } = serverFormData.value
 
   if (!url.trim()) {
-    serverFormError.value = '请输入服务器地址'
+    serverFormError.value = t('aprs.dialog.urlRequired')
     return
   }
 
   // 简单的URL格式验证
   if (!url.startsWith('ws://') && !url.startsWith('wss://')) {
-    serverFormError.value = '服务器地址必须以 ws:// 或 wss:// 开头'
+    serverFormError.value = t('aprs.dialog.urlInvalidPrefix')
     return
   }
 
@@ -624,8 +635,8 @@ function handleSendCommand(action) {
 // 处理软重启指令（需要二次确认）
 async function handleRebootCommand() {
   const confirmed = await confirmDialog.show(
-    '确定要执行软重启操作吗？\n\n此操作将重启设备，可能会中断当前的通信。',
-    '确认软重启'
+    t('aprs.dialog.confirmRebootMsg'),
+    t('aprs.dialog.confirmRebootTitle')
   )
 
   if (confirmed) {
@@ -637,7 +648,7 @@ async function handleRebootCommand() {
 function formatHistoryTime(timestamp) {
   if (!timestamp) return ''
   const date = new Date(timestamp)
-  return date.toLocaleString('zh-CN', {
+  return date.toLocaleString(locale.value || 'zh-CN', {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -649,12 +660,12 @@ function formatHistoryTime(timestamp) {
 function formatMessage(message) {
   if (!message) return ''
   return message
-    .replace(/\(NORMAL\)/g, '(普通模式)')
-    .replace(/\(STANDBY\)/g, '(待机模式)')
-    .replace(/\(REBOOT\)/g, '(软重启)')
-    .replace(/NORMAL/g, '普通模式')
-    .replace(/STANDBY/g, '待机模式')
-    .replace(/REBOOT/g, '软重启')
+    .replace(/\(NORMAL\)/g, `(${t('aprs.normalMode')})`)
+    .replace(/\(STANDBY\)/g, `(${t('aprs.standbyMode')})`)
+    .replace(/\(REBOOT\)/g, `(${t('aprs.softReboot')})`)
+    .replace(/NORMAL/g, t('aprs.normalMode'))
+    .replace(/STANDBY/g, t('aprs.standbyMode'))
+    .replace(/REBOOT/g, t('aprs.softReboot'))
 }
 
 // 组件卸载时断开连接

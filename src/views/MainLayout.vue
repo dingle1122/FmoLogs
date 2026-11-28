@@ -43,7 +43,11 @@
     >
       <span class="refresh-icon" :class="{ spinning: isRefreshing }">↻</span>
       <span class="refresh-text">{{
-        isRefreshing ? '刷新中...' : pullDistance >= PULL_THRESHOLD ? '松开刷新' : '下拉刷新'
+        isRefreshing
+          ? t('common.pullRefresh.refreshing')
+          : pullDistance >= PULL_THRESHOLD
+            ? t('common.pullRefresh.release')
+            : t('common.pullRefresh.pull')
       }}</span>
     </div>
 
@@ -192,12 +196,18 @@
     <div v-if="stationImport.visible" class="station-import-overlay">
       <section class="station-import-status" role="status" aria-live="polite">
         <div v-if="stationImportCloseSeconds !== null" class="station-import-close-control">
-          <span>{{ stationImportCloseSeconds }} 秒后</span>
-          <button type="button" @click="closeStationImport">关闭</button>
+          <span>{{
+            t('realtime.station.importCloseAfter', { seconds: stationImportCloseSeconds })
+          }}</span>
+          <button type="button" @click="closeStationImport">{{ t('common.actions.close') }}</button>
         </div>
         <div v-if="!stationImport.failed" class="station-import-spinner" aria-hidden="true"></div>
         <div v-else class="station-import-failed-icon" aria-hidden="true">!</div>
-        <h3>{{ stationImport.failed ? '导入失败' : stationImport.status }}</h3>
+        <h3>
+          {{
+            stationImport.failed ? t('realtime.station.importFailedTitle') : stationImport.status
+          }}
+        </h3>
         <p v-if="stationImport.failed" class="station-import-error">{{ stationImport.error }}</p>
       </section>
     </div>
@@ -395,10 +405,10 @@ async function doPullRefresh() {
       }
     }
 
-    toast.success('刷新成功')
+    toast.success(t('common.pullRefresh.success'))
   } catch (err) {
     console.error('刷新失败:', err)
-    toast.error('刷新失败')
+    toast.error(t('common.pullRefresh.failed'))
   } finally {
     isRefreshing.value = false
     pullDistance.value = 0
@@ -776,15 +786,15 @@ function wait(milliseconds) {
 
 function getImportFailureMessage(result, verify) {
   const messages = {
-    '-1': '报文格式无效',
-    '-2': '报文缺少位置信息',
-    '-3': '不是 FMO V4 报文',
-    '-4': '设备证书未就绪',
-    '-5': '不是 STATION 报文',
-    '-6': '信道字段解析失败'
+    '-1': t('realtime.station.importErrInvalidPacket'),
+    '-2': t('realtime.station.importErrNoLocation'),
+    '-3': t('realtime.station.importErrNotV4'),
+    '-4': t('realtime.station.importErrCertNotReady'),
+    '-5': t('realtime.station.importErrNotStation'),
+    '-6': t('realtime.station.importErrParseFailed')
   }
-  if (result === -7 && verify === -13) return '签名无效，报文可能已过期'
-  return messages[String(result)] || '导入验证失败'
+  if (result === -7 && verify === -13) return t('realtime.station.importErrInvalidSig')
+  return messages[String(result)] || t('realtime.station.importErrVerifyFailed')
 }
 
 function clearStationImportCloseSchedule() {
@@ -858,7 +868,10 @@ function createStationImportEventWaiter(addressId, timeout = 25000) {
   unsubscribeStatus = events.onStatus((receivedAddressId, status) => {
     if (receivedAddressId === addressId && status === 'connected') resolveReady()
   })
-  const timer = setTimeout(() => fail(new Error('等待项目事件连接或导入结果超时')), timeout)
+  const timer = setTimeout(
+    () => fail(new Error(t('realtime.station.importErrTimeout'))),
+    timeout
+  )
 
   if (
     speakingStatus.primaryAddressId.value === addressId &&
@@ -871,7 +884,7 @@ function createStationImportEventWaiter(addressId, timeout = 25000) {
     ready,
     result,
     cancel() {
-      fail(new Error('导入流程已取消'))
+      fail(new Error(t('realtime.station.importErrCancelled')))
     }
   }
 }
@@ -885,14 +898,14 @@ async function handleImportStation(station) {
   clearStationImportCloseSchedule()
   stationImport.value = {
     visible: true,
-    status: '正在导入',
+    status: t('realtime.station.importStatusImporting'),
     failed: false,
     error: ''
   }
   const addressId = speakingStatus.primaryAddressId.value
   if (!addressId) {
     stationImport.value.failed = true
-    stationImport.value.error = '项目事件连接未就绪'
+    stationImport.value.error = t('realtime.station.importErrEventNotReady')
     closeStationImportAfter(5000)
     client.close()
     stationBusy.value = false
@@ -906,35 +919,37 @@ async function handleImportStation(station) {
     importWaiter.result.catch(() => {})
     await importWaiter.ready
     const response = await client.importRawStationPacket(station.rawPacket)
-    if (response?.result !== 0) throw new Error('设备拒绝导入请求')
+    if (response?.result !== 0) throw new Error(t('realtime.station.importErrDeviceRejected'))
 
     const result = await importWaiter.result
     if (Number(result.result) !== 0) {
       throw new Error(getImportFailureMessage(Number(result.result), Number(result.verify)))
     }
 
-    stationImport.value.status = '等待刷新'
+    stationImport.value.status = t('realtime.station.importStatusWaitingRefresh')
     await wait(1500)
-    stationImport.value.status = '正在刷新'
+    stationImport.value.status = t('realtime.station.importStatusRefreshing')
     const refreshedList = await fetchAllStations()
     if (!refreshedList?.some((item) => String(item.uid) === String(station.uid))) {
-      throw new Error('刷新后未找到已导入的信道')
+      throw new Error(t('realtime.station.importErrNotFoundAfterRefresh'))
     }
 
-    stationImport.value.status = '正在切换信道'
+    stationImport.value.status = t('realtime.station.importStatusSwitching')
     const switchResult = await client.setCurrentStation(station.uid)
-    if (switchResult?.result !== 0) throw new Error('切换信道失败')
+    if (switchResult?.result !== 0) throw new Error(t('realtime.station.importErrSwitchFailed'))
     const primaryId = speakingStatus.primaryAddressId.value
     if (primaryId) {
       const current = await speakingStatus.getServerInfo(primaryId, true)
-      if (String(current?.uid) !== String(station.uid)) throw new Error('切换信道确认失败')
+      if (String(current?.uid) !== String(station.uid))
+        throw new Error(t('realtime.station.importErrSwitchConfirmFailed'))
     }
-    stationImport.value.status = '切换完成'
+    stationImport.value.status = t('realtime.station.importStatusDone')
     closeStationImportAfter(1500)
   } catch (error) {
     console.error('导入信道失败:', error)
     stationImport.value.failed = true
-    stationImport.value.error = error instanceof Error ? error.message : '导入失败，请重试'
+    stationImport.value.error =
+      error instanceof Error ? error.message : t('realtime.station.importErrRetry')
     closeStationImportAfter(5000)
   } finally {
     importWaiter?.cancel()
@@ -1026,7 +1041,7 @@ async function handleFileSelect(event) {
 }
 
 async function handleClearAllData() {
-  const confirmed = await confirmDialog.show('确定要清空所有通联日志吗？此操作不可恢复。')
+  const confirmed = await confirmDialog.show(t('common.app.confirmClearAllLogs'))
   if (!confirmed) {
     return
   }
@@ -1040,9 +1055,9 @@ async function handleClearAllData() {
 
 async function handleRepairData() {
   const confirmed = await confirmDialog.show({
-    title: '修复异常通联数据',
-    message: '将检查本地通联日志，删除明显异常的数据，并按剩余数据重建索引。正常数据会保留。',
-    confirmText: '开始修复'
+    title: t('common.app.repairTitle'),
+    message: t('common.app.repairMessage'),
+    confirmText: t('common.app.repairConfirm')
   })
   if (!confirmed || repairingData.value) return
 
@@ -1056,12 +1071,14 @@ async function handleRepairData() {
     dataQuery.oldFriendsSearchKeyword.value = ''
     executeQuery()
     if (result.removed > 0) {
-      toast.success(`修复完成，已移除异常数据 ${result.removed} 条，保留 ${result.repaired} 条`)
+      toast.success(
+        t('common.app.repairDoneRemoved', { removed: result.removed, repaired: result.repaired })
+      )
     } else {
-      toast.success('检查完成，未发现异常数据')
+      toast.success(t('common.app.repairDoneClean'))
     }
   } catch (err) {
-    toast.error(`修复失败: ${err?.message || err}`)
+    toast.error(t('common.app.repairFailed', { reason: err?.message || err }))
   } finally {
     repairingData.value = false
   }
@@ -1074,11 +1091,11 @@ async function handleExportData() {
     const result = await exportDataToDbFile(selectedFromCallsign.value)
     loading.value = false
     if (result && result.displayPath) {
-      toast.success(`已保存到 ${result.displayPath}`)
+      toast.success(t('common.app.savedToPath', { path: result.displayPath }))
     }
   } catch (err) {
     loading.value = false
-    toast.error(`导出失败: ${err.message}`)
+    toast.error(t('common.app.exportFailed', { reason: err.message }))
   }
 }
 
@@ -1088,11 +1105,11 @@ async function handleExportFmoZip() {
     const result = await exportDataToFmoZip(selectedFromCallsign.value)
     loading.value = false
     if (result && result.displayPath) {
-      toast.success(`已保存到 ${result.displayPath}`)
+      toast.success(t('common.app.savedToPath', { path: result.displayPath }))
     }
   } catch (err) {
     loading.value = false
-    toast.error(`导出FMO ZIP失败: ${err.message}`)
+    toast.error(t('common.app.exportFmoZipFailed', { reason: err.message }))
   }
 }
 
@@ -1104,11 +1121,11 @@ async function handleExportAdif() {
     const result = await exportDataToAdif(selectedFromCallsign.value, appVersion)
     loading.value = false
     if (result && result.displayPath) {
-      toast.success(`已保存到 ${result.displayPath}`)
+      toast.success(t('common.app.savedToPath', { path: result.displayPath }))
     }
   } catch (err) {
     loading.value = false
-    toast.error(`导出ADIF失败: ${err.message}`)
+    toast.error(t('common.app.exportAdifFailed', { reason: err.message }))
   }
 }
 
@@ -1116,26 +1133,26 @@ async function handleExportAdif() {
 async function handleBackupLogs() {
   backupBusy.value = true
   backupProgress.value = 0
-  backupStatusText.value = '正在启动备份'
+  backupStatusText.value = t('common.app.backupStarting')
   backupError.value = ''
   try {
     const result = await settings.backupLogs((state) => {
       backupStatusText.value = state.message || ''
       backupProgress.value = Number(state.percent ?? 0)
       if (state.phase === 'completed') {
-        backupStatusText.value = '备份完成'
+        backupStatusText.value = t('common.app.backupDone')
       }
       if (state.phase === 'error') {
-        backupError.value = state.message || '备份失败'
+        backupError.value = state.message || t('common.app.backupFailed')
       }
     })
-    backupStatusText.value = '备份完成'
+    backupStatusText.value = t('common.app.backupDone')
     backupProgress.value = 100
     if (isAndroidNativeRuntimeAvailable() && result?.displayPath) {
-      toast.success(`已保存到 ${result.displayPath}`)
+      toast.success(t('common.app.savedToPath', { path: result.displayPath }))
     }
   } catch (err) {
-    backupError.value = err.message || '备份失败'
+    backupError.value = err.message || t('common.app.backupFailed')
     backupStatusText.value = backupError.value
   } finally {
     setTimeout(
@@ -1309,7 +1326,7 @@ async function handleSyncDays(days = 1) {
   try {
     await fmoSync.syncToday(settings.fmoAddress.value, settings.protocol.value, days)
   } catch (err) {
-    dataQuery.error.value = `同步失败: ${err.message}`
+    dataQuery.error.value = t('common.app.syncFailed', { reason: err.message })
   }
 }
 
@@ -1317,7 +1334,7 @@ async function handleSyncIncremental() {
   try {
     await fmoSync.syncIncremental(settings.fmoAddress.value, settings.protocol.value)
   } catch (err) {
-    dataQuery.error.value = `增量同步失败: ${err.message}`
+    dataQuery.error.value = t('common.app.syncIncrementalFailed', { reason: err.message })
   }
 }
 
@@ -1325,7 +1342,7 @@ async function handleSyncFull() {
   try {
     await fmoSync.syncFull(settings.fmoAddress.value, settings.protocol.value)
   } catch (err) {
-    dataQuery.error.value = `全量同步失败: ${err.message}`
+    dataQuery.error.value = t('common.app.syncFullFailed', { reason: err.message })
   }
 }
 
@@ -1336,7 +1353,7 @@ async function handleSyncMultiple({ syncType, days }) {
   const addresses = settings.addressList.value.filter((addr) => selectedIds.includes(addr.id))
 
   if (addresses.length === 0) {
-    toast.error('未选择任何地址')
+    toast.error(t('common.app.noAddressSelected'))
     return
   }
 
@@ -1355,10 +1372,10 @@ async function handleSyncMultiple({ syncType, days }) {
       }
       // 显示失败提示
       const failedNames = failedResults.map((r) => r.name).join('、')
-      toast.error(`以下服务器同步失败: ${failedNames}`)
+      toast.error(t('common.app.multiSyncPartialFailed', { names: failedNames }))
     }
   } catch (err) {
-    dataQuery.error.value = `多地址同步失败: ${err.message}`
+    dataQuery.error.value = t('common.app.multiSyncFailed', { reason: err.message })
   }
 }
 
@@ -1381,10 +1398,10 @@ async function handleValidateAndSelect({ id, host, protocol }) {
       speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
     } else {
       // 连接失败，显示提示
-      toast.error(`连接失败: ${host}`)
+      toast.error(t('common.app.connectFailedHost', { host }))
     }
   } catch (err) {
-    toast.error(`连接验证失败: ${err.message}`)
+    toast.error(t('common.app.connectValidateFailed', { reason: err.message }))
   } finally {
     // connecting 状态由页面自行管理
   }
@@ -1697,7 +1714,7 @@ async function handleHardwareBack({ canGoBack }) {
     if (exitConfirming) return
     exitConfirming = true
     try {
-      const confirmed = await confirmDialog.show('确定要退出应用吗？')
+      const confirmed = await confirmDialog.show(t('common.app.confirmExit'))
       if (confirmed) {
         await CapacitorApp.exitApp()
       }
@@ -1717,7 +1734,7 @@ async function handleHardwareBack({ canGoBack }) {
   if (exitConfirming) return
   exitConfirming = true
   try {
-    const confirmed = await confirmDialog.show('确定要退出应用吗？')
+    const confirmed = await confirmDialog.show(t('common.app.confirmExit'))
     if (confirmed) {
       await CapacitorApp.exitApp()
     }
@@ -1735,7 +1752,7 @@ async function handleStationRefresh() {
   try {
     // 手动刷新，仅拉取一次，不进行 5s 重试循环
     await speakingStatus.getServerInfo(primaryId, true, false)
-    toast.success('信道信息已刷新')
+    toast.success(t('common.app.stationRefreshed'))
   } catch (err) {
     console.error('刷新信道信息失败:', err)
   } finally {

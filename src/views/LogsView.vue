@@ -3,7 +3,7 @@
     <!-- 状态提示 -->
     <StatusHints :sync-message="fmoSyncMessage" :loading="loading" :error="error">
       <template v-if="importProgress" #loading>
-        正在导入数据... {{ importProgress.current }} /
+        {{ t('logs.empty.importingData') }} {{ importProgress.current }} /
         {{ importProgress.total }}
       </template>
     </StatusHints>
@@ -46,6 +46,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { t } from '@/i18n'
 
 // 组件
 import StatusHints from '../components/common/StatusHints.vue'

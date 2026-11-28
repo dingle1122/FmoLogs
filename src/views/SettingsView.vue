@@ -10,7 +10,7 @@
             <div class="setting-actions">
               <!-- 多选同步开关 -->
               <div v-if="addressList.length > 0" class="multi-select-toggle">
-                <span class="toggle-label">多选同步</span>
+                <span class="toggle-label">{{ t('settings.fmo.multiSelect') }}</span>
                 <label class="toggle-switch">
                   <input
                     id="multi-select-toggle"
@@ -26,12 +26,12 @@
                 class="btn-text-danger"
                 @click="handleClearAllAddresses"
               >
-                <span class="text-desktop">清空FMO地址</span>
-                <span class="text-mobile">清空</span>
+                <span class="text-desktop">{{ t('settings.fmo.clearAllDesktop') }}</span>
+                <span class="text-mobile">{{ t('settings.fmo.clearAllMobile') }}</span>
               </button>
               <button class="btn-add" @click="showAddForm">
-                <span class="text-desktop">+ 添加地址</span>
-                <span class="text-mobile">添加</span>
+                <span class="text-desktop">{{ t('settings.fmo.addDesktop') }}</span>
+                <span class="text-mobile">{{ t('settings.fmo.addMobile') }}</span>
               </button>
             </div>
           </div>
@@ -71,9 +71,9 @@
                   </span>
                   {{ addr.name }}
                   <!-- 主服务器标签 -->
-                  <span v-if="multiSelectMode && addr.id === activeAddressId" class="primary-badge"
-                    >主服务器</span
-                  >
+                  <span v-if="multiSelectMode && addr.id === activeAddressId" class="primary-badge">{{
+                    t('settings.fmo.primaryBadge')
+                  }}</span>
                 </div>
                 <div class="address-url">{{ addr.protocol }}://{{ addr.host }}</div>
                 <div v-if="addr.id === activeAddressId && addr.userInfo" class="address-user-info">
@@ -90,7 +90,7 @@
                 <button
                   v-if="multiSelectMode && addr.id !== activeAddressId"
                   class="btn-icon"
-                  title="设为主服务器"
+                  :title="t('settings.fmo.setPrimary')"
                   :disabled="connectingId === addr.id"
                   @click="handleSetPrimary(addr.id)"
                 >
@@ -104,7 +104,7 @@
                   v-if="addr.id === activeAddressId"
                   class="btn-icon"
                   :class="{ 'btn-icon-loading': refreshingId === addr.id }"
-                  title="刷新用户信息"
+                  :title="t('settings.fmo.refreshUserInfo')"
                   :disabled="refreshingId === addr.id"
                   @click="handleRefreshUserInfo(addr.id)"
                 >
@@ -114,14 +114,22 @@
                     />
                   </svg>
                 </button>
-                <button class="btn-icon" title="打开FMO页面" @click="openFmoPage(addr)">
+                <button
+                  class="btn-icon"
+                  :title="t('settings.fmo.openFmoPage')"
+                  @click="openFmoPage(addr)"
+                >
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                     <path
                       d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"
                     />
                   </svg>
                 </button>
-                <button class="btn-icon" title="编辑" @click="editAddress(addr)">
+                <button
+                  class="btn-icon"
+                  :title="t('settings.fmo.edit')"
+                  @click="editAddress(addr)"
+                >
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                     <path
                       d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
@@ -130,7 +138,7 @@
                 </button>
                 <button
                   class="btn-icon btn-icon-danger"
-                  title="删除"
+                  :title="t('settings.fmo.delete')"
                   @click="handleDeleteAddress(addr.id)"
                 >
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
@@ -145,7 +153,7 @@
 
           <!-- 无地址时的提示 -->
           <div v-else class="no-address">
-            <p>暂无FMO地址，点击上方"添加地址"按钮添加</p>
+            <p>{{ t('settings.fmo.emptyHint') }}</p>
           </div>
 
           <!-- 操作按钮 -->
@@ -156,10 +164,10 @@
               class="sync-days-select"
               :disabled="syncing"
             >
-              <option :value="1">今天</option>
-              <option :value="3">最近3天</option>
-              <option :value="7">最近7天</option>
-              <option :value="30">最近30天</option>
+              <option :value="1">{{ t('settings.fmo.syncDaysToday') }}</option>
+              <option :value="3">{{ t('settings.fmo.syncDaysRecent', { days: 3 }) }}</option>
+              <option :value="7">{{ t('settings.fmo.syncDaysRecent', { days: 7 }) }}</option>
+              <option :value="30">{{ t('settings.fmo.syncDaysRecent', { days: 30 }) }}</option>
             </select>
             <button
               class="btn-secondary"
@@ -290,43 +298,49 @@
             <span class="setting-label">{{ t('settings.sections.data') }}</span>
           </div>
           <div v-if="!isLegacyAndroidRuntime" class="setting-item-data-row">
-            <button class="btn-primary btn-full" @click="$emit('select-files')">导入FMO日志</button>
+            <button class="btn-primary btn-full" @click="$emit('select-files')">
+              {{ t('settings.data.importFmoLogs') }}
+            </button>
           </div>
           <div v-if="!isLegacyAndroidRuntime" class="setting-item-data-row">
             <button class="btn-secondary" :disabled="!dbLoaded" @click="$emit('export-data')">
-              导出数据库文件
+              {{ t('settings.data.exportDb') }}
             </button>
             <button class="btn-secondary" :disabled="!dbLoaded" @click="$emit('export-fmo-zip')">
-              导出分片压缩包
+              {{ t('settings.data.exportFmoZip') }}
             </button>
           </div>
           <div v-if="!isLegacyAndroidRuntime" class="setting-item-data-row">
             <button class="btn-secondary" :disabled="!dbLoaded" @click="$emit('export-adif')">
-              导出ADIF
+              {{ t('settings.data.exportAdif') }}
             </button>
           </div>
           <div v-if="dbLoaded" class="setting-item-data-clear setting-item-data-clear-mt">
             <div class="data-clear-info">
               <div class="data-action-content">
-                <span class="data-action-desc">永久删除所有本地通联日志，此操作不可恢复</span>
+                <span class="data-action-desc">{{ t('settings.data.clearLogsDesc') }}</span>
               </div>
-              <button class="btn-danger" @click="$emit('clear-all-data')">清空通联日志</button>
+              <button class="btn-danger" @click="$emit('clear-all-data')">
+                {{ t('settings.data.clearLogsBtn') }}
+              </button>
             </div>
           </div>
           <div v-if="dbLoaded" class="setting-item-data-clear setting-item-data-clear-mt">
             <div class="grid-cache-info">
               <div class="data-action-content">
-                <span class="grid-cache-desc">检查并移除明显异常的数据，正常数据会保留</span>
+                <span class="grid-cache-desc">{{ t('settings.data.repairDesc') }}</span>
               </div>
               <button class="btn-secondary" :disabled="repairingData" @click="$emit('repair-data')">
-                {{ repairingData ? '处理中...' : '修复异常数据' }}
+                {{ repairingData ? t('settings.data.repairing') : t('settings.data.repairBtn') }}
               </button>
             </div>
           </div>
           <div class="setting-item-data-clear setting-item-data-clear-mt">
             <div class="grid-cache-info">
-              <span class="grid-cache-desc">清理网格地址本地缓存，下次查询将重新请求远程接口</span>
-              <button class="btn-secondary" @click="handleClearGridCache">清理地址缓存</button>
+              <span class="grid-cache-desc">{{ t('settings.data.clearGridCacheDesc') }}</span>
+              <button class="btn-secondary" @click="handleClearGridCache">
+                {{ t('settings.data.clearGridCacheBtn') }}
+              </button>
             </div>
           </div>
         </div>
@@ -342,22 +356,24 @@
       >
         <div class="dialog modal-panel-common">
           <div class="dialog-header modal-header-common">
-            <span class="dialog-title">{{ editingId ? '编辑地址' : '添加地址' }}</span>
+            <span class="dialog-title">{{
+              editingId ? t('settings.fmo.dialogEditTitle') : t('settings.fmo.dialogAddTitle')
+            }}</span>
             <button class="close-btn" @click="cancelAddressDialog">&times;</button>
           </div>
           <div class="dialog-body">
             <div class="form-group">
-              <label class="form-label">名称（可选）</label>
+              <label class="form-label">{{ t('settings.fmo.nameOptional') }}</label>
               <input
                 id="address-name"
                 v-model="formData.name"
                 type="text"
-                placeholder="如：家里的FMO"
+                :placeholder="t('settings.fmo.namePlaceholder')"
                 class="form-input"
               />
             </div>
             <div class="form-group">
-              <label class="form-label">地址</label>
+              <label class="form-label">{{ t('settings.fmo.addressLabel') }}</label>
               <div class="form-row">
                 <select id="address-protocol" v-model="formData.protocol" class="protocol-select">
                   <option value="ws">ws://</option>
@@ -367,13 +383,18 @@
                   id="address-host"
                   v-model="formData.host"
                   type="text"
-                  :placeholder="isMobileDevice ? '输入设备IP' : '输入设备IP或域名(fmo.local)'"
+                  :placeholder="
+                    isMobileDevice
+                      ? t('settings.fmo.hostPlaceholderMobile')
+                      : t('settings.fmo.hostPlaceholderDesktop')
+                  "
                   class="form-input-flex"
                 />
               </div>
             </div>
             <div v-if="!isMobileDevice" class="form-hint">
-              支持mDNS服务，可直接输入 <code>fmo.local</code> 连接设备
+              {{ t('settings.fmo.mdnsHintPrefix') }}<code>fmo.local</code
+              >{{ t('settings.fmo.mdnsHintSuffix') }}
             </div>
             <div v-if="formError" class="form-error">
               {{ formError }}
@@ -381,10 +402,10 @@
           </div>
           <div class="dialog-footer modal-footer-common">
             <button class="btn-secondary" :disabled="formValidating" @click="cancelAddressDialog">
-              取消
+              {{ t('common.actions.cancel') }}
             </button>
             <button class="btn-primary" :disabled="formValidating" @click="submitAddressForm">
-              {{ formValidating ? '验证中...' : '确定' }}
+              {{ formValidating ? t('settings.fmo.validating') : t('common.actions.confirm') }}
             </button>
           </div>
         </div>
@@ -399,13 +420,21 @@
       >
         <div class="fmo-preview-dialog modal-panel-common">
           <div class="fmo-preview-toolbar">
-            <button class="btn-icon" title="上一页" @click="fmoPreviewGoBack">
+            <button
+              class="btn-icon"
+              :title="t('settings.fmo.previewBack')"
+              @click="fmoPreviewGoBack"
+            >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6z" />
               </svg>
             </button>
             <div class="fmo-preview-toolbar-spacer"></div>
-            <button class="btn-icon" title="在浏览器中打开" @click="openFmoExternal">
+            <button
+              class="btn-icon"
+              :title="t('settings.fmo.previewOpenExternal')"
+              @click="openFmoExternal"
+            >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <path
                   d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"
@@ -560,25 +589,25 @@ const isLegacyAndroidRuntime = computed(
 )
 const updateButtonText = computed(() =>
   isUpdateDownloading()
-    ? '停止更新'
+    ? t('settings.update.stopUpdate')
     : updateState.downloadable
-      ? '点击更新'
+      ? t('settings.update.clickUpdate')
       : checkingUpdate.value
-        ? '正在检查...'
-        : '检查更新'
+        ? t('settings.update.checking')
+        : t('settings.update.checkUpdate')
 )
 const updateVisible = computed(() => updateState.visible)
-const updateTitle = computed(() => updateState.title || '应用更新')
+const updateTitle = computed(() => updateState.title || t('settings.update.defaultTitle'))
 const updateMessage = computed(() => updateState.message || '')
 const updatePercent = computed(() => updateState.percent || 0)
 const currentAppVersion = computed(() => `v${packageInfo.version}`)
 const updateStatusText = computed(() => {
-  if (updateState.status === 'web-download') return '下载中'
-  if (updateState.downloadable) return '已下载'
-  if (updateState.phase === 'downloaded') return '已下载'
-  if (updateState.phase === 'installing') return '正在安装'
-  if (updateState.phase === 'downloading') return '正在下载'
-  return '待开始'
+  if (updateState.status === 'web-download') return t('settings.update.statusWebDownload')
+  if (updateState.downloadable) return t('settings.update.statusDownloaded')
+  if (updateState.phase === 'downloaded') return t('settings.update.statusDownloaded')
+  if (updateState.phase === 'installing') return t('settings.update.statusInstalling')
+  if (updateState.phase === 'downloading') return t('settings.update.statusDownloading')
+  return t('settings.update.statusPending')
 })
 const updateBytesText = computed(() => getUpdateProgressText())
 
@@ -701,14 +730,19 @@ const getSyncDaysButtonText = computed(() => {
       props.selectedAddressIds.length > 1 &&
       props.multiSyncProgress.total > 0
     ) {
-      return `正在同步 ${props.multiSyncProgress.current}/${props.multiSyncProgress.total}...`
+      return t('settings.fmo.syncingProgress', {
+        current: props.multiSyncProgress.current,
+        total: props.multiSyncProgress.total
+      })
     }
-    return '正在同步...'
+    return t('settings.fmo.syncing')
   }
   if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
-    return `同步已选地址(${props.selectedAddressIds.length})`
+    return t('settings.fmo.syncSelectedCount', { count: props.selectedAddressIds.length })
   }
-  return syncDays.value === 1 ? '同步今日通联' : `同步${syncDays.value}天通联`
+  return syncDays.value === 1
+    ? t('settings.fmo.syncToday')
+    : t('settings.fmo.syncRecentDays', { days: syncDays.value })
 })
 
 const getSyncIncrementalButtonText = computed(() => {
@@ -718,14 +752,17 @@ const getSyncIncrementalButtonText = computed(() => {
       props.selectedAddressIds.length > 1 &&
       props.multiSyncProgress.total > 0
     ) {
-      return `正在同步 ${props.multiSyncProgress.current}/${props.multiSyncProgress.total}...`
+      return t('settings.fmo.syncingProgress', {
+        current: props.multiSyncProgress.current,
+        total: props.multiSyncProgress.total
+      })
     }
-    return '正在同步...'
+    return t('settings.fmo.syncing')
   }
   if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
-    return `增量同步已选(${props.selectedAddressIds.length})`
+    return t('settings.fmo.syncIncrementalSelected', { count: props.selectedAddressIds.length })
   }
-  return '增量同步'
+  return t('settings.fmo.syncIncremental')
 })
 
 const getSyncFullButtonText = computed(() => {
@@ -735,14 +772,17 @@ const getSyncFullButtonText = computed(() => {
       props.selectedAddressIds.length > 1 &&
       props.multiSyncProgress.total > 0
     ) {
-      return `正在同步 ${props.multiSyncProgress.current}/${props.multiSyncProgress.total}...`
+      return t('settings.fmo.syncingProgress', {
+        current: props.multiSyncProgress.current,
+        total: props.multiSyncProgress.total
+      })
     }
-    return '正在同步...'
+    return t('settings.fmo.syncing')
   }
   if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
-    return `全量同步已选(${props.selectedAddressIds.length})`
+    return t('settings.fmo.syncFullSelected', { count: props.selectedAddressIds.length })
   }
-  return '全量同步'
+  return t('settings.fmo.syncFull')
 })
 
 const backupProgressPercent = computed(() => {
@@ -753,16 +793,16 @@ const backupProgressPercent = computed(() => {
 
 const backupButtonText = computed(() => {
   if (props.backupBusy) {
-    if (props.backupError) return '备份失败'
+    if (props.backupError) return t('settings.fmo.backupFailed')
     if (props.backupStatusText) {
       if (backupProgressPercent.value > 0 && backupProgressPercent.value < 100) {
         return `${props.backupStatusText} ${backupProgressPercent.value}%`
       }
       return props.backupStatusText
     }
-    return '正在备份...'
+    return t('settings.fmo.backingUp')
   }
-  return '备份FMO日志'
+  return t('settings.fmo.backupLogs')
 })
 
 // 验证WebSocket连接
@@ -835,7 +875,7 @@ async function submitAddressForm() {
   const { name, host, protocol } = formData.value
 
   if (!host.trim()) {
-    formError.value = '请输入地址'
+    formError.value = t('settings.fmo.hostRequired')
     return
   }
 
@@ -848,7 +888,7 @@ async function submitAddressForm() {
   formValidating.value = false
 
   if (!isConnected) {
-    formError.value = '连接失败，请检查地址'
+    formError.value = t('settings.fmo.connectFailed')
     return
   }
 
@@ -926,27 +966,27 @@ function handleSetPrimary(id) {
 }
 
 async function handleDeleteAddress(id) {
-  const confirmed = await confirmDialog.show('确定要删除这个地址吗？')
+  const confirmed = await confirmDialog.show(t('settings.fmo.confirmDeleteAddress'))
   if (confirmed) {
     emit('delete-address', id)
   }
 }
 
 async function handleClearAllAddresses() {
-  const confirmed = await confirmDialog.show('确定要清除全部FMO地址吗？')
+  const confirmed = await confirmDialog.show(t('settings.fmo.confirmClearAllAddresses'))
   if (confirmed) {
     emit('clear-all-addresses')
   }
 }
 
 async function handleClearGridCache() {
-  const confirmed = await confirmDialog.show('确定要清理网格地址本地缓存吗？')
+  const confirmed = await confirmDialog.show(t('settings.data.confirmClearGridCache'))
   if (confirmed) {
     try {
       await clearGridCache()
-      confirmDialog.show('地址缓存已清理')
+      confirmDialog.show(t('settings.data.gridCacheCleared'))
     } catch (err) {
-      confirmDialog.show(`清理失败: ${err.message}`)
+      confirmDialog.show(t('settings.data.clearGridCacheFailed', { reason: err.message }))
     }
   }
 }
@@ -983,7 +1023,10 @@ async function handleSyncDays() {
   // 多选模式且选中多个地址
   if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
     const confirmed = await confirmDialog.show(
-      `确定要同步选中的 ${props.selectedAddressIds.length} 个地址的最近${syncDays.value}天数据吗？`
+      t('settings.fmo.confirmSyncMultiDays', {
+        count: props.selectedAddressIds.length,
+        days: syncDays.value
+      })
     )
     if (confirmed) {
       emit('sync-multiple', { syncType: 'today', days: syncDays.value })
@@ -998,7 +1041,7 @@ async function handleSyncIncremental() {
   // 多选模式且选中多个地址
   if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
     const confirmed = await confirmDialog.show(
-      `确定要对选中的 ${props.selectedAddressIds.length} 个地址执行增量同步吗？将从各FMO服务器获取所有日志，并补充本地缺失的记录。`
+      t('settings.fmo.confirmSyncMultiIncremental', { count: props.selectedAddressIds.length })
     )
     if (confirmed) {
       emit('sync-multiple', { syncType: 'incremental', days: 1 })
@@ -1006,9 +1049,7 @@ async function handleSyncIncremental() {
     return
   }
   // 单选模式
-  const confirmed = await confirmDialog.show(
-    '确定要执行增量同步吗？将从FMO服务器获取所有日志，并补充本地缺失的记录。'
-  )
+  const confirmed = await confirmDialog.show(t('settings.fmo.confirmSyncIncremental'))
   if (confirmed) {
     emit('sync-incremental')
   }
@@ -1018,7 +1059,7 @@ async function handleSyncFull() {
   // 多选模式且选中多个地址
   if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
     const confirmed = await confirmDialog.show(
-      `确定要对选中的 ${props.selectedAddressIds.length} 个地址执行全量同步吗？将从各 FMO 服务器备份并导入日志，覆盖本地相同记录。`
+      t('settings.fmo.confirmSyncMultiFull', { count: props.selectedAddressIds.length })
     )
     if (confirmed) {
       emit('sync-multiple', { syncType: 'full', days: 1 })
@@ -1026,9 +1067,7 @@ async function handleSyncFull() {
     return
   }
   // 单选模式
-  const confirmed = await confirmDialog.show(
-    '确定要执行全量同步吗？将从 FMO 服务器备份并导入日志，覆盖本地相同记录。'
-  )
+  const confirmed = await confirmDialog.show(t('settings.fmo.confirmSyncFull'))
   if (confirmed) {
     emit('sync-full')
   }

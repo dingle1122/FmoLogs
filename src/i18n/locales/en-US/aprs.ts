@@ -1,7 +1,38 @@
 export const aprs = {
   title: 'APRS Remote Control',
-  server: 'Remote Server',
+  server: 'Remote Control Server',
+  addServerBtn: '+ Add',
+  edit: 'Edit',
+  delete: 'Delete',
+  callsign: 'Callsign',
+  callsignPlaceholder: 'e.g. BG5ESN',
+  fmoCallsign: 'FMO Callsign',
+  fmoCallsignPlaceholder: 'e.g. BH5HSJ (defaults to Callsign)',
+  controlSsid: 'Control SSID',
+  fmoSsid: 'FMO SSID',
+  passcode: 'APRS Passcode',
+  passcodePlaceholder: '5-digit code',
+  deviceSecret: 'Device Secret',
+  deviceSecretPlaceholder: 'Secret configured on device',
+  advancedOption: 'Advanced (use a different FMO callsign)',
+  normalMode: 'Normal Mode',
+  standbyMode: 'Standby Mode',
+  softReboot: 'Soft Reboot',
   sendCommand: 'Send Command',
-  history: 'Command History',
-  clearHistory: 'Clear History'
+  history: 'Operation History',
+  clearHistory: 'Clear',
+  dialog: {
+    editTitle: 'Edit Server',
+    addTitle: 'Add Server',
+    serverUrlLabel: 'Server URL',
+    cancel: 'Cancel',
+    save: 'Save',
+    add: 'Add',
+    confirmDelete: 'Delete server "{url}"?',
+    urlRequired: 'Please enter a server URL',
+    urlInvalidPrefix: 'Server URL must start with ws:// or wss://',
+    confirmRebootMsg:
+      'Execute a soft reboot?\n\nThis will restart the device and may interrupt ongoing communications.',
+    confirmRebootTitle: 'Confirm Soft Reboot'
+  }
 } as const

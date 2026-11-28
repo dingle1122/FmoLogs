@@ -134,19 +134,19 @@
                     </button>
                   </div>
                 </template>
-                <span v-if="theme.id === activeThemeId" class="theme-badge theme-badge-active"
-                  >当前使用</span
-                >
+                <span v-if="theme.id === activeThemeId" class="theme-badge theme-badge-active">{{
+                  t('settings.theme.activeBadge')
+                }}</span>
               </div>
               <div v-if="!theme.builtin" class="theme-card-time">
-                更新于 {{ formatThemeTime(theme.updatedAt) }}
+                {{ t('settings.theme.updatedAt', { time: formatThemeTime(theme.updatedAt) }) }}
               </div>
             </div>
 
             <iframe
               class="theme-preview"
               :srcdoc="buildThemePreviewSrcdoc(theme)"
-              title="主题预览"
+              :title="t('settings.theme.previewTitle')"
               tabindex="-1"
               aria-hidden="true"
             ></iframe>
@@ -158,21 +158,25 @@
               :disabled="theme.id === activeThemeId"
               @click="handleActivateTheme(theme.id)"
             >
-              {{ theme.id === activeThemeId ? '已启用' : '启用' }}
+              {{
+                theme.id === activeThemeId
+                  ? t('settings.theme.activated')
+                  : t('settings.theme.activate')
+              }}
             </button>
             <button
               v-if="!theme.builtin"
               class="btn-ghost"
               @click="downloadTheme(theme.name, theme.css)"
             >
-              下载
+              {{ t('settings.theme.download') }}
             </button>
             <button
               v-if="!theme.builtin"
               class="btn-ghost btn-ghost-danger"
               @click="handleDeleteTheme(theme.id, theme.name)"
             >
-              删除
+              {{ t('settings.theme.delete') }}
             </button>
           </div>
         </article>
@@ -438,13 +442,13 @@ function readThemeFileText(file) {
 
   return new Promise((resolve, reject) => {
     if (typeof FileReader === 'undefined') {
-      reject(new Error('当前系统不支持读取本地文件'))
+      reject(new Error(t('settings.theme.readUnsupported')))
       return
     }
 
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(reader.error || new Error('读取主题文件失败'))
+    reader.onerror = () => reject(reader.error || new Error(t('settings.theme.readFailed')))
     reader.readAsText(file, 'UTF-8')
   })
 }
@@ -455,7 +459,7 @@ function themeUrlToName(urlText) {
     const pathName = decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() || '')
     return fileNameToThemeName(pathName || url.hostname)
   } catch {
-    return '链接主题'
+    return t('settings.theme.urlThemeFallback')
   }
 }
 
@@ -495,7 +499,9 @@ async function handleActivateTheme(themeId) {
 }
 
 async function handleDeleteTheme(themeId, themeName) {
-  const confirmed = await confirmDialog.show(`确定要删除主题“${themeName}”吗？`)
+  const confirmed = await confirmDialog.show(
+    t('settings.theme.confirmDelete', { name: themeName })
+  )
   if (!confirmed) return
 
   const result = await settingsStore.deleteCustomTheme(themeId)
@@ -528,7 +534,7 @@ async function handleThemeFilesSelected(event) {
       if (!/\.css$/i.test(file.name)) {
         results.push({
           success: false,
-          message: `${file.name} 不是 .css 主题文件`
+          message: t('settings.theme.notCssFile', { name: file.name })
         })
         continue
       }
@@ -540,7 +546,7 @@ async function handleThemeFilesSelected(event) {
     } catch {
       results.push({
         success: false,
-        message: `读取 ${file.name} 失败`
+        message: t('settings.theme.readFileFailed', { name: file.name })
       })
     }
   }
@@ -552,12 +558,18 @@ async function handleThemeFilesSelected(event) {
     showThemeStatus(
       succeeded.length === 1
         ? succeeded[0].message
-        : `已成功导入并启用 ${succeeded.length} 个主题，当前为最后导入的主题`,
+        : t('settings.theme.importMultiSuccess', { count: succeeded.length }),
       'success'
     )
   } else {
     showThemeStatus(
-      `${succeeded.length ? `成功 ${succeeded.length} 个，` : ''}失败 ${failed.length} 个：${failed[0].message}`,
+      t('settings.theme.importPartialError', {
+        successPart: succeeded.length
+          ? t('settings.theme.importSuccessPart', { count: succeeded.length })
+          : '',
+        failed: failed.length,
+        reason: failed[0].message
+      }),
       'error'
     )
   }
@@ -569,7 +581,7 @@ async function handleImportThemeUrl() {
   clearThemeStatus()
 
   if (!themeUrl.value) {
-    showThemeStatus('请输入主题地址', 'error')
+    showThemeStatus(t('settings.theme.urlRequired'), 'error')
     return
   }
 
@@ -577,12 +589,12 @@ async function handleImportThemeUrl() {
   try {
     url = new URL(themeUrl.value)
   } catch {
-    showThemeStatus('请输入有效的主题地址', 'error')
+    showThemeStatus(t('settings.theme.urlInvalid'), 'error')
     return
   }
 
   if (!['http:', 'https:'].includes(url.protocol)) {
-    showThemeStatus('主题地址仅支持 http 或 https', 'error')
+    showThemeStatus(t('settings.theme.urlProtocolOnly'), 'error')
     return
   }
 
@@ -590,7 +602,7 @@ async function handleImportThemeUrl() {
   try {
     const response = await fetch(url.toString(), { cache: 'no-store' })
     if (!response.ok) {
-      showThemeStatus(`主题下载失败：HTTP ${response.status}`, 'error')
+      showThemeStatus(t('settings.theme.downloadHttpFailed', { status: response.status }), 'error')
       return
     }
 
@@ -603,7 +615,7 @@ async function handleImportThemeUrl() {
       themeUrlName.value = ''
     }
   } catch {
-    showThemeStatus('主题下载失败，请确认主题地址可以正常打开后再试', 'error')
+    showThemeStatus(t('settings.theme.downloadNetworkFailed'), 'error')
   } finally {
     isImportingThemeUrl.value = false
   }
@@ -611,16 +623,16 @@ async function handleImportThemeUrl() {
 
 function formatDownloadResultMessage(result, fallbackMessage) {
   if (result?.displayPath) {
-    return `已保存到 ${result.displayPath}`
+    return t('settings.theme.savedToPath', { path: result.displayPath })
   }
   return fallbackMessage
 }
 
 function showDownloadCompleted(message) {
   return confirmDialog.show({
-    title: '下载完成',
+    title: t('settings.theme.downloadCompleteTitle'),
     message,
-    confirmText: '知道了',
+    confirmText: t('settings.theme.gotIt'),
     showCancel: false
   })
 }
@@ -634,11 +646,11 @@ async function showNativeDownloadCompleted(result, message) {
 async function downloadSampleTheme() {
   try {
     const result = await downloadThemeCss('fmo-theme-example', THEME_SAMPLE_CSS)
-    const message = formatDownloadResultMessage(result, '示例已下载')
+    const message = formatDownloadResultMessage(result, t('settings.theme.sampleDownloaded'))
     showThemeStatus(message, 'success')
     await showNativeDownloadCompleted(result, message)
   } catch {
-    showThemeStatus('示例下载失败，请稍后重试', 'error')
+    showThemeStatus(t('settings.theme.sampleDownloadFailed'), 'error')
   }
 }
 
@@ -649,11 +661,11 @@ async function downloadThemeGuide() {
       THEME_DEVELOPMENT_GUIDE,
       'text/markdown;charset=utf-8'
     )
-    const message = formatDownloadResultMessage(result, '开发文档已下载')
+    const message = formatDownloadResultMessage(result, t('settings.theme.guideDownloaded'))
     showThemeStatus(message, 'success')
     await showNativeDownloadCompleted(result, message)
   } catch {
-    showThemeStatus('开发文档下载失败，请稍后重试', 'error')
+    showThemeStatus(t('settings.theme.guideDownloadFailed'), 'error')
   }
 }
 
@@ -661,24 +673,24 @@ async function copySampleTheme() {
   try {
     await navigator.clipboard.writeText(THEME_SAMPLE_CSS)
     sampleCopied.value = true
-    showThemeStatus('示例已复制到剪贴板', 'success')
+    showThemeStatus(t('settings.theme.sampleCopiedMsg'), 'success')
     if (sampleCopiedTimer) clearTimeout(sampleCopiedTimer)
     sampleCopiedTimer = window.setTimeout(() => {
       sampleCopied.value = false
     }, 1600)
   } catch {
-    showThemeStatus('复制失败，请手动复制示例内容', 'error')
+    showThemeStatus(t('settings.theme.copyFailedMsg'), 'error')
   }
 }
 
 async function downloadTheme(name, css) {
   try {
     const result = await downloadThemeCss(name, css)
-    const message = formatDownloadResultMessage(result, '主题已下载')
+    const message = formatDownloadResultMessage(result, t('settings.theme.themeDownloaded'))
     showThemeStatus(message, 'success')
     await showNativeDownloadCompleted(result, message)
   } catch {
-    showThemeStatus('主题下载失败，请稍后重试', 'error')
+    showThemeStatus(t('settings.theme.themeDownloadFailed'), 'error')
   }
 }
 

@@ -43,7 +43,7 @@
         :min="1"
         :max="totalPages"
         :disabled="disabled"
-        aria-label="跳转页码"
+        :aria-label="t('logs.pagination.jumpAriaLabel')"
         @blur="handleJump"
         @keydown.enter.prevent="$event.target.blur()"
         @keydown.esc.prevent="isEditing = false"

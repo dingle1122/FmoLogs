@@ -6,11 +6,13 @@
     <div class="station-info" @click="handleOpenList">
       <span v-if="connected && currentStation" class="station-name clickable">
         <marquee-scroll :text="currentStation.name" :speed="35" />
-        <span v-if="showPrimaryBadge" class="primary-badge">主</span>
+        <span v-if="showPrimaryBadge" class="primary-badge">{{
+          t('realtime.speaking.primaryTag')
+        }}</span>
         <span class="dropdown-arrow">▼</span>
       </span>
-      <span v-else-if="connected" class="station-loading"> 加载中... </span>
-      <span v-else class="station-disconnected"> 未连接 </span>
+      <span v-else-if="connected" class="station-loading"> {{ t('common.status.loading') }} </span>
+      <span v-else class="station-disconnected"> {{ t('common.status.disconnected') }} </span>
     </div>
     <button class="station-btn next-btn" :disabled="!connected || isBusy" @click="$emit('next')">
       &gt;
@@ -18,17 +20,18 @@
     <button
       class="station-btn refresh-btn"
       :disabled="!connected || isBusy"
-      title="刷新信道信息"
+      :title="t('realtime.station.refreshTitle')"
       @click="$emit('refresh')"
     >
       <span v-if="isBusy" class="refresh-loading">...</span>
-      <span v-else class="refresh-text">刷新</span>
+      <span v-else class="refresh-text">{{ t('common.actions.refresh') }}</span>
     </button>
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue'
+import { t } from '@/i18n'
 import MarqueeScroll from '../MarqueeScroll.vue'
 
 const props = defineProps({

@@ -17,7 +17,11 @@ export const misc = {
     footerOpenSource: '开源项目 · 欢迎贡献'
   },
   friendLinks: {
-    title: '友情链接'
+    title: '友情链接',
+    empty: '暂无友情链接',
+    dataSource: '数据来源：',
+    loadFailed: '加载失败',
+    otherCategory: '其他'
   },
   moreDesc: {
     dashboard: '查看实时发言、事件流与历史发言',
@@ -40,6 +44,16 @@ export const misc = {
     fetchGps: '获取定位',
     autoReport: '自动上报',
     enableAutoReport: '开启自动上报',
-    interval: '上报间隔'
+    interval: '上报间隔',
+    shortIntervalHint: '短间隔（≤60秒）会启用 GPS 持续监听，定位更准，但耗电增加。',
+    statusTitle: '上报状态',
+    lastReport: '上次上报',
+    result: '结果',
+    notReported: '尚未上报',
+    reportNow: '立即上报',
+    phaseLocating: '正在获取定位…',
+    phaseReporting: '正在上报…',
+    phaseAwaiting: '等待 FMO 回执…',
+    phaseProcessing: '处理中…'
   }
 } as const

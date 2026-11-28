@@ -3,7 +3,7 @@
     <section
       class="dashboard-hero"
       :class="{ active: isDisplaySpeakerActive, 'self-speaking': isOwnSpeaking }"
-      title="双击切换全屏"
+      :title="t('dashboard.hero.doubleClickFullscreen')"
       @dblclick="$emit('toggle-dashboard-fullscreen')"
     >
       <span
@@ -16,7 +16,11 @@
           >x{{ contactCounts.get(displaySpeaker.callsign) || 0 }}</span
         >
       </span>
-      <div v-if="displaySpeaker && showSpeakerClock" class="speaker-clock" aria-label="当前时间">
+      <div
+        v-if="displaySpeaker && showSpeakerClock"
+        class="speaker-clock"
+        :aria-label="t('dashboard.hero.currentTime')"
+      >
         <time v-if="heroElements['local-time']" :datetime="currentLocalIso">{{
           currentLocalTimeText
         }}</time>
@@ -103,10 +107,10 @@
             </span>
             <span>{{
               isOwnSpeaking && !isDisplaySpeakerActive
-                ? '您正在发言'
+                ? t('dashboard.hero.selfSpeaking')
                 : isDisplaySpeakerActive
-                  ? '持续时间'
-                  : '发言时长'
+                  ? t('dashboard.hero.durationActive')
+                  : t('dashboard.hero.durationIdle')
             }}</span>
             <strong v-if="isDisplaySpeakerActive">
               {{ speakingDuration }}
@@ -128,10 +132,10 @@
           </span>
           <strong>{{
             isOwnSpeaking
-              ? '您正在发言'
+              ? t('dashboard.hero.selfSpeaking')
               : hasAnySpeakingHistory
-                ? '暂时没有对方发言'
-                : '暂时没人发言'
+                ? t('dashboard.hero.noRemoteSpeaker')
+                : t('dashboard.hero.noSpeaker')
           }}</strong>
           <span>{{ heroEmptyText }}</span>
         </div>
@@ -139,7 +143,7 @@
     </section>
 
     <div v-if="isEditingLayout" class="hero-elements-editor">
-      <span>当前发言卡片</span>
+      <span>{{ t('dashboard.hero.cardTitle') }}</span>
       <label v-for="item in dashboardHeroElementOptions" :key="item.id">
         <input
           type="checkbox"
@@ -153,11 +157,11 @@
     <template v-for="panel in dashboardLayout" :key="panel.id">
       <section v-if="panel.visible && panel.id === 'reachability-info'" class="reachability-panel">
         <h3>
-          <span>可达性信息</span>
+          <span>{{ t('dashboard.panels.reachabilityInfo') }}</span>
           <span v-if="isEditingLayout" class="panel-layout-actions">
             <button
               type="button"
-              title="上移"
+              :title="t('dashboard.actions.moveUp')"
               :disabled="isFirstDashboardPanel(panel.id)"
               @click="settingsStore.moveDashboardPanel(panel.id, -1)"
             >
@@ -165,7 +169,7 @@
             </button>
             <button
               type="button"
-              title="下移"
+              :title="t('dashboard.actions.moveDown')"
               :disabled="isLastDashboardPanel(panel.id)"
               @click="settingsStore.moveDashboardPanel(panel.id, 1)"
             >
@@ -173,7 +177,7 @@
             </button>
             <button
               type="button"
-              title="隐藏"
+              :title="t('dashboard.actions.hide')"
               @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -204,7 +208,7 @@
               <div v-if="isEditingLayout" class="station-card-layout-actions">
                 <button
                   type="button"
-                  title="左移"
+                  :title="t('dashboard.actions.moveLeft')"
                   :disabled="isFirstStationInfoCard(item.id)"
                   @click.stop="settingsStore.moveDashboardStationInfoCard(item.id, -1)"
                 >
@@ -212,7 +216,7 @@
                 </button>
                 <button
                   type="button"
-                  title="右移"
+                  :title="t('dashboard.actions.moveRight')"
                   :disabled="isLastStationInfoCard(item.id)"
                   @click.stop="settingsStore.moveDashboardStationInfoCard(item.id, 1)"
                 >
@@ -220,7 +224,7 @@
                 </button>
                 <button
                   type="button"
-                  title="隐藏"
+                  :title="t('dashboard.actions.hide')"
                   @click.stop="settingsStore.setDashboardStationInfoCardVisible(item.id, false)"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -337,18 +341,18 @@
               </div>
               <div v-else-if="item.id === 'contact-stats'" class="contact-stats-content">
                 <strong>{{ todayLogs }}/{{ totalLogs }}</strong>
-                <span>{{ uniqueCallsigns }}人</span>
+                <span>{{ t('dashboard.labels.peopleCount', { count: uniqueCallsigns }) }}</span>
               </div>
               <div v-else-if="item.id === 'screen-mode'" class="screen-mode-content">
                 <strong>
                   <span>{{ screenModeText }}</span>
                   <button
                     type="button"
-                    title="刷新模式"
+                    :title="t('dashboard.screenMode.refreshTitle')"
                     :disabled="screenModeLoading || screenModeSetting"
                     @click="refreshScreenMode"
                   >
-                    刷新
+                    {{ t('dashboard.screenMode.refresh') }}
                   </button>
                 </strong>
                 <span class="screen-mode-actions">
@@ -375,14 +379,14 @@
                     {{ item.actionText }}
                   </button>
                 </div>
-                <div class="audio-volume-row" aria-label="当前音量">
-                  <span class="audio-volume-label">音量</span>
+                <div class="audio-volume-row" :aria-label="t('dashboard.audio.currentVolume')">
+                  <span class="audio-volume-label">{{ t('dashboard.audio.volume') }}</span>
                   <button
                     type="button"
                     class="audio-volume-text"
                     :class="{ playing: item.status === 'playing' }"
                     :disabled="item.volumeDownDisabled"
-                    aria-label="降低音量"
+                    :aria-label="t('dashboard.audio.volumeDown')"
                     @click="adjustDashboardAudioVolume(-5)"
                   >
                     -
@@ -393,7 +397,7 @@
                     class="audio-volume-text"
                     :class="{ playing: item.status === 'playing' }"
                     :disabled="item.volumeUpDisabled"
-                    aria-label="提高音量"
+                    :aria-label="t('dashboard.audio.volumeUp')"
                     @click="adjustDashboardAudioVolume(5)"
                   >
                     +
@@ -421,7 +425,7 @@
         </div>
 
         <div v-if="isEditingLayout && hiddenStationInfoCards.length" class="hidden-panels">
-          <span>已隐藏卡片</span>
+          <span>{{ t('dashboard.actions.hiddenCards') }}</span>
           <button
             v-for="card in hiddenStationInfoCards"
             :key="card.id"
@@ -441,19 +445,19 @@
           class="empty-state"
         >
           <div class="empty-state-copy">
-            <strong>暂无可达性信息</strong>
-            <span>连接设备后会显示在这里</span>
+            <strong>{{ t('dashboard.empty.reachabilityTitle') }}</strong>
+            <span>{{ t('dashboard.empty.reachabilityDesc') }}</span>
           </div>
         </div>
       </section>
 
       <section v-else-if="panel.visible && panel.id === 'recent-speaking'" class="event-strip-wrap">
         <h3>
-          <span>最近发言</span>
+          <span>{{ t('dashboard.panels.recentSpeaking') }}</span>
           <span v-if="isEditingLayout" class="panel-layout-actions">
             <button
               type="button"
-              title="上移"
+              :title="t('dashboard.actions.moveUp')"
               :disabled="isFirstDashboardPanel(panel.id)"
               @click="settingsStore.moveDashboardPanel(panel.id, -1)"
             >
@@ -461,7 +465,7 @@
             </button>
             <button
               type="button"
-              title="下移"
+              :title="t('dashboard.actions.moveDown')"
               :disabled="isLastDashboardPanel(panel.id)"
               @click="settingsStore.moveDashboardPanel(panel.id, 1)"
             >
@@ -469,7 +473,7 @@
             </button>
             <button
               type="button"
-              title="隐藏"
+              :title="t('dashboard.actions.hide')"
               @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -484,8 +488,8 @@
 
         <div v-if="displayHistoryEvents.length === 0" class="empty-state">
           <div class="empty-state-copy">
-            <strong>暂无最近发言</strong>
-            <span>有新发言时会显示在这里</span>
+            <strong>{{ t('dashboard.empty.recentTitle') }}</strong>
+            <span>{{ t('dashboard.empty.recentDesc') }}</span>
           </div>
         </div>
         <div v-else class="event-strip">
@@ -523,11 +527,11 @@
 
       <section v-else-if="panel.visible && panel.id === 'speaking-history'" class="history-panel">
         <h3>
-          <span>历史发言记录</span>
+          <span>{{ t('dashboard.panels.speakingHistory') }}</span>
           <span v-if="isEditingLayout" class="panel-layout-actions">
             <button
               type="button"
-              title="上移"
+              :title="t('dashboard.actions.moveUp')"
               :disabled="isFirstDashboardPanel(panel.id)"
               @click="settingsStore.moveDashboardPanel(panel.id, -1)"
             >
@@ -535,7 +539,7 @@
             </button>
             <button
               type="button"
-              title="下移"
+              :title="t('dashboard.actions.moveDown')"
               :disabled="isLastDashboardPanel(panel.id)"
               @click="settingsStore.moveDashboardPanel(panel.id, 1)"
             >
@@ -543,7 +547,7 @@
             </button>
             <button
               type="button"
-              title="隐藏"
+              :title="t('dashboard.actions.hide')"
               @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -559,8 +563,8 @@
         <div class="history-list">
           <div v-if="displayHistory.length === 0" class="empty-state">
             <div class="empty-state-copy">
-              <strong>暂无历史发言记录</strong>
-              <span>有发言记录时会显示在这里</span>
+              <strong>{{ t('dashboard.empty.historyTitle') }}</strong>
+              <span>{{ t('dashboard.empty.historyDesc') }}</span>
             </div>
           </div>
 
@@ -584,7 +588,9 @@
                   {{ record.callsign }}
                 </strong>
                 <span class="contact-count">
-                  <span v-if="record.callsign === selectedFromCallsign" class="self-label">您</span>
+                  <span v-if="record.callsign === selectedFromCallsign" class="self-label">{{
+                    t('dashboard.labels.self')
+                  }}</span>
                   <template v-else>x{{ contactCounts.get(record.callsign) || 0 }}</template>
                 </span>
                 <span
@@ -606,7 +612,7 @@
 
             <div class="history-times">
               <span class="history-time-summary" :class="{ on: !record.endTime }">
-                <template v-if="!record.endTime">发言中</template>
+                <template v-if="!record.endTime">{{ t('dashboard.labels.speaking') }}</template>
                 <template v-else>{{ formatTimeAgo(record.endTime) }}</template>
                 {{ formatDurationMmSs((record.endTime || now) - record.startTime) }}
               </span>
@@ -620,11 +626,11 @@
         class="today-contact-panel"
       >
         <h3>
-          <span>今日通联记录</span>
+          <span>{{ t('dashboard.panels.todayContacts') }}</span>
           <span v-if="isEditingLayout" class="panel-layout-actions">
             <button
               type="button"
-              title="上移"
+              :title="t('dashboard.actions.moveUp')"
               :disabled="isFirstDashboardPanel(panel.id)"
               @click="settingsStore.moveDashboardPanel(panel.id, -1)"
             >
@@ -632,7 +638,7 @@
             </button>
             <button
               type="button"
-              title="下移"
+              :title="t('dashboard.actions.moveDown')"
               :disabled="isLastDashboardPanel(panel.id)"
               @click="settingsStore.moveDashboardPanel(panel.id, 1)"
             >
@@ -640,7 +646,7 @@
             </button>
             <button
               type="button"
-              title="隐藏"
+              :title="t('dashboard.actions.hide')"
               @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -656,8 +662,8 @@
         <div class="contact-list">
           <div v-if="todayContactRecords.length === 0" class="empty-state">
             <div class="empty-state-copy">
-              <strong>暂无今日通联记录</strong>
-              <span>同步到今日通联后会显示在这里</span>
+              <strong>{{ t('dashboard.empty.todayTitle') }}</strong>
+              <span>{{ t('dashboard.empty.todayDesc') }}</span>
             </div>
           </div>
 
@@ -677,7 +683,9 @@
               </div>
 
               <div class="contact-meta">
-                <span class="contact-service">{{ record.relayName || '未知服务' }}</span>
+                <span class="contact-service">{{
+                  record.relayName || t('dashboard.labels.unknownService')
+                }}</span>
                 <span class="contact-address">{{ getTodayContactAddress(record) }}</span>
               </div>
             </div>
@@ -691,7 +699,7 @@
     </template>
 
     <div v-if="isEditingLayout && hiddenDashboardPanels.length" class="hidden-panels">
-      <span>已隐藏</span>
+      <span>{{ t('dashboard.actions.hiddenPanels') }}</span>
       <button
         v-for="panel in hiddenDashboardPanels"
         :key="panel.id"
@@ -719,27 +727,27 @@
             v-if="!isEditingLayout"
             class="dashboard-layout-text-button"
             type="button"
-            title="编辑布局"
+            :title="t('dashboard.actions.editLayout')"
             @click="isEditingLayout = true"
           >
-            编辑布局
+            {{ t('dashboard.actions.editLayout') }}
           </button>
           <template v-else>
             <button
               class="dashboard-layout-text-button is-primary"
               type="button"
-              title="完成布局编辑"
+              :title="t('dashboard.actions.finishEditTitle')"
               @click="finishLayoutEditing"
             >
-              完成
+              {{ t('dashboard.actions.finishEdit') }}
             </button>
             <button
               class="dashboard-layout-text-button"
               type="button"
-              title="恢复默认布局"
+              :title="t('dashboard.actions.resetDefaultTitle')"
               @click="resetLayoutAndFinishEditing"
             >
-              恢复默认
+              {{ t('dashboard.actions.resetDefault') }}
             </button>
           </template>
         </div>
@@ -750,6 +758,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, inject, reactive, nextTick } from 'vue'
+import { t } from '@/i18n'
 import { storeToRefs } from 'pinia'
 import { useSpeakingStatusStore } from '../stores/speakingStore'
 import { useAudioPlayerStore } from '../stores/audioPlayerStore'
@@ -783,36 +792,36 @@ const settingsStore = useSettingsStore()
 const isEditingLayout = ref(false)
 const dashboardLayoutSectionRef = ref(null)
 
-const dashboardPanelLabels = {
-  'reachability-info': '可达性信息',
-  'recent-speaking': '最近发言',
-  'speaking-history': '历史发言记录',
-  'today-contacts': '今日通联记录'
-}
+const dashboardPanelLabels = computed(() => ({
+  'reachability-info': t('dashboard.panels.reachabilityInfo'),
+  'recent-speaking': t('dashboard.panels.recentSpeaking'),
+  'speaking-history': t('dashboard.panels.speakingHistory'),
+  'today-contacts': t('dashboard.panels.todayContacts')
+}))
 
-const stationInfoCardLabels = {
-  station: '当前信道',
-  'contact-stats': '通联统计',
-  device: '电台信息',
-  'radio-setup': '电台参数',
-  coordinate: '用户坐标',
-  grid: 'Grid / 地址',
-  'audio-control': '音频播放',
-  'screen-mode': '设备模式'
-}
+const stationInfoCardLabels = computed(() => ({
+  station: t('dashboard.cards.station'),
+  'contact-stats': t('dashboard.cards.contactStats'),
+  device: t('dashboard.cards.device'),
+  'radio-setup': t('dashboard.cards.radioSetup'),
+  coordinate: t('dashboard.cards.coordinate'),
+  grid: t('dashboard.cards.grid'),
+  'audio-control': t('dashboard.cards.audioControl'),
+  'screen-mode': t('dashboard.cards.screenMode')
+}))
 
-const dashboardHeroElementOptions = [
-  { id: 'local-time', label: '本地时间' },
-  { id: 'utc-time', label: 'UTC 时间' },
-  { id: 'watermark', label: '背景呼号' },
-  { id: 'callsign', label: '呼号' },
-  { id: 'contact-meta', label: '通联次数/星标' },
-  { id: 'server-name', label: '信道' },
-  { id: 'grid', label: 'Grid' },
-  { id: 'address', label: '地址' },
-  { id: 'geo', label: '方位距离' },
-  { id: 'duration', label: '发言时长' }
-]
+const dashboardHeroElementOptions = computed(() => [
+  { id: 'local-time', label: t('dashboard.hero.elements.localTime') },
+  { id: 'utc-time', label: t('dashboard.hero.elements.utcTime') },
+  { id: 'watermark', label: t('dashboard.hero.elements.watermark') },
+  { id: 'callsign', label: t('dashboard.hero.elements.callsign') },
+  { id: 'contact-meta', label: t('dashboard.hero.elements.contactMeta') },
+  { id: 'server-name', label: t('dashboard.hero.elements.serverName') },
+  { id: 'grid', label: t('dashboard.hero.elements.grid') },
+  { id: 'address', label: t('dashboard.hero.elements.address') },
+  { id: 'geo', label: t('dashboard.hero.elements.geo') },
+  { id: 'duration', label: t('dashboard.hero.elements.duration') }
+])
 
 const selectedFromCallsign = inject('selectedFromCallsign', ref(''))
 const fmoAddress = inject('fmoAddress', ref(''))
@@ -884,7 +893,7 @@ const isDisplaySpeakerActive = computed(() => {
 const hasAnySpeakingHistory = computed(() => speakingStore.speakingHistory.length > 0)
 
 const heroEmptyText = computed(() =>
-  isOwnSpeaking.value ? '等待对方回应时会保留在这里' : '有新发言时会显示在这里'
+  isOwnSpeaking.value ? t('dashboard.hero.waitReplyHint') : t('dashboard.hero.newSpeakerHint')
 )
 
 const heroOwnCallsign = computed(
@@ -1029,22 +1038,26 @@ const shouldLoadStationInfo = computed(
   () => reachabilityPanelVisible.value || (heroElements.value.geo && !!displaySpeaker.value)
 )
 const screenModeText = computed(() => {
-  if (screenMode.value === 1) return '待机模式'
-  if (screenMode.value === 0) return '标准模式'
+  if (screenMode.value === 1) return t('dashboard.screenMode.standby')
+  if (screenMode.value === 0) return t('dashboard.screenMode.standard')
   return ''
 })
 const screenModeToggleText = computed(() => {
-  if (screenMode.value === 1) return '切换到标准'
-  if (screenMode.value === 0) return '切换到待机'
-  return '切换模式'
+  if (screenMode.value === 1) return t('dashboard.screenMode.switchToStandard')
+  if (screenMode.value === 0) return t('dashboard.screenMode.switchToStandby')
+  return t('dashboard.screenMode.switchMode')
 })
 const dashboardAudioTitle = computed(() => {
-  if (!isAudioPlaying.value) return '暂未播放'
-  if (isAudioMuted.value || isAudioHostMuted.value) return '静音播放'
-  return '正在播放'
+  if (!isAudioPlaying.value) return t('dashboard.audio.idle')
+  if (isAudioMuted.value || isAudioHostMuted.value) return t('dashboard.audio.mutedPlaying')
+  return t('dashboard.audio.playing')
 })
-const dashboardAudioActionText = computed(() => (isAudioPlaying.value ? '停止' : '播放'))
-const dashboardAudioMuteText = computed(() => (isAudioMuted.value ? '取消静音' : '静音'))
+const dashboardAudioActionText = computed(() =>
+  isAudioPlaying.value ? t('dashboard.audio.stop') : t('dashboard.audio.play')
+)
+const dashboardAudioMuteText = computed(() =>
+  isAudioMuted.value ? t('dashboard.audio.unmute') : t('dashboard.audio.mute')
+)
 const dashboardAudioStatus = computed(() => {
   if (!fmoAddress.value) return 'disabled'
   return isAudioPlaying.value ? 'playing' : 'idle'
@@ -1057,20 +1070,25 @@ const stationInfoCards = computed(() => {
   const cards = {
     station: {
       id: 'station',
-      title: '当前信道',
+      title: t('dashboard.cards.station'),
       value: serverInfo?.name || '',
       icon: 'station'
     },
     'contact-stats': {
       id: 'contact-stats',
-      title: '通联统计',
-      value: `${props.todayLogs}/${props.totalLogs}\n${props.uniqueCallsigns}人`,
+      title: t('dashboard.cards.contactStats'),
+      value: `${props.todayLogs}/${props.totalLogs}\n${t('dashboard.labels.peopleCount', { count: props.uniqueCallsigns })}`,
       icon: 'contacts'
     },
-    device: { id: 'device', title: '电台信息', value: radioProfile.deviceName, icon: 'radio' },
+    device: {
+      id: 'device',
+      title: t('dashboard.cards.device'),
+      value: radioProfile.deviceName,
+      icon: 'radio'
+    },
     'radio-setup': {
       id: 'radio-setup',
-      title: '工作频率 / 天线高度 / 天线信息',
+      title: t('dashboard.cards.radioSetupTitle'),
       value: [
         [formatFrequency(radioProfile.freq), formatHeight(radioProfile.height)]
           .filter(Boolean)
@@ -1083,19 +1101,19 @@ const stationInfoCards = computed(() => {
     },
     coordinate: {
       id: 'coordinate',
-      title: '用户坐标',
+      title: t('dashboard.cards.coordinate'),
       value: myCoordinateText.value,
       icon: 'coordinate'
     },
     grid: {
       id: 'grid',
-      title: 'Grid / 地址',
+      title: t('dashboard.cards.grid'),
       value: [myGrid.value, myGridAddress.value].filter(Boolean).join('  '),
       icon: 'grid'
     },
     'audio-control': {
       id: 'audio-control',
-      title: '音频播放',
+      title: t('dashboard.cards.audioControl'),
       value: dashboardAudioTitle.value,
       actionText: dashboardAudioActionText.value,
       muteText: dashboardAudioMuteText.value,
@@ -1111,7 +1129,7 @@ const stationInfoCards = computed(() => {
     },
     'screen-mode': {
       id: 'screen-mode',
-      title: '设备模式',
+      title: t('dashboard.cards.screenMode'),
       value: screenModeText.value,
       icon: 'screen-mode'
     }
@@ -1309,20 +1327,20 @@ function calcBearing(lat1, lon1, lat2, lon2) {
 
 function bearingToDirection(bearing) {
   const dirs = [
-    [22.5, '北'],
-    [67.5, '东北'],
-    [112.5, '东'],
-    [157.5, '东南'],
-    [202.5, '南'],
-    [247.5, '西南'],
-    [292.5, '西'],
-    [337.5, '西北'],
-    [360, '北']
+    [22.5, t('dashboard.directions.n')],
+    [67.5, t('dashboard.directions.ne')],
+    [112.5, t('dashboard.directions.e')],
+    [157.5, t('dashboard.directions.se')],
+    [202.5, t('dashboard.directions.s')],
+    [247.5, t('dashboard.directions.sw')],
+    [292.5, t('dashboard.directions.w')],
+    [337.5, t('dashboard.directions.nw')],
+    [360, t('dashboard.directions.n')]
   ]
-  for (const [limit, cn] of dirs) {
-    if (bearing < limit) return cn
+  for (const [limit, label] of dirs) {
+    if (bearing < limit) return label
   }
-  return '北'
+  return t('dashboard.directions.n')
 }
 
 function formatAddress(data) {

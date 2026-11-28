@@ -19,7 +19,8 @@ export const logs = {
     total: '总通联数',
     today: '今日通联',
     uniqueCallsigns: '友台数',
-    peopleCount: '({count}人)'
+    peopleCount: '({count}人)',
+    todayLogsAlt: '今日日志'
   },
   columns: {
     dailyIndex: '序号',
@@ -38,7 +39,9 @@ export const logs = {
     noDataDesc: '导入数据库文件或同步FMO服务器即可查看',
     noMatchTitle: '暂无匹配结果',
     noMatchDesc: '尝试调整筛选条件或导入更多数据',
-    noMore: '没有更多了'
+    noMore: '没有更多了',
+    noMoreData: '没有更多数据',
+    importingData: '正在导入数据...'
   },
   top20: {
     toCallsignTitle: '对方呼号 TOP20',
@@ -47,10 +50,14 @@ export const logs = {
   },
   oldFriends: {
     firstContact: '首次：',
-    latestContact: '最新：'
+    latestContact: '最新：',
+    emptyTitle: '暂无老朋友',
+    emptyDesc: '导入数据后即可查看老朋友统计'
   },
   recordsModal: {
     date: '日期：',
+    receiver: '接收方：',
+    sender: '发送方：',
     freq: '频率：',
     mode: '模式：',
     grid: '网格：',
@@ -61,11 +68,13 @@ export const logs = {
   calendar: {
     yearSuffix: '年',
     monthSuffix: '月',
-    weekdays: ['日', '一', '二', '三', '四', '五', '六']
+    weekdays: ['日', '一', '二', '三', '四', '五', '六'],
+    selectDate: '选择日期'
   },
   pagination: {
     totalRecords: '共 {total} 条',
-    jumpTitle: '点击修改页码'
+    jumpTitle: '点击修改页码',
+    jumpAriaLabel: '跳转页码'
   },
   export: {
     adif: '导出 ADIF (.adi)',

@@ -10,11 +10,13 @@
                 v-model="inputSource"
                 class="field source-select"
                 :disabled="busy || liveActive || liveStarting"
-                aria-label="音频来源"
+                :aria-label="t('sstv.sourceLabel')"
               >
-                <option value="fmo">FMO</option>
-                <option v-if="microphoneAvailable" value="microphone">麦克风</option>
-                <option value="file">文件</option>
+                <option value="fmo">{{ t('sstv.sourceFmoShort') }}</option>
+                <option v-if="microphoneAvailable" value="microphone">
+                  {{ t('sstv.sourceMicrophoneShort') }}
+                </option>
+                <option value="file">{{ t('sstv.sourceFileShort') }}</option>
               </select>
               <button
                 v-if="inputSource === 'file'"
@@ -22,7 +24,7 @@
                 :disabled="busy || liveActive || liveStarting"
                 @click="fileInput?.click()"
               >
-                选择文件
+                {{ t('sstv.selectFile') }}
               </button>
               <button
                 v-else
@@ -30,10 +32,10 @@
                 :disabled="busy || liveStarting || liveStopping"
                 @click="toggleLive"
               >
-                {{ liveActive ? '停止监听' : '开始监听' }}
+                {{ liveActive ? t('sstv.stopListen') : t('sstv.startListen') }}
               </button>
               <button class="btn-secondary mobile-history-button" @click="openMobileHistory">
-                解析历史
+                {{ t('sstv.history') }}
                 <span class="mobile-history-count">{{ history.length }}</span>
               </button>
               <input
@@ -47,10 +49,10 @@
           </div>
           <div ref="resultSection" class="result-section">
             <div class="image-wrap">
-              <img v-if="imageUrl" :src="imageUrl" alt="SSTV 解析图像" />
-              <span v-else class="image-placeholder">选择音频或开始监听</span>
+              <img v-if="imageUrl" :src="imageUrl" :alt="t('sstv.decodedImageAlt')" />
+              <span v-else class="image-placeholder">{{ t('sstv.placeholder') }}</span>
               <span v-if="currentHistory" class="active-history-label">
-                历史记录
+                {{ t('sstv.historyBadge') }}
                 <strong>{{ historyName(currentHistory) }}</strong>
               </span>
             </div>
@@ -63,7 +65,7 @@
                   :disabled="historyBusy"
                   @click="renameHistory(currentHistory)"
                 >
-                  重命名
+                  {{ t('sstv.actions.rename') }}
                 </button>
                 <button
                   v-if="currentHistory"
@@ -71,17 +73,17 @@
                   :disabled="historyBusy"
                   @click="removeHistory(currentHistory)"
                 >
-                  删除
+                  {{ t('sstv.actions.delete') }}
                 </button>
                 <button class="btn-secondary" :disabled="!result || busy" @click="clearResult">
-                  清空
+                  {{ t('sstv.actions.clear') }}
                 </button>
                 <button
                   class="btn-secondary"
                   :disabled="!result || busy || exportBusy"
                   @click="downloadImage"
                 >
-                  导出 PNG
+                  {{ t('sstv.actions.exportPng') }}
                 </button>
               </div>
             </div>
@@ -95,7 +97,7 @@
               class="rename-form result-rename"
               @submit.prevent="applyRename"
             >
-              <label for="current-history-name">名称</label>
+              <label for="current-history-name">{{ t('sstv.renameLabel') }}</label>
               <input
                 id="current-history-name"
                 v-model="renameValue"
@@ -104,9 +106,11 @@
                 required
               />
               <button class="btn-secondary" :disabled="historyBusy || !renameValue.trim()">
-                保存
+                {{ t('sstv.actions.save') }}
               </button>
-              <button class="btn-secondary" type="button" @click="renameIds = []">取消</button>
+              <button class="btn-secondary" type="button" @click="renameIds = []">
+                {{ t('sstv.actions.cancel') }}
+              </button>
             </form>
             <div v-if="result" class="result-info">
               <span>{{ modeName }}</span>
@@ -114,35 +118,39 @@
           </div>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <details class="advanced">
-            <summary>高级设置</summary>
+            <summary>{{ t('sstv.advanced.title') }}</summary>
             <div v-if="inputSource === 'file' && fileName" class="file-info">
-              {{ fileName }} · {{ duration.toFixed(1) }} 秒
+              {{ fileName }} · {{ duration.toFixed(1) }} {{ t('sstv.advanced.secondsSuffix') }}
             </div>
             <p v-if="liveActive" class="setting-hint">
-              离开页面后停止监听；后台接收可能受系统限制。
+              {{ t('sstv.advanced.liveHint') }}
             </p>
             <div v-if="result" class="diagnostics">
-              <div class="diagnostics-title">解析诊断</div>
+              <div class="diagnostics-title">{{ t('sstv.advanced.diagnosticsTitle') }}</div>
               <div class="diagnostics-grid">
-                <span>模式</span><strong>{{ modeName }}</strong> <span>图像尺寸</span
-                ><strong>{{ result.width }} × {{ result.height }}</strong> <span>恢复行数</span
-                ><strong>{{ result.decodedRows }}/{{ result.height }}</strong> <span>图像起点</span
-                ><strong>{{ result.startSeconds.toFixed(3) }} 秒</strong> <span>频率偏移</span
+                <span>{{ t('sstv.advanced.mode') }}</span><strong>{{ modeName }}</strong>
+                <span>{{ t('sstv.advanced.imageSize') }}</span
+                ><strong>{{ result.width }} × {{ result.height }}</strong>
+                <span>{{ t('sstv.advanced.decodedRows') }}</span
+                ><strong>{{ result.decodedRows }}/{{ result.height }}</strong>
+                <span>{{ t('sstv.advanced.startTime') }}</span
+                ><strong>{{ result.startSeconds.toFixed(3) }} {{ t('sstv.advanced.secondsSuffix') }}</strong>
+                <span>{{ t('sstv.advanced.freqOffset') }}</span
                 ><strong>{{ Math.round(result.frequencyOffsetHz) }} Hz</strong>
-                <span>音频采样率</span
-                ><strong>{{ sampleRate ? `${sampleRate} Hz` : '未知' }}</strong>
+                <span>{{ t('sstv.advanced.sampleRate') }}</span
+                ><strong>{{ sampleRate ? `${sampleRate} Hz` : t('sstv.advanced.unknown') }}</strong>
               </div>
               <div v-if="visibleWarnings.length" class="diagnostics-warnings">
-                <div class="diagnostics-title">解析提示</div>
+                <div class="diagnostics-title">{{ t('sstv.advanced.warningsTitle') }}</div>
                 <p class="setting-hint diagnostics-summary" :title="visibleWarnings.join('；')">
                   {{ visibleWarnings.join('；') }}
                 </p>
               </div>
             </div>
             <div class="setting-row">
-              <label class="setting-label" for="sstv-mode">解析模式</label>
+              <label class="setting-label" for="sstv-mode">{{ t('sstv.advanced.decodeMode') }}</label>
               <select id="sstv-mode" v-model="modeId" class="field">
-                <option value="auto">自动识别</option>
+                <option value="auto">{{ t('sstv.advanced.autoDetect') }}</option>
                 <option v-for="mode in SSTV_MODES" :key="mode.id" :value="mode.id">
                   {{ mode.name }}
                 </option>
@@ -150,8 +158,10 @@
             </div>
             <div v-if="inputSource === 'microphone'" class="setting-row">
               <div>
-                <label class="setting-label" for="sstv-microphone">麦克风设备</label>
-                <div class="setting-hint">可选择手机、蓝牙耳机或电脑外接麦克风</div>
+                <label class="setting-label" for="sstv-microphone">{{
+                  t('sstv.advanced.micDevice')
+                }}</label>
+                <div class="setting-hint">{{ t('sstv.advanced.micDeviceHint') }}</div>
               </div>
               <select
                 id="sstv-microphone"
@@ -160,7 +170,7 @@
                 :disabled="liveStarting || liveStopping"
                 @change="handleMicrophoneChange"
               >
-                <option value="">自动</option>
+                <option value="">{{ t('sstv.advanced.auto') }}</option>
                 <option
                   v-for="device in microphoneDevices"
                   :key="device.deviceId"
@@ -172,8 +182,10 @@
             </div>
             <div class="setting-row">
               <div>
-                <label class="setting-label" for="sstv-start">图像起点（秒）</label>
-                <div class="setting-hint">留空自动检测，头部缺失时可手动指定</div>
+                <label class="setting-label" for="sstv-start">{{
+                  t('sstv.advanced.startTimeLabel')
+                }}</label>
+                <div class="setting-hint">{{ t('sstv.advanced.startTimeHint') }}</div>
               </div>
               <input
                 id="sstv-start"
@@ -182,7 +194,7 @@
                 type="number"
                 min="0"
                 step="0.001"
-                placeholder="自动"
+                :placeholder="t('sstv.advanced.auto')"
               />
             </div>
             <button
@@ -191,13 +203,13 @@
               :disabled="busy || liveActive || liveStarting"
               @click="decode"
             >
-              应用设置并重新解析
+              {{ t('sstv.actions.reparse') }}
             </button>
           </details>
         </section>
       </main>
 
-      <aside class="history-sidebar" aria-label="解析历史">
+      <aside class="history-sidebar" :aria-label="t('sstv.history')">
         <SstvHistoryPanel
           :history="history"
           :busy="busy"
@@ -237,7 +249,7 @@
             class="mobile-history-sheet"
             role="dialog"
             aria-modal="true"
-            aria-label="解析历史"
+            :aria-label="t('sstv.history')"
           >
             <SstvHistoryPanel
               :history="history"
@@ -274,6 +286,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { t } from '@/i18n'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { decodeSstv, readPcmWav, SSTV_MODES } from '../core'
 import type { DecodedImage, SstvModeId } from '../core'
@@ -364,10 +377,10 @@ const currentHistory = computed(
 const modeName = computed(() => (result.value ? SSTV_MODES[result.value.mode].name : ''))
 const inputSourceName = computed(() =>
   inputSource.value === 'microphone'
-    ? '设备麦克风'
+    ? t('sstv.sourceMicrophone')
     : inputSource.value === 'fmo'
-      ? 'FMO 实时音频'
-      : '音频文件'
+      ? t('sstv.sourceFmo')
+      : t('sstv.sourceFile')
 )
 const microphoneAvailable = computed(
   () =>
@@ -384,12 +397,12 @@ const allHistorySelected = computed(
     )
 )
 const resultStatus = computed(() => {
-  if (busy.value) return '正在解析音频'
+  if (busy.value) return t('sstv.status.decoding')
   if (liveActive.value || liveStarting.value || liveStopping.value) {
-    return liveStatus.value || '正在启动监听'
+    return liveStatus.value || t('sstv.status.starting')
   }
-  if (result.value) return livePreview.value ? '未保存的预览' : '解析完成'
-  return '等待音频'
+  if (result.value) return livePreview.value ? t('sstv.status.unsavedPreview') : t('sstv.status.done')
+  return t('sstv.status.waitingAudio')
 })
 const visibleWarnings = computed(() =>
   (result.value?.warnings || []).filter(
@@ -398,7 +411,7 @@ const visibleWarnings = computed(() =>
 )
 
 function microphoneLabel(device: { label: string; type?: string; deviceId: string }) {
-  const name = device.label || `麦克风 ${device.deviceId.slice(0, 6)}`
+  const name = device.label || t('sstv.errors.micFallbackName', { id: device.deviceId.slice(0, 6) })
   return device.type ? `${device.type} · ${name}` : name
 }
 
@@ -428,7 +441,7 @@ async function refreshHistory() {
     for (const item of previous) URL.revokeObjectURL(item.preview)
     historyError.value = ''
   } catch (err) {
-    historyError.value = err instanceof Error ? err.message : '读取历史记录失败'
+    historyError.value = err instanceof Error ? err.message : t('sstv.errors.loadHistoryFailed')
   }
 }
 
@@ -469,7 +482,7 @@ const _unregisterMobileHistory = registerModal(
   50
 )
 
-function stopLive(message = '实时接收已停止'): Promise<void> {
+function stopLive(message = t('sstv.status.stopped')): Promise<void> {
   if (stopPromise) return stopPromise
   liveGeneration++
   liveActive.value = false
@@ -489,12 +502,12 @@ function stopLive(message = '实时接收已停止'): Promise<void> {
           const saves: Promise<void>[] = []
           const timer = setTimeout(() => {
             worker.terminate()
-            historyError.value = '保存未完成的图像超时'
+            historyError.value = t('sstv.errors.saveUnfinishedTimeout')
             resolve()
           }, 15000)
           worker.onmessage = (event) => {
             if (event.data.type === 'result')
-              saves.push(displayAndSave(event.data.result as DecodedImage, 'FMO 实时音频'))
+              saves.push(displayAndSave(event.data.result as DecodedImage, t('sstv.sourceFmo')))
             else if (event.data.type === 'stopped') {
               clearTimeout(timer)
               worker.terminate()
@@ -540,7 +553,7 @@ async function toggleLive() {
   }
   if (liveStarting.value || liveStopping.value) return
   if (inputSource.value === 'fmo' && !audioStore.isPlaying && !settingsStore.fmoAddress) {
-    error.value = '请先配置 FMO 地址'
+    error.value = t('sstv.errors.configureFmoFirst')
     return
   }
   error.value = ''
@@ -560,9 +573,14 @@ async function toggleLive() {
       if (message.type === 'ack') queuedChunks = Math.max(0, queuedChunks - 1)
       else if (message.type === 'progress')
         liveStatus.value = message.inferred
-          ? `正在接收 ${SSTV_MODES[message.mode as SstvModeId].name}（推测）`
-          : `正在接收 ${SSTV_MODES[message.mode as SstvModeId].name} · ${message.progress}%`
-      else if (message.type === 'waiting') liveStatus.value = '等待 SSTV 信号'
+          ? t('sstv.status.receivingInferred', {
+              mode: SSTV_MODES[message.mode as SstvModeId].name
+            })
+          : t('sstv.status.receivingProgress', {
+              mode: SSTV_MODES[message.mode as SstvModeId].name,
+              progress: message.progress
+            })
+      else if (message.type === 'waiting') liveStatus.value = t('sstv.status.waitingSignal')
       else if (message.type === 'notice') liveStatus.value = message.message
       else if (message.type === 'started') {
         livePreview.value = true
@@ -575,22 +593,22 @@ async function toggleLive() {
           displayPreview(message.result as DecodedImage, inputSourceName.value)
           livePreview.value = true
         } catch (err) {
-          error.value = err instanceof Error ? err.message : '预览失败'
+          error.value = err instanceof Error ? err.message : t('sstv.errors.previewFailed')
         }
       } else if (message.type === 'result')
         void displayAndSave(message.result as DecodedImage, inputSourceName.value)
     }
     worker.onerror = () => {
-      error.value = '实时解析工作线程异常'
-      void stopLive('实时接收已停止')
+      error.value = t('sstv.errors.workerError')
+      void stopLive(t('sstv.status.stopped'))
     }
     unsubscribeStatus =
       inputSource.value === 'fmo'
         ? getPlatform().audio.onStatus((status) => {
             if (status === 'reconnecting' || status === 'disconnected' || status === 'error') {
               worker.postMessage({ type: 'reset' })
-              liveStatus.value = '音频连接中断，等待重新连接'
-            } else if (status === 'connected') liveStatus.value = '等待 SSTV 信号'
+              liveStatus.value = t('sstv.status.reconnecting')
+            } else if (status === 'connected') liveStatus.value = t('sstv.status.waitingSignal')
           })
         : null
     const unsubscribe =
@@ -601,7 +619,7 @@ async function toggleLive() {
               if (!dropping) {
                 dropping = true
                 worker.postMessage({ type: 'reset' })
-                liveStatus.value = '解析积压，已丢弃部分音频并重新等待信号'
+                liveStatus.value = t('sstv.status.backlogDropped')
               }
               return
             }
@@ -653,14 +671,14 @@ async function toggleLive() {
       ownedAudioStart = audioStart
       await audioStart
       if (run !== liveGeneration) return
-      if (!audioStore.isPlaying) throw new Error('FMO 音频启动失败')
+      if (!audioStore.isPlaying) throw new Error(t('sstv.errors.fmoAudioStartFailed'))
     }
     liveActive.value = true
-    liveStatus.value = '等待 SSTV 信号'
+    liveStatus.value = t('sstv.status.waitingSignal')
   } catch (err) {
     if (run === liveGeneration) {
-      await stopLive('实时接收未启动')
-      error.value = err instanceof Error ? err.message : '无法订阅实时音频'
+      await stopLive(t('sstv.status.notStarted'))
+      error.value = err instanceof Error ? err.message : t('sstv.errors.subscribeFailed')
       if (inputSource.value === 'microphone') {
         microphoneUnavailable.value = true
         inputSource.value = 'fmo'
@@ -682,11 +700,11 @@ async function refreshMicrophones(requestPermission = false) {
     }
   }
   if (!window.isSecureContext) {
-    if (requestPermission) error.value = '浏览器麦克风需要 HTTPS 安全连接；当前地址不是 HTTPS'
+    if (requestPermission) error.value = t('sstv.errors.micNeedHttps')
     return
   }
   if (!navigator.mediaDevices?.enumerateDevices) {
-    if (requestPermission) error.value = '当前浏览器不支持麦克风访问'
+    if (requestPermission) error.value = t('sstv.errors.micUnsupported')
     return
   }
   try {
@@ -709,14 +727,14 @@ async function refreshMicrophones(requestPermission = false) {
   } catch (err) {
     microphoneDevices.value = []
     if (requestPermission && err instanceof DOMException && err.name === 'NotAllowedError') {
-      error.value = '麦克风权限被拒绝，请在浏览器的网站权限中允许麦克风访问'
+      error.value = t('sstv.errors.micDenied')
     }
   }
 }
 
 async function handleMicrophoneChange() {
   if (!liveActive.value || liveStarting.value || liveStopping.value) return
-  await stopLive('正在切换麦克风')
+  await stopLive(t('sstv.status.switchingMic'))
   if (inputSource.value === 'microphone') await toggleLive()
 }
 
@@ -751,9 +769,8 @@ async function startMicrophoneCapture(
       nativeMicrophoneHandle = null
     }
   }
-  if (!window.isSecureContext)
-    throw new Error('浏览器麦克风需要 HTTPS 安全连接；当前地址不是 HTTPS')
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前浏览器不支持麦克风访问')
+  if (!window.isSecureContext) throw new Error(t('sstv.errors.micNeedHttps'))
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('sstv.errors.micUnsupported'))
   microphoneStream = await navigator.mediaDevices.getUserMedia({
     audio: {
       deviceId: microphoneDeviceId.value ? { exact: microphoneDeviceId.value } : undefined,
@@ -763,7 +780,7 @@ async function startMicrophoneCapture(
       autoGainControl: false
     }
   })
-  if (!microphoneStream.getAudioTracks().length) throw new Error('未获取到可用的麦克风音频轨道')
+  if (!microphoneStream.getAudioTracks().length) throw new Error(t('sstv.errors.micNoTrack'))
   try {
     await refreshMicrophones()
     microphoneContext = new AudioContext()
@@ -826,7 +843,7 @@ async function startMicrophoneCapture(
   } catch (err) {
     await stopMicrophoneCapture()
     if (err instanceof DOMException && err.name === 'NotReadableError')
-      throw new Error('麦克风无法启动，可能正被其他应用占用或系统音频输入不可用')
+      throw new Error(t('sstv.errors.micBusy'))
     throw err
   }
 }
@@ -933,7 +950,7 @@ async function applyRename() {
     .filter((item) => item.id !== undefined && renameIds.value.includes(item.id))
     .sort((a, b) => a.createdAt - b.createdAt || (a.id ?? 0) - (b.id ?? 0))
   if (selected.length !== renameIds.value.length) {
-    historyError.value = '部分记录已不存在，请重新选择'
+    historyError.value = t('sstv.errors.recordsMissing')
     return
   }
   const width = Math.max(2, String(selected.length).length)
@@ -947,7 +964,7 @@ async function applyRename() {
     renameIds.value = []
     await refreshHistory()
   } catch (err) {
-    historyError.value = err instanceof Error ? err.message : '重命名失败'
+    historyError.value = err instanceof Error ? err.message : t('sstv.errors.renameFailed')
   } finally {
     historyBusy.value = false
   }
@@ -961,7 +978,7 @@ async function clearAllHistory() {
   if (historyBusy.value || !history.value.length) return
   if (
     !(await confirmDialog.show(
-      `确定清空全部 ${history.value.length} 条 SSTV 解析记录吗？此操作无法撤销。`
+      t('sstv.dialogs.confirmClearAll', { count: history.value.length })
     ))
   )
     return
@@ -973,7 +990,7 @@ async function clearAllHistory() {
     clearHistorySelection()
     await refreshHistory()
   } catch (err) {
-    historyError.value = err instanceof Error ? err.message : '清空历史失败'
+    historyError.value = err instanceof Error ? err.message : t('sstv.errors.clearHistoryFailed')
   } finally {
     historyBusy.value = false
   }
@@ -982,7 +999,7 @@ async function clearAllHistory() {
 async function removeHistoryIds(ids: number[]) {
   if (!ids.length || historyBusy.value) return
   if (
-    !(await confirmDialog.show(`确定删除选中的 ${ids.length} 条 SSTV 解析记录吗？此操作无法撤销。`))
+    !(await confirmDialog.show(t('sstv.dialogs.confirmDeleteSelected', { count: ids.length })))
   )
     return
   historyBusy.value = true
@@ -993,7 +1010,7 @@ async function removeHistoryIds(ids: number[]) {
     historyManage.value = false
     await refreshHistory()
   } catch (err) {
-    historyError.value = err instanceof Error ? err.message : '删除历史记录失败'
+    historyError.value = err instanceof Error ? err.message : t('sstv.errors.deleteHistoryFailed')
   } finally {
     historyBusy.value = false
   }
@@ -1017,7 +1034,8 @@ async function downloadHistoryItems(selected: SstvHistoryEntry[]) {
       createdAt: item.createdAt
     }))
     const blob = images.length === 1 ? images[0].image : await createSstvZip(images)
-    const filename = images.length === 1 ? `${images[0].name}.png` : 'SSTV-历史.zip'
+    const filename =
+      images.length === 1 ? `${images[0].name}.png` : t('sstv.dialogs.historyZipName')
     const saved = await exportFile(
       filename,
       blob,
@@ -1026,12 +1044,12 @@ async function downloadHistoryItems(selected: SstvHistoryEntry[]) {
     historyError.value = ''
     if (saved.platform !== 'web')
       await confirmDialog.show({
-        message: `文件已保存至 ${saved.displayPath}`,
-        confirmText: '知道了',
+        message: t('sstv.dialogs.savedTo', { path: saved.displayPath }),
+        confirmText: t('sstv.dialogs.gotIt'),
         showCancel: false
       })
   } catch (err) {
-    historyError.value = err instanceof Error ? err.message : '下载失败'
+    historyError.value = err instanceof Error ? err.message : t('sstv.errors.downloadFailed')
   } finally {
     historyBusy.value = false
   }
@@ -1077,7 +1095,7 @@ async function loadFile(event: Event) {
     fileName.value = file.name
     await decode()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'WAV 文件读取失败'
+    error.value = err instanceof Error ? err.message : t('sstv.errors.wavReadFailed')
   } finally {
     busy.value = false
     input.value = ''
@@ -1097,7 +1115,7 @@ async function decode() {
     const decoded = decodeSstv(samples.value, sampleRate.value, modeId.value, start)
     await displayAndSave(decoded, fileName.value)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '解析失败'
+    error.value = err instanceof Error ? err.message : t('sstv.errors.decodeFailed')
   } finally {
     busy.value = false
   }
@@ -1109,7 +1127,7 @@ function displayPreview(decoded: DecodedImage, sourceName: string): HTMLCanvasEl
   canvas.width = decoded.width
   canvas.height = decoded.height
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('无法创建图像画布')
+  if (!context) throw new Error(t('sstv.errors.canvasCreateFailed'))
   const image = context.createImageData(decoded.width, decoded.height)
   image.data.set(decoded.pixels)
   context.putImageData(image, 0, 0)
@@ -1126,7 +1144,7 @@ async function displayAndSave(decoded: DecodedImage, sourceName: string) {
     try {
       const blob = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(
-          (value) => (value ? resolve(value) : reject(new Error('生成 PNG 失败'))),
+          (value) => (value ? resolve(value) : reject(new Error(t('sstv.errors.pngGenerateFailed')))),
           'image/png'
         )
       )
@@ -1143,10 +1161,12 @@ async function displayAndSave(decoded: DecodedImage, sourceName: string) {
       })
       await refreshHistory()
     } catch (err) {
-      historyError.value = `解析结果未保存：${err instanceof Error ? err.message : '存储失败'}`
+      historyError.value = t('sstv.errors.unsavedResult', {
+        reason: err instanceof Error ? err.message : t('sstv.errors.saveFailed')
+      })
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '解析失败'
+    error.value = err instanceof Error ? err.message : t('sstv.errors.decodeFailed')
   }
 }
 
@@ -1163,7 +1183,7 @@ async function downloadImage() {
   exportBusy.value = true
   try {
     const response = await fetch(imageUrl.value)
-    if (!response.ok) throw new Error('读取图片失败')
+    if (!response.ok) throw new Error(t('sstv.errors.readImageFailed'))
     const baseName = currentHistory.value
       ? historyName(currentHistory.value)
       : resultFileName.value.replace(/\.wav$/i, '')
@@ -1172,12 +1192,12 @@ async function downloadImage() {
     error.value = ''
     if (saved.platform !== 'web')
       await confirmDialog.show({
-        message: `文件已保存至 ${saved.displayPath}`,
-        confirmText: '知道了',
+        message: t('sstv.dialogs.savedTo', { path: saved.displayPath }),
+        confirmText: t('sstv.dialogs.gotIt'),
         showCancel: false
       })
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '导出图片失败'
+    error.value = err instanceof Error ? err.message : t('sstv.errors.exportFailed')
   } finally {
     exportBusy.value = false
   }

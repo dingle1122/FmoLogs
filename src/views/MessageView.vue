@@ -134,22 +134,24 @@
           <!-- 邮件头部信息 -->
           <div class="email-header">
             <div class="email-subject-line">
-              <span class="email-label">主题:</span>
-              <span class="email-subject">消息来自 {{ currentDetail.from }}</span>
+              <span class="email-label">{{ t('messages.subjectLabel') }}</span>
+              <span class="email-subject">{{
+                t('messages.subjectFrom', { from: currentDetail.from })
+              }}</span>
             </div>
             <div class="email-meta-line">
-              <span class="email-label">来自:</span>
+              <span class="email-label">{{ t('messages.fromLabel') }}</span>
               <button class="email-sender-btn" @click="replyToSender">
                 <span class="sender-name-highlight">{{ formatSender(currentDetail.from) }}</span>
-                <span class="reply-hint">点击回复</span>
+                <span class="reply-hint">{{ t('messages.clickToReply') }}</span>
               </button>
             </div>
             <div class="email-meta-line">
-              <span class="email-label">时间:</span>
+              <span class="email-label">{{ t('messages.timeLabel') }}</span>
               <span class="email-time">{{ formatDateTime(currentDetail.timestamp) }}</span>
             </div>
             <div v-if="currentDetail.to" class="email-meta-line">
-              <span class="email-label">至:</span>
+              <span class="email-label">{{ t('messages.toLabel') }}</span>
               <span class="email-recipient">{{ currentDetail.to }}</span>
             </div>
           </div>
@@ -164,11 +166,11 @@
           <!-- 底部元信息和操作 -->
           <div class="email-footer">
             <div v-if="currentDetail.rig" class="footer-line">
-              <span class="footer-label">设备:</span>
+              <span class="footer-label">{{ t('messages.rigLabel') }}</span>
               <span class="footer-value">{{ currentDetail.rig }}</span>
             </div>
             <div v-if="currentDetail.path" class="footer-line">
-              <span class="footer-label">路径:</span>
+              <span class="footer-label">{{ t('messages.pathLabel') }}</span>
               <span class="footer-value">{{ currentDetail.path }}</span>
             </div>
             <div class="email-actions">
@@ -183,14 +185,14 @@
                     d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
                   />
                 </svg>
-                删除此消息
+                {{ t('messages.deleteMessage') }}
               </button>
             </div>
           </div>
         </div>
       </div>
       <div v-else class="message-detail-section detail-placeholder">
-        <p>选择一条消息查看详情</p>
+        <p>{{ t('messages.selectPlaceholder') }}</p>
       </div>
     </div>
 
@@ -203,17 +205,17 @@
       >
         <div class="modal-content send-modal modal-panel-common">
           <div class="modal-header modal-header-common">
-            <h3>发送消息</h3>
+            <h3>{{ t('messages.send') }}</h3>
             <button class="close-btn" @click="closeSendModal">&times;</button>
           </div>
 
           <div class="modal-body">
             <div class="form-group">
-              <label for="target-callsign">目标呼号</label>
+              <label for="target-callsign">{{ t('messages.targetCallsign') }}</label>
               <CallsignInput
                 id="target-callsign"
                 v-model="sendForm.callsign"
-                placeholder="输入呼号 (如: BG1AAA)"
+                :placeholder="t('messages.targetCallsignPlaceholder')"
                 maxlength="15"
               />
               <span v-if="callsignError" class="error-text">{{ callsignError }}</span>
@@ -228,12 +230,12 @@
             </div>
 
             <div class="form-group">
-              <label for="message-content">消息内容</label>
+              <label for="message-content">{{ t('messages.contentLabel') }}</label>
               <textarea
                 id="message-content"
                 v-model="sendForm.message"
                 rows="4"
-                placeholder="输入消息内容..."
+                :placeholder="t('messages.placeholder')"
                 maxlength="500"
               ></textarea>
               <span class="char-count">{{ sendForm.message.length }}/500</span>
@@ -241,10 +243,12 @@
           </div>
 
           <div class="modal-footer modal-footer-common">
-            <button class="btn-secondary" @click="closeSendModal">取消</button>
+            <button class="btn-secondary" @click="closeSendModal">
+              {{ t('common.actions.cancel') }}
+            </button>
             <button class="btn-primary" :disabled="!canSend || sending" @click="handleSend">
               <span v-if="sending" class="spinner-small"></span>
-              <span v-else>发送</span>
+              <span v-else>{{ t('messages.sendBtn') }}</span>
             </button>
           </div>
 
@@ -365,10 +369,11 @@ async function selectMessage(msg) {
         await messageService.setRead(fmoAddress.value, protocol.value, msg.messageId)
       }
     } else {
-      toast.error('获取消息详情失败')
+      toast.error(t('messages.toast.detailFailed'))
     }
   } catch (err) {
-    if (requestId === detailRequestId) toast.error(`获取详情失败: ${err.message}`)
+    if (requestId === detailRequestId)
+      toast.error(t('messages.toast.detailFailedReason', { reason: err.message }))
   } finally {
     if (requestId === detailRequestId) detailLoading.value = false
   }
@@ -427,10 +432,10 @@ async function markAsRead() {
     if (requestId !== detailRequestId || currentDetail.value !== detail) return
     if (result.status === 'success') {
       currentDetail.value.isRead = true
-      toast.success('已标记为已读')
+      toast.success(t('messages.toast.markedRead'))
     }
   } catch (err) {
-    if (requestId === detailRequestId) toast.error('标记失败')
+    if (requestId === detailRequestId) toast.error(t('messages.toast.markFailed'))
   } finally {
     if (requestId === detailRequestId) markingRead.value = false
   }
@@ -444,7 +449,7 @@ async function loadMore() {
     const nextAnchorId = messageService.nextAnchorId.value
     await messageService.getList(fmoAddress.value, protocol.value, nextAnchorId)
   } catch (err) {
-    toast.error('加载更多失败')
+    toast.error(t('messages.toast.loadMoreFailed'))
   } finally {
     loadingMore.value = false
   }
@@ -456,31 +461,31 @@ async function refreshMessages() {
   loading.value = true
   try {
     await messageService.getList(fmoAddress.value, protocol.value, 0)
-    toast.success('消息已刷新')
+    toast.success(t('messages.toast.refreshed'))
   } catch (err) {
-    toast.error('刷新失败')
+    toast.error(t('messages.toast.refreshFailed'))
   } finally {
     loading.value = false
   }
 }
 
 async function handleDeleteItem(messageId) {
-  const confirmed = await confirmDialog.show('确定要删除这条消息吗？')
+  const confirmed = await confirmDialog.show(t('messages.toast.confirmDelete'))
   if (!confirmed) return
 
   deletingId.value = messageId
   try {
     const result = await messageService.deleteItem(fmoAddress.value, protocol.value, messageId)
     if (result.status === 'success') {
-      toast.success('删除成功')
+      toast.success(t('messages.toast.deleteSuccess'))
       if (selectedMessageId.value === messageId) {
         closeDetail()
       }
     } else {
-      toast.error('删除失败')
+      toast.error(t('messages.toast.deleteFailed'))
     }
   } catch (err) {
-    toast.error('删除失败')
+    toast.error(t('messages.toast.deleteFailed'))
   } finally {
     deletingId.value = null
   }
@@ -492,20 +497,20 @@ async function handleDeleteCurrentMessage() {
 }
 
 async function handleDeleteAll() {
-  const confirmed = await confirmDialog.show('确定要清空所有消息吗？此操作不可恢复。')
+  const confirmed = await confirmDialog.show(t('messages.toast.confirmClearAll'))
   if (!confirmed) return
 
   deletingAll.value = true
   try {
     const result = await messageService.deleteAll(fmoAddress.value, protocol.value)
     if (result.status === 'success') {
-      toast.success('已清空所有消息')
+      toast.success(t('messages.toast.clearSuccess'))
       closeDetail()
     } else {
-      toast.error('清空失败')
+      toast.error(t('messages.toast.clearFailed'))
     }
   } catch (err) {
-    toast.error('清空失败')
+    toast.error(t('messages.toast.clearFailed'))
   } finally {
     deletingAll.value = false
   }
@@ -565,7 +570,7 @@ async function handleSend() {
   const callsign = sendForm.value.callsign.toUpperCase().trim()
 
   if (!validateCallsign(callsign)) {
-    callsignError.value = '呼号格式不正确 (1-15位字母数字)'
+    callsignError.value = t('messages.toast.invalidCallsign')
     return
   }
 
@@ -582,17 +587,20 @@ async function handleSend() {
     )
 
     if (result.status === 'success' && result.result === 0) {
-      sendResult.value = { type: 'success', message: '发送成功！' }
+      sendResult.value = { type: 'success', message: t('messages.toast.sendSuccess') }
       sendForm.value.message = ''
       // 3秒后关闭弹窗
       sendResultTimer.value = setTimeout(() => {
         closeSendModal()
       }, 2000)
     } else {
-      sendResult.value = { type: 'error', message: '发送失败，请重试' }
+      sendResult.value = { type: 'error', message: t('messages.toast.sendFailedRetry') }
     }
   } catch (err) {
-    sendResult.value = { type: 'error', message: `发送失败: ${err.message}` }
+    sendResult.value = {
+      type: 'error',
+      message: t('messages.toast.sendFailedReason', { reason: err.message })
+    }
   } finally {
     sending.value = false
   }

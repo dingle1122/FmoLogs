@@ -7,23 +7,23 @@
             v-model="searchQuery"
             type="text"
             class="search-input"
-            placeholder="查询/导入信道"
+            :placeholder="t('realtime.station.searchPlaceholder')"
             @keydown.enter.prevent
           />
           <div class="station-summary" aria-live="polite">
             <div class="summary-main">
               <div class="summary-item">
                 <span class="summary-value">{{ stationCount }}</span>
-                <span>个信道</span>
+                <span>{{ t('realtime.station.channelCountSuffix') }}</span>
               </div>
               <span class="summary-separator" aria-hidden="true">·</span>
               <div class="summary-item summary-item-pinned">
                 <span class="summary-value">{{ pinnedCount }}</span>
-                <span>个收藏</span>
+                <span>{{ t('realtime.station.pinnedCountSuffix') }}</span>
               </div>
             </div>
             <div v-if="hasSearchQuery" class="summary-item summary-item-match">
-              <span>匹配</span>
+              <span>{{ t('realtime.station.matchLabel') }}</span>
               <span class="summary-value">{{ displayStationList.length }}</span>
             </div>
           </div>
@@ -32,10 +32,10 @@
           <button
             class="refresh-btn"
             :disabled="loading || importing"
-            title="刷新列表"
+            :title="t('realtime.station.refreshListTitle')"
             @click="$emit('refresh')"
           >
-            {{ loading ? '刷新中...' : '刷新' }}
+            {{ loading ? t('common.status.refreshing') : t('common.actions.refresh') }}
           </button>
           <button class="close-btn" @click="$emit('close')">&times;</button>
         </div>
@@ -53,13 +53,19 @@
             :title="station.name"
             @click="handleStationClick(station)"
           >
-            <span v-if="station.isPinned" class="pin-badge">收藏</span>
+            <span v-if="station.isPinned" class="pin-badge">{{
+              t('realtime.station.pinnedBadge')
+            }}</span>
             <span
               v-if="station.parsedPacket"
               class="import-badge"
               :class="{ imported: station.imported }"
             >
-              {{ station.imported ? '已导入' : '未导入' }}
+              {{
+                station.imported
+                  ? t('realtime.station.importedBadge')
+                  : t('realtime.station.notImportedBadge')
+              }}
             </span>
             {{ station.name }}
             <span
@@ -69,13 +75,15 @@
                 String(currentStation.uid) === String(station.uid)
               "
               class="primary-badge"
-              >主</span
+              >{{ t('realtime.speaking.primaryTag') }}</span
             >
           </button>
         </div>
-        <div v-else-if="loading" class="station-loading">加载中...</div>
-        <div v-else-if="remoteQueryLoading" class="station-loading">正在查询...</div>
-        <div v-else class="station-empty">暂无服务器</div>
+        <div v-else-if="loading" class="station-loading">{{ t('common.status.loading') }}</div>
+        <div v-else-if="remoteQueryLoading" class="station-loading">
+          {{ t('realtime.station.querying') }}
+        </div>
+        <div v-else class="station-empty">{{ t('realtime.station.emptyList') }}</div>
       </div>
     </div>
   </div>
@@ -83,6 +91,7 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
+import { t } from '@/i18n'
 import { parseFmoStationPacket } from '../../../utils/fmoStationPacket'
 import {
   getFmoMapDeviceQueryPath,

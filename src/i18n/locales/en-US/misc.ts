@@ -19,7 +19,11 @@ export const misc: MessageSchema['misc'] = {
     footerOpenSource: 'Open Source · Contributions Welcome'
   },
   friendLinks: {
-    title: 'Friend Links'
+    title: 'Friend Links',
+    empty: 'No links yet',
+    dataSource: 'Source: ',
+    loadFailed: 'Failed to load',
+    otherCategory: 'Other'
   },
   moreDesc: {
     dashboard: 'Live speaking, event feed and speaking history',
@@ -42,6 +46,17 @@ export const misc: MessageSchema['misc'] = {
     fetchGps: 'Get GPS',
     autoReport: 'Auto Report',
     enableAutoReport: 'Enable Auto Report',
-    interval: 'Report Interval'
+    interval: 'Report Interval',
+    shortIntervalHint:
+      'Short intervals (≤60s) enable continuous GPS tracking for higher accuracy at higher battery usage.',
+    statusTitle: 'Report Status',
+    lastReport: 'Last Report',
+    result: 'Result',
+    notReported: 'Not reported yet',
+    reportNow: 'Report Now',
+    phaseLocating: 'Acquiring GPS…',
+    phaseReporting: 'Reporting…',
+    phaseAwaiting: 'Waiting for FMO ack…',
+    phaseProcessing: 'Processing…'
   }
 }

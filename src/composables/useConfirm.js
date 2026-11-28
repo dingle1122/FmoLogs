@@ -1,27 +1,28 @@
 import { ref } from 'vue'
+import { t } from '@/i18n'
 
 const visible = ref(false)
 const title = ref('')
 const message = ref('')
-const confirmText = ref('确定')
-const cancelText = ref('取消')
+const confirmText = ref('')
+const cancelText = ref('')
 const showCancel = ref(true)
 let resolvePromise = null
 
 export function useConfirm() {
-  function show(options) {
+  function show(options, customTitle) {
     return new Promise((resolve) => {
       if (typeof options === 'string') {
         message.value = options
-        title.value = '确认'
-        confirmText.value = '确定'
-        cancelText.value = '取消'
+        title.value = customTitle || t('common.actions.confirm')
+        confirmText.value = t('common.actions.confirm')
+        cancelText.value = t('common.actions.cancel')
         showCancel.value = true
       } else {
         message.value = options.message || ''
-        title.value = options.title || '确认'
-        confirmText.value = options.confirmText || '确定'
-        cancelText.value = options.cancelText || '取消'
+        title.value = options.title || t('common.actions.confirm')
+        confirmText.value = options.confirmText || t('common.actions.confirm')
+        cancelText.value = options.cancelText || t('common.actions.cancel')
         showCancel.value = options.showCancel !== false
       }
 

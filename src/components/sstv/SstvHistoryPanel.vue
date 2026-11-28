@@ -4,12 +4,14 @@
       <div class="history-heading">
         <div class="history-heading-copy">
           <div class="history-title-row">
-            <h2>{{ manage ? '选择记录' : '解析历史' }}</h2>
+            <h2>{{ manage ? t('sstv.historyPanel.selectRecords') : t('sstv.historyPanel.title') }}</h2>
             <span class="history-count">{{
               manage ? `${selectedIds.length}/${history.length}` : history.length
             }}</span>
           </div>
-          <p v-if="!manage && history.length" class="history-subtitle">最新记录优先</p>
+          <p v-if="!manage && history.length" class="history-subtitle">
+            {{ t('sstv.historyPanel.latestFirst') }}
+          </p>
         </div>
       </div>
 
@@ -22,18 +24,20 @@
             :disabled="historyBusy"
             @click="$emit('toggle-all')"
           >
-            {{ allSelected ? '取消全选' : '全选' }}
+            {{ allSelected ? t('sstv.historyPanel.deselectAll') : t('sstv.historyPanel.selectAll') }}
           </button>
         </template>
         <template v-else-if="history.length">
-          <button type="button" class="text-button" @click="$emit('manage')">管理</button>
+          <button type="button" class="text-button" @click="$emit('manage')">
+            {{ t('sstv.historyPanel.manage') }}
+          </button>
           <button
             type="button"
             class="text-button clear-history-button"
             :disabled="historyBusy"
             @click="$emit('clear-all')"
           >
-            清空全部
+            {{ t('sstv.historyPanel.clearAll') }}
           </button>
         </template>
         <button
@@ -41,7 +45,7 @@
           type="button"
           class="icon-button"
           :class="{ 'mobile-close-button': closeable }"
-          aria-label="退出管理"
+          :aria-label="t('sstv.historyPanel.exitManage')"
           @click="$emit('cancel-selection')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -52,7 +56,7 @@
           v-else-if="closeable"
           type="button"
           class="icon-button mobile-close-button"
-          aria-label="关闭解析历史"
+          :aria-label="t('sstv.historyPanel.closeHistory')"
           @click="$emit('close')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -68,14 +72,14 @@
         :disabled="historyBusy || !selectedIds.length"
         @click="$emit('rename-selected')"
       >
-        重命名
+        {{ t('sstv.historyPanel.rename') }}
       </button>
       <button
         type="button"
         :disabled="historyBusy || !selectedIds.length"
         @click="$emit('download-selected')"
       >
-        下载
+        {{ t('sstv.historyPanel.download') }}
       </button>
       <button
         type="button"
@@ -83,24 +87,28 @@
         :disabled="historyBusy || !selectedIds.length"
         @click="$emit('delete-selected')"
       >
-        删除
+        {{ t('sstv.historyPanel.delete') }}
       </button>
     </div>
 
     <p v-if="historyError" class="history-error" role="alert">{{ historyError }}</p>
 
     <form v-if="renameIds.length" class="rename-form" @submit.prevent="$emit('apply-rename')">
-      <label for="history-panel-name">{{ renameIds.length > 1 ? '批量名称' : '记录名称' }}</label>
+      <label for="history-panel-name">{{
+        renameIds.length > 1 ? t('sstv.historyPanel.batchName') : t('sstv.historyPanel.recordName')
+      }}</label>
       <input
         id="history-panel-name"
         class="history-name-input"
         :value="renameValue"
         maxlength="80"
         required
-        placeholder="输入名称"
+        :placeholder="t('sstv.historyPanel.namePlaceholder')"
         @input="$emit('update:renameValue', ($event.target as HTMLInputElement).value)"
       />
-      <span v-if="renameIds.length > 1" class="rename-hint">按时间从早到晚追加编号</span>
+      <span v-if="renameIds.length > 1" class="rename-hint">{{
+        t('sstv.historyPanel.batchHint')
+      }}</span>
       <div class="rename-actions">
         <button
           type="button"
@@ -108,10 +116,10 @@
           :disabled="historyBusy"
           @click="$emit('cancel-rename')"
         >
-          取消
+          {{ t('sstv.historyPanel.cancel') }}
         </button>
         <button type="submit" class="primary-button" :disabled="historyBusy || !renameValue.trim()">
-          保存
+          {{ t('sstv.historyPanel.save') }}
         </button>
       </div>
     </form>
@@ -125,8 +133,8 @@
             <circle cx="8" cy="9" r="1" />
           </svg>
         </span>
-        <strong>暂无解析记录</strong>
-        <span>完成一次解析后会显示在这里</span>
+        <strong>{{ t('sstv.historyPanel.emptyTitle') }}</strong>
+        <span>{{ t('sstv.historyPanel.emptyDesc') }}</span>
       </div>
 
       <section v-for="group in groupedHistory" :key="group.key" class="history-group">
@@ -151,7 +159,7 @@
           <span class="history-thumbnail">
             <img
               :src="item.preview"
-              :alt="`${SSTV_MODES[item.mode].name} 解析预览`"
+              :alt="t('sstv.historyPanel.previewAlt', { mode: SSTV_MODES[item.mode].name })"
               loading="lazy"
               draggable="false"
             />
@@ -186,6 +194,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { SSTV_MODES } from '../../core'
 import type { SstvHistoryEntry } from '../../services/sstvHistory'
 
@@ -246,11 +255,19 @@ function formatGroupLabel(timestamp: number) {
   const today = new Date()
   const yesterday = new Date()
   yesterday.setDate(today.getDate() - 1)
-  if (localDateKey(timestamp) === localDateKey(today.getTime())) return '今天'
-  if (localDateKey(timestamp) === localDateKey(yesterday.getTime())) return '昨天'
+  if (localDateKey(timestamp) === localDateKey(today.getTime())) return t('sstv.historyPanel.today')
+  if (localDateKey(timestamp) === localDateKey(yesterday.getTime()))
+    return t('sstv.historyPanel.yesterday')
   if (date.getFullYear() === today.getFullYear())
-    return `${date.getMonth() + 1}月${date.getDate()}日`
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`
+    return t('sstv.historyPanel.monthDay', {
+      month: date.getMonth() + 1,
+      day: date.getDate()
+    })
+  return t('sstv.historyPanel.yearMonthDay', {
+    year: date.getFullYear(),
+    month: date.getMonth() + 1,
+    day: date.getDate()
+  })
 }
 
 function formatItemTime(timestamp: number) {

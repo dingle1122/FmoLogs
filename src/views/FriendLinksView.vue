@@ -3,7 +3,7 @@
     <!-- 加载状态 -->
     <div v-if="loading" class="loading-state">
       <div class="loading-spinner"></div>
-      <span>加载中...</span>
+      <span>{{ t('common.status.loading') }}</span>
     </div>
 
     <!-- 错误提示 -->
@@ -48,7 +48,8 @@
         </div>
       </div>
       <div v-if="rssSource" class="rss-source">
-        数据来源：<a :href="rssSource" target="_blank" rel="noopener noreferrer">{{ rssSource }}</a>
+        {{ t('misc.friendLinks.dataSource')
+        }}<a :href="rssSource" target="_blank" rel="noopener noreferrer">{{ rssSource }}</a>
       </div>
     </template>
   </div>
@@ -56,6 +57,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { t } from '@/i18n'
 import { fetchFriendLinks, getRssSourceUrl } from '../components/home/modals/friendLinks'
 
 const friendLinksList = ref([])
@@ -71,7 +73,7 @@ onMounted(async () => {
       rssSource.value = getRssSourceUrl()
     }
   } catch (e) {
-    error.value = '加载失败'
+    error.value = t('misc.friendLinks.loadFailed')
     console.error(e)
   } finally {
     loading.value = false
@@ -99,7 +101,7 @@ const groupedLinks = computed(() => {
     }
   }
   if (groups[defaultCategory]) {
-    result.push({ category: '其他', items: groups[defaultCategory] })
+    result.push({ category: t('misc.friendLinks.otherCategory'), items: groups[defaultCategory] })
   }
 
   return result

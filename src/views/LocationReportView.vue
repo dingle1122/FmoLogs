@@ -98,7 +98,7 @@
         </div>
 
         <div v-if="isShortInterval" class="setting-hint">
-          短间隔（≤60秒）会启用 GPS 持续监听，定位更准，但耗电增加。
+          {{ t('misc.location.shortIntervalHint') }}
         </div>
 
         <div class="setting-row-actions">
@@ -116,21 +116,21 @@
       <!-- 状态 -->
       <div class="card">
         <div class="card-header">
-          <span class="card-title">上报状态</span>
+          <span class="card-title">{{ t('misc.location.statusTitle') }}</span>
         </div>
         <div v-if="store.lastReportTime" class="status-info">
           <div class="status-row">
-            <span class="status-label">上次上报</span>
+            <span class="status-label">{{ t('misc.location.lastReport') }}</span>
             <span class="status-value">{{ store.lastReportTime }}</span>
           </div>
           <div class="status-row">
-            <span class="status-label">结果</span>
+            <span class="status-label">{{ t('misc.location.result') }}</span>
             <span class="status-value" :class="resultStatusClass">{{
               store.lastReportResult
             }}</span>
           </div>
         </div>
-        <div v-else class="card-empty">尚未上报</div>
+        <div v-else class="card-empty">{{ t('misc.location.notReported') }}</div>
       </div>
     </div>
   </div>
@@ -270,16 +270,16 @@ const isShortInterval = computed(() => store.intervalSeconds <= 60)
 
 // 立即上报按钮文案（根据阶段变化）
 const manualReportLabel = computed(() => {
-  if (!store.isManualReporting) return '立即上报'
+  if (!store.isManualReporting) return t('misc.location.reportNow')
   switch (store.reportingPhase) {
     case 'locating':
-      return '正在获取定位…'
+      return t('misc.location.phaseLocating')
     case 'reporting':
-      return '正在上报…'
+      return t('misc.location.phaseReporting')
     case 'awaiting':
-      return '等待 FMO 回执…'
+      return t('misc.location.phaseAwaiting')
     default:
-      return '处理中…'
+      return t('misc.location.phaseProcessing')
   }
 })
 

@@ -37,18 +37,24 @@
               </div>
               <div class="history-time">
                 <div class="speaking-time">
-                  <template v-if="!record.endTime">正在发言</template>
+                  <template v-if="!record.endTime">{{ t('realtime.speaking.active') }}</template>
                   <template v-else>{{ formatTimeAgo(record.endTime) }}</template>
                 </div>
                 <div class="duration-time">
                   {{ formatDurationMmSs((record.endTime || now) - record.startTime) }}
                 </div>
                 <div class="callsign-badge">
-                  <span v-if="record.callsign === selectedFromCallsign" class="self-tag">您</span>
+                  <span v-if="record.callsign === selectedFromCallsign" class="self-tag">{{
+                    t('realtime.speaking.selfTag')
+                  }}</span>
                   <template v-else>
                     <span
                       class="contact-count"
-                      :title="`累计通联 ${contactCounts.get(record.callsign) || 0} 次`"
+                      :title="
+                        t('realtime.speaking.totalContactsTitle', {
+                          count: contactCounts.get(record.callsign) || 0
+                        })
+                      "
                       >x{{ formatContactCount(contactCounts.get(record.callsign) || 0) }}</span
                     >
                     <img
@@ -59,7 +65,9 @@
                           : '/img/star_2b50_unactivated.webp'
                       "
                       :alt="
-                        todayContactedCallsigns.has(record.callsign) ? '今日已通联' : '今日未通联'
+                        todayContactedCallsigns.has(record.callsign)
+                          ? t('realtime.speaking.todayContacted')
+                          : t('realtime.speaking.todayNotContacted')
                       "
                     />
                   </template>
@@ -79,9 +87,9 @@
               </div>
             </div>
           </div>
-          <div class="speaking-history-end">没有更多了</div>
+          <div class="speaking-history-end">{{ t('realtime.speaking.noMore') }}</div>
         </div>
-        <div v-else class="speaking-history-empty">暂无1小时内的发言记录</div>
+        <div v-else class="speaking-history-empty">{{ t('realtime.speaking.emptyHistory') }}</div>
       </div>
     </div>
   </div>
@@ -89,6 +97,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, computed, watch, reactive } from 'vue'
+import { t } from '@/i18n'
 import { formatTimeAgo, formatDurationMmSs } from '../constants'
 import { gridToAddress } from '../../../services/gridService'
 import StationControl from '../StationControl.vue'
@@ -225,7 +234,7 @@ watch(
 // 根据 addressId 获取服务器显示名称
 function getServerName(addressId) {
   // 主服务器显示"主"
-  if (addressId === props.activeAddressId) return '主'
+  if (addressId === props.activeAddressId) return t('realtime.speaking.primaryTag')
   const address = props.addressList.find((a) => a.id === addressId)
   if (!address) return '?'
   // 显示 numId，如果没有则降级显示在列表中的 index+1

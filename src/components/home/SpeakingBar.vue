@@ -19,7 +19,7 @@
             >
               <strong>{{ speaker.callsign }}[{{ getServerName(speaker.addressId) }}]</strong>
               <span v-if="speaker.callsign === selectedFromCallsign" class="self-tag"
-                >&nbsp;您</span
+                >&nbsp;{{ t('realtime.speaking.selfTag') }}</span
               >
               <strong v-if="todayContactedCallsigns.has(speaker.callsign)">&nbsp;&#9733;</strong>
               <span v-if="contactCounts.get(speaker.callsign)" class="contact-count">
@@ -32,7 +32,9 @@
           <template v-else>
             <!-- 单选模式：只显示当前发言者，不加标记 -->
             {{ t('realtime.speaking.active') }}: <strong>{{ currentSpeaker }}</strong>
-            <span v-if="currentSpeaker === selectedFromCallsign" class="self-tag">&nbsp;您</span>
+            <span v-if="currentSpeaker === selectedFromCallsign" class="self-tag"
+              >&nbsp;{{ t('realtime.speaking.selfTag') }}</span
+            >
             <strong v-if="todayContactedCallsigns.has(currentSpeaker)">&nbsp;&#9733;</strong>
             <span v-if="contactCounts.get(currentSpeaker)" class="contact-count">
               &nbsp;x{{ contactCounts.get(currentSpeaker) }}
@@ -128,7 +130,7 @@ const props = defineProps({
 // 根据 addressId 获取服务器显示名称
 function getServerName(addressId) {
   // 主服务器显示"主"
-  if (addressId === props.activeAddressId) return '主'
+  if (addressId === props.activeAddressId) return t('realtime.speaking.primaryTag')
   const address = props.addressList.find((a) => a.id === addressId)
   if (!address) return '?'
   // 显示 numId，如果没有则降级显示在列表中的 index+1

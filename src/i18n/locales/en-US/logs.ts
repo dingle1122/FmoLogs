@@ -21,7 +21,8 @@ export const logs: MessageSchema['logs'] = {
     total: 'Total QSOs',
     today: 'Today QSOs',
     uniqueCallsigns: 'Callsigns',
-    peopleCount: '({count})'
+    peopleCount: '({count})',
+    todayLogsAlt: 'Today logs'
   },
   columns: {
     dailyIndex: '#',
@@ -40,7 +41,9 @@ export const logs: MessageSchema['logs'] = {
     noDataDesc: 'Import a database file or sync from an FMO server to view logs',
     noMatchTitle: 'No Matching Results',
     noMatchDesc: 'Try adjusting your filters or importing more data',
-    noMore: 'No more records'
+    noMore: 'No more records',
+    noMoreData: 'No more data',
+    importingData: 'Importing data...'
   },
   top20: {
     toCallsignTitle: 'Top 20 Callsigns',
@@ -49,10 +52,14 @@ export const logs: MessageSchema['logs'] = {
   },
   oldFriends: {
     firstContact: 'First: ',
-    latestContact: 'Latest: '
+    latestContact: 'Latest: ',
+    emptyTitle: 'No Old Friends Yet',
+    emptyDesc: 'Import data to view old friends statistics'
   },
   recordsModal: {
     date: 'Date: ',
+    receiver: 'To: ',
+    sender: 'From: ',
     freq: 'Freq: ',
     mode: 'Mode: ',
     grid: 'Grid: ',
@@ -63,11 +70,13 @@ export const logs: MessageSchema['logs'] = {
   calendar: {
     yearSuffix: '',
     monthSuffix: '',
-    weekdays: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+    weekdays: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+    selectDate: 'Select date'
   },
   pagination: {
     totalRecords: '{total} total',
-    jumpTitle: 'Click to jump to page'
+    jumpTitle: 'Click to jump to page',
+    jumpAriaLabel: 'Jump to page'
   },
   export: {
     adif: 'Export ADIF (.adi)',
