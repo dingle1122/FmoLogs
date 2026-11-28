@@ -30,7 +30,7 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
 
     setLocalePreference('en-US')
     expect(t('nav.logs')).toBe('QSO Logs')
-    expect(formatRelativeTime(now - 180_000, now)).toBe('3m ago')
+    expect(formatRelativeTime(now - 180_000, now)).toBe('3m')
     expect(t('errors.ERR_WS_API_ERROR', { code: 403 })).toBe('Device returned error (code: 403)')
 
     // 恢复默认

@@ -58,7 +58,7 @@ export const dashboard = {
   screenMode: {
     standby: 'Standby',
     standard: 'Normal',
-    refresh: '↻',
+    refresh: 'Ref',
     refreshTitle: 'Refresh mode',
     switchToStandard: 'Switch to Normal',
     switchToStandby: 'Switch to Standby',

@@ -35,7 +35,12 @@
             :title="t('realtime.station.refreshListTitle')"
             @click="$emit('refresh')"
           >
-            {{ loading ? t('common.status.refreshing') : t('common.actions.refresh') }}
+            <span class="refresh-btn-slot" :class="{ 'is-hidden': loading }">{{
+              t('common.actions.refresh')
+            }}</span>
+            <span class="refresh-btn-slot" :class="{ 'is-hidden': !loading }">{{
+              t('common.status.refreshing')
+            }}</span>
           </button>
           <button class="close-btn" @click="$emit('close')">&times;</button>
         </div>
@@ -431,10 +436,19 @@ function handleStationClick(station) {
   color: var(--text-primary);
   line-height: 1;
   padding: 0.25rem 0.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: color 0.2s;
+}
+
+.refresh-btn-slot {
+  grid-area: 1 / 1;
+}
+
+.refresh-btn-slot.is-hidden {
+  visibility: hidden;
 }
 
 @media (hover: hover) {

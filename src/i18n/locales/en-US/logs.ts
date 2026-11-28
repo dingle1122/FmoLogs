@@ -63,7 +63,7 @@ export const logs: MessageSchema['logs'] = {
     freq: 'Freq: ',
     mode: 'Mode: ',
     grid: 'Grid: ',
-    relay: 'Channel: ',
+    relay: 'CH: ',
     comment: 'Note: ',
     empty: 'No records'
   },

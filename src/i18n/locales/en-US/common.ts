@@ -64,11 +64,11 @@ export const common = {
     stationRefreshed: 'Channel info refreshed'
   },
   time: {
-    justNow: 'Just now',
-    secondsAgo: '{count}s ago',
-    minutesAgo: '{count}m ago',
-    hoursAgo: '{count}h ago',
-    daysAgo: '{count}d ago'
+    justNow: 'Now',
+    secondsAgo: '{count}s',
+    minutesAgo: '{count}m',
+    hoursAgo: '{count}h',
+    daysAgo: '{count}d'
   },
   pagination: {
     summary: '{total} records, page {page}/{totalPages}',
