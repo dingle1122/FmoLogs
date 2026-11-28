@@ -101,10 +101,18 @@ export type {
   IQsoImporter,
   IQsoPlugin,
   ISourceClient,
+  ISourceDeviceConfigCapability,
+  ISourceMessagingCapability,
+  ISourceStationControlCapability,
   NativeEventsBridge,
   ParsedImportChunk,
   PluginRegisterApi,
   SourceClientFactory,
+  SourceCoordinate,
+  SourceMessageDetail,
+  SourceMessageSummary,
+  SourceRealtimeEvent,
+  SourceStationItem,
   SyncPullContext,
   SyncPullResult
 } from './plugins/types'

@@ -1,23 +1,13 @@
-import {
-  FmoDeviceConfigCapability,
-  FmoMessagingCapability,
-  FmoSourceClient,
-  FmoStationControl
-} from '@fmologs/adapter-fmo'
-import type { EngineHostHooks } from '@fmologs/qso-core'
+import type {
+  ISourceClient,
+  ISourceDeviceConfigCapability,
+  ISourceMessagingCapability,
+  ISourceStationControlCapability
+} from '@fmologs/qso-core'
 import { getBridge } from './engineInstance'
-import { createHostHooks } from './hostHooks'
 import { buildWebSocketUrl, normalizeWebSocketEndpoint } from '@/utils/urlUtils'
 
-const fallbackClients = new Map<string, FmoSourceClient>()
-let fallbackHooks: EngineHostHooks | null = null
-
-function getFallbackHooks(): EngineHostHooks {
-  if (!fallbackHooks) {
-    fallbackHooks = createHostHooks()
-  }
-  return fallbackHooks
-}
+const transientClients = new Map<string, ISourceClient>()
 
 function resolveEndpoint(
   addressOrUrl: string,
@@ -33,50 +23,44 @@ function resolveEndpoint(
 }
 
 /**
- * 优先直接复用 QsoEngine 连接池（engine.connections）中已注册数据源的 FmoSourceClient；
- * 仅对尚未保存进数据源列表的临时地址（例如“添加地址”表单验证阶段）使用按主机复用的后备客户端。
+ * 完全通过 @fmologs/qso-core（QsoEngine.connections + PluginRegistry）获取数据源客户端：
+ * 1. 优先复用 engine.connections 中已注册数据源的长连接客户端；
+ * 2. 未入库的新地址通过 engine.connections.createTransientClient() 经插件工厂创建，不直接依赖具体插件包。
  */
 export function getPooledFmoClient(
   addressOrUrl: string,
   fallbackProtocol = 'ws'
-): FmoSourceClient {
+): ISourceClient {
   const { key, host, protocol } = resolveEndpoint(addressOrUrl, fallbackProtocol)
+  const bridge = getBridge()
 
-  // 1. 优先复用 engine.connections 中对应主机的 FmoSourceClient
-  try {
-    const bridge = getBridge()
-    for (const client of bridge.engine.connections.listClients()) {
-      if (client instanceof FmoSourceClient && client.endpoints.wsUrl === key) {
-        // 如果之前存在同主机临时后备客户端，释放之，彻底保证单主机仅一条 /ws 连接
-        const stale = fallbackClients.get(key)
-        if (stale && stale !== client) {
-          fallbackClients.delete(key)
-          stale.dispose()
-        }
-        return client
-      }
+  const managed = bridge.engine.connections.findClientByEndpoint(key)
+  if (managed) {
+    const stale = transientClients.get(key)
+    if (stale && stale !== managed) {
+      transientClients.delete(key)
+      void stale.dispose()
     }
-  } catch {
-    /* ignore if bridge not ready */
+    return managed
   }
 
-  // 2. 未注册主机的临时连接（按规范化 URL 复用）
-  let client = fallbackClients.get(key)
+  let client = transientClients.get(key)
   if (!client) {
     const now = Date.now()
-    client = new FmoSourceClient(
-      {
-        id: `probe:${key}`,
-        type: 'fmo',
-        name: host,
-        enabled: true,
-        config: { host, protocol },
-        createdAt: now,
-        updatedAt: now
-      },
-      getFallbackHooks()
-    )
-    fallbackClients.set(key, client)
+    const created = bridge.engine.connections.createTransientClient({
+      id: `probe:${key}`,
+      type: 'fmo',
+      name: host,
+      enabled: true,
+      config: { host, protocol },
+      createdAt: now,
+      updatedAt: now
+    })
+    if (!created) {
+      throw new Error('No source client factory registered for type "fmo"')
+    }
+    transientClients.set(key, created)
+    client = created
   }
   return client
 }
@@ -84,22 +68,34 @@ export function getPooledFmoClient(
 export function getFmoDeviceConfig(
   addressOrUrl: string,
   fallbackProtocol = 'ws'
-): FmoDeviceConfigCapability {
-  return new FmoDeviceConfigCapability(getPooledFmoClient(addressOrUrl, fallbackProtocol))
+): ISourceDeviceConfigCapability {
+  const cap = getPooledFmoClient(addressOrUrl, fallbackProtocol).deviceConfig
+  if (!cap) {
+    throw new Error('Source client does not support deviceConfig capability')
+  }
+  return cap
 }
 
 export function getFmoStationControl(
   addressOrUrl: string,
   fallbackProtocol = 'ws'
-): FmoStationControl {
-  return new FmoStationControl(getPooledFmoClient(addressOrUrl, fallbackProtocol))
+): ISourceStationControlCapability {
+  const cap = getPooledFmoClient(addressOrUrl, fallbackProtocol).stationControl
+  if (!cap) {
+    throw new Error('Source client does not support stationControl capability')
+  }
+  return cap
 }
 
 export function getFmoMessaging(
   addressOrUrl: string,
   fallbackProtocol = 'ws'
-): FmoMessagingCapability {
-  return new FmoMessagingCapability(getPooledFmoClient(addressOrUrl, fallbackProtocol))
+): ISourceMessagingCapability {
+  const cap = getPooledFmoClient(addressOrUrl, fallbackProtocol).messaging
+  if (!cap) {
+    throw new Error('Source client does not support messaging capability')
+  }
+  return cap
 }
 
 export async function ensureFmoRpcConnected(
@@ -109,7 +105,11 @@ export async function ensureFmoRpcConnected(
   if (!addressOrUrl || !addressOrUrl.trim()) return false
   try {
     const client = getPooledFmoClient(addressOrUrl, fallbackProtocol)
-    await client.connectRpc()
+    if (client.connectRpc) {
+      await client.connectRpc()
+    } else {
+      await client.connect()
+    }
     return true
   } catch {
     return false
@@ -125,21 +125,24 @@ export async function sendFmoRpc<T = any>(
   timeoutMs?: number
 ): Promise<T> {
   const client = getPooledFmoClient(addressOrUrl, fallbackProtocol)
+  if (!client.request) {
+    throw new Error('Source client does not support RPC requests')
+  }
   return client.request<T>(type, subType, data, timeoutMs)
 }
 
 export function disposePooledFmoClient(addressOrUrl: string, fallbackProtocol = 'ws'): void {
   const { key } = resolveEndpoint(addressOrUrl, fallbackProtocol)
-  const client = fallbackClients.get(key)
+  const client = transientClients.get(key)
   if (client) {
-    fallbackClients.delete(key)
-    client.dispose()
+    transientClients.delete(key)
+    void client.dispose()
   }
 }
 
 export function disposeAllPooledFmoClients(): void {
-  for (const client of fallbackClients.values()) {
-    client.dispose()
+  for (const client of transientClients.values()) {
+    void client.dispose()
   }
-  fallbackClients.clear()
+  transientClients.clear()
 }

@@ -35,6 +35,21 @@ export class SourceConnectionManager {
     return this.pool.get(sourceId)?.client
   }
 
+  findClientByEndpoint(endpointKey: string): ISourceClient | undefined {
+    for (const entry of this.pool.values()) {
+      if (entry.client.endpointKey === endpointKey) {
+        return entry.client
+      }
+    }
+    return undefined
+  }
+
+  createTransientClient(source: SourceConfig): ISourceClient | null {
+    const factory = this.registry.getSourceClientFactory(source.type)
+    if (!factory) return null
+    return factory.create(source, this.hooks)
+  }
+
   listClients(): ISourceClient[] {
     return Array.from(this.pool.values()).map((entry) => entry.client)
   }

@@ -4,12 +4,12 @@ import {
   type AutoMigratorOptions,
   type ConnectionSnapshot,
   type EngineHostHooks,
+  type ISourceClient,
   type MigrationState,
   type SourceConfig,
   type SyncProgressEvent
 } from '@fmologs/qso-core'
 import {
-  FmoSourceClient,
   createFmoPlugin,
   createSqlJsLoaderFromHooks,
   type FmoClientOptions
@@ -72,12 +72,12 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
   const connectionStates = reactive<Record<string, ConnectionSnapshot>>({})
   const syncProgressBySource = reactive<Record<string, SyncProgressEvent>>({})
 
-  const clientRealtimeUnsubs = new Map<string, { client: FmoSourceClient; unsub: () => void }>()
+  const clientRealtimeUnsubs = new Map<string, { client: ISourceClient; unsub: () => void }>()
 
   function wireFmoRealtimeClients() {
     const activeIds = new Set<string>()
     for (const client of engine.connections.listClients()) {
-      if (!(client instanceof FmoSourceClient)) continue
+      if (!client.onRealtimeEvent) continue
       activeIds.add(client.sourceId)
 
       const existing = clientRealtimeUnsubs.get(client.sourceId)

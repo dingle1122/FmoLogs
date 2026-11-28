@@ -16,6 +16,9 @@ import {
   type FmoEndpoints,
   type FmoRawQsoRecord
 } from '../normalizer'
+import { FmoDeviceConfigCapability } from '../capabilities/deviceConfig'
+import { FmoStationControl } from '../capabilities/stationControl'
+import { FmoMessagingCapability } from '../capabilities/messaging'
 
 export interface MinimalWebSocket {
   readonly readyState: number
@@ -145,6 +148,10 @@ export class FmoSourceClient implements ISourceClient {
   readonly type = 'fmo' as const
   readonly capabilities: SourceCapabilities = FMO_CAPABILITIES
   readonly endpoints: FmoEndpoints
+  readonly endpointKey: string
+  readonly deviceConfig: FmoDeviceConfigCapability
+  readonly stationControl: FmoStationControl
+  readonly messaging: FmoMessagingCapability
 
   private readonly wsFactory: WebSocketFactory
   private readonly requestTimeoutMs: number
@@ -183,6 +190,10 @@ export class FmoSourceClient implements ISourceClient {
     this.sourceId = source.id
     const cfg = source.config as unknown as FmoSourceConfigData
     this.endpoints = buildFmoEndpoints(cfg?.host || '', cfg?.protocol || 'ws')
+    this.endpointKey = this.endpoints.wsUrl
+    this.deviceConfig = new FmoDeviceConfigCapability(this)
+    this.stationControl = new FmoStationControl(this)
+    this.messaging = new FmoMessagingCapability(this)
     this.wsFactory = options.wsFactory ?? DEFAULT_WS_FACTORY
     this.requestTimeoutMs = options.requestTimeoutMs ?? 15_000
     this.connectTimeoutMs = options.connectTimeoutMs ?? 5_000

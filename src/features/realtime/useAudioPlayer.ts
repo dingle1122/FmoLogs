@@ -1,5 +1,4 @@
 import { computed, ref, watch } from 'vue'
-import { FmoSourceClient } from '@fmologs/adapter-fmo'
 import { useBridge, useSources } from '@/bridge'
 import { getPlatform } from '@/platform'
 import type { AudioPcmChunk, AudioStatus } from '@/platform/types/audio'
@@ -30,10 +29,7 @@ export function useAudioPlayer() {
     const src = primarySource.value
     if (!src) return null
     const client = bridge.engine.connections.getClient(src.id)
-    if (client instanceof FmoSourceClient) {
-      return client.getAudioStreamUrl()
-    }
-    return null
+    return client?.getAudioStreamUrl?.() ?? null
   })
 
   async function loadPreferences(): Promise<void> {
