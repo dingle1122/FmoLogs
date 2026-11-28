@@ -1,9 +1,25 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-// @ts-ignore - legacy JS
-import { FmoApiClient } from '../services/fmoApi'
-// @ts-ignore - legacy JS
-import { queryAvailableFromCallsigns } from '@/bridge'
+import { queryAvailableFromCallsigns, getPooledFmoClient } from '@/bridge'
+
+function createPooledSyncClient(baseUrl: string) {
+  const client = getPooledFmoClient(baseUrl)
+  return {
+    connect: () => client.connectRpc(),
+    close: () => {},
+    getQsoList: (page = 0, pageSize = 20) => client.request<any>('qso', 'getList', { page, pageSize }),
+    getQsoDetail: (logId: number | string) => client.request<any>('qso', 'getDetail', { logId }),
+    getUserInfo: () => client.request<any>('user', 'getInfo', {}),
+    getUserInfoOnce: async () => {
+      try {
+        return await client.request<any>('user', 'getInfo', {})
+      } catch (err: any) {
+        console.warn('获取用户信息失败，按服务器未提供呼号处理:', err?.message || err)
+        return null
+      }
+    }
+  }
+}
 // @ts-ignore - legacy JS
 import { normalizeHost } from '../utils/urlUtils'
 import {
@@ -220,7 +236,7 @@ export const useSyncStore = defineStore('sync', () => {
     if (isAborted) return
 
     const host = normalizeHost(fmoAddress)
-    const client = new FmoApiClient(`${protocol}://${host}`)
+    const client = createPooledSyncClient(`${protocol}://${host}`)
     activeClients.add(client)
     const skippedBefore = syncSkippedRecords.value.length
 
@@ -272,7 +288,7 @@ export const useSyncStore = defineStore('sync', () => {
     if (isAborted) return
 
     const host = normalizeHost(fmoAddress)
-    const client = new FmoApiClient(`${protocol}://${host}`)
+    const client = createPooledSyncClient(`${protocol}://${host}`)
     activeClients.add(client)
     const skippedBefore = syncSkippedRecords.value.length
 
@@ -373,7 +389,7 @@ export const useSyncStore = defineStore('sync', () => {
     syncSkippedRecords.value = []
 
     const host = normalizeHost(fmoAddress)
-    const client = new FmoApiClient(`${protocol}://${host}`)
+    const client = createPooledSyncClient(`${protocol}://${host}`)
     activeClients.add(client)
 
     try {
@@ -425,7 +441,7 @@ export const useSyncStore = defineStore('sync', () => {
     syncSkippedRecords.value = []
 
     const host = normalizeHost(fmoAddress)
-    const client = new FmoApiClient(`${protocol}://${host}`)
+    const client = createPooledSyncClient(`${protocol}://${host}`)
     activeClients.add(client)
 
     try {
@@ -480,7 +496,7 @@ export const useSyncStore = defineStore('sync', () => {
     syncSkippedRecords.value = []
 
     const host = normalizeHost(fmoAddress)
-    const client = new FmoApiClient(`${protocol}://${host}`)
+    const client = createPooledSyncClient(`${protocol}://${host}`)
     activeClients.add(client)
 
     try {
@@ -554,7 +570,7 @@ export const useSyncStore = defineStore('sync', () => {
         multiSyncProgress.value.currentName = address.name || address.host
 
         const host = normalizeHost(address.host)
-        const client = new FmoApiClient(`${address.protocol}://${host}`)
+        const client = createPooledSyncClient(`${address.protocol}://${host}`)
         activeClients.add(client)
 
         let syncedCount = 0

@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-// @ts-ignore - legacy JS
-import { FmoApiClient } from '../services/fmoApi'
+import { getFmoDeviceConfig } from '@/bridge'
 // @ts-ignore - legacy JS
 import { normalizeHost } from '../utils/urlUtils'
 import { getPlatform } from '../platform'
@@ -102,12 +101,11 @@ export const useLocationStore = defineStore('location', () => {
     return `${addr.protocol}://${host}/ws`
   }
 
-  /** 创建 FmoApiClient 连接当前活跃地址 */
-  function createClient(): FmoApiClient | null {
+  /** 获取当前活跃地址的 FmoDeviceConfigCapability */
+  function createClient() {
     const addr = getActiveAddress()
     if (!addr) return null
-    const baseUrl = `${addr.protocol}://${normalizeHost(addr.host)}`
-    return new FmoApiClient(baseUrl)
+    return getFmoDeviceConfig(normalizeHost(addr.host), addr.protocol)
   }
 
   /** 格式化当前时间为 HH:mm:ss */
@@ -374,7 +372,7 @@ export const useLocationStore = defineStore('location', () => {
       console.error('获取 FMO 坐标失败:', err)
       return false
     } finally {
-      client.close()
+      // 持久化连接由连接池托管，无需关闭
       isFetchingFmo.value = false
     }
   }
@@ -462,7 +460,7 @@ export const useLocationStore = defineStore('location', () => {
         lastReportResult.value = `上报失败 (${formatNow()}): ${err?.message || String(err)}`
         return false
       } finally {
-        client.close()
+        // 持久化连接由连接池托管，无需关闭
       }
     } finally {
       isManualReporting.value = false

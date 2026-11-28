@@ -30,6 +30,9 @@ export {
   disposeAllPooledFmoClients,
   disposePooledFmoClient,
   ensureFmoRpcConnected,
+  getFmoDeviceConfig,
+  getFmoMessaging,
+  getFmoStationControl,
   getPooledFmoClient,
   sendFmoRpc
 } from './fmoRpcPool'

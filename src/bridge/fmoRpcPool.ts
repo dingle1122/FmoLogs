@@ -1,19 +1,28 @@
-import { FmoSourceClient } from '@fmologs/adapter-fmo'
+import {
+  FmoDeviceConfigCapability,
+  FmoMessagingCapability,
+  FmoSourceClient,
+  FmoStationControl
+} from '@fmologs/adapter-fmo'
 import type { EngineHostHooks } from '@fmologs/qso-core'
+import { getBridge } from './engineInstance'
 import { createHostHooks } from './hostHooks'
 import { buildWebSocketUrl, normalizeWebSocketEndpoint } from '@/utils/urlUtils'
 
-const pooledClients = new Map<string, FmoSourceClient>()
-let sharedHooks: EngineHostHooks | null = null
+const fallbackClients = new Map<string, FmoSourceClient>()
+let fallbackHooks: EngineHostHooks | null = null
 
-function getSharedHooks(): EngineHostHooks {
-  if (!sharedHooks) {
-    sharedHooks = createHostHooks()
+function getFallbackHooks(): EngineHostHooks {
+  if (!fallbackHooks) {
+    fallbackHooks = createHostHooks()
   }
-  return sharedHooks
+  return fallbackHooks
 }
 
-function resolvePoolKey(addressOrUrl: string, fallbackProtocol = 'ws'): {
+function resolveEndpoint(
+  addressOrUrl: string,
+  fallbackProtocol = 'ws'
+): {
   key: string
   host: string
   protocol: string
@@ -24,19 +33,40 @@ function resolvePoolKey(addressOrUrl: string, fallbackProtocol = 'ws'): {
 }
 
 /**
- * 获取或创建指定 FMO 主机的持久化 FmoSourceClient（全局共享单条 /ws 长连接 + 按 key 串行队列）。
+ * 优先直接复用 QsoEngine 连接池（engine.connections）中已注册数据源的 FmoSourceClient；
+ * 仅对尚未保存进数据源列表的临时地址（例如“添加地址”表单验证阶段）使用按主机复用的后备客户端。
  */
 export function getPooledFmoClient(
   addressOrUrl: string,
   fallbackProtocol = 'ws'
 ): FmoSourceClient {
-  const { key, host, protocol } = resolvePoolKey(addressOrUrl, fallbackProtocol)
-  let client = pooledClients.get(key)
+  const { key, host, protocol } = resolveEndpoint(addressOrUrl, fallbackProtocol)
+
+  // 1. 优先复用 engine.connections 中对应主机的 FmoSourceClient
+  try {
+    const bridge = getBridge()
+    for (const client of bridge.engine.connections.listClients()) {
+      if (client instanceof FmoSourceClient && client.endpoints.wsUrl === key) {
+        // 如果之前存在同主机临时后备客户端，释放之，彻底保证单主机仅一条 /ws 连接
+        const stale = fallbackClients.get(key)
+        if (stale && stale !== client) {
+          fallbackClients.delete(key)
+          stale.dispose()
+        }
+        return client
+      }
+    }
+  } catch {
+    /* ignore if bridge not ready */
+  }
+
+  // 2. 未注册主机的临时连接（按规范化 URL 复用）
+  let client = fallbackClients.get(key)
   if (!client) {
     const now = Date.now()
     client = new FmoSourceClient(
       {
-        id: `rpc:${key}`,
+        id: `probe:${key}`,
         type: 'fmo',
         name: host,
         enabled: true,
@@ -44,16 +74,34 @@ export function getPooledFmoClient(
         createdAt: now,
         updatedAt: now
       },
-      getSharedHooks()
+      getFallbackHooks()
     )
-    pooledClients.set(key, client)
+    fallbackClients.set(key, client)
   }
   return client
 }
 
-/**
- * 确保到指定 FMO 主机的持久化 /ws 连接已建立（不会重复新建临时连接）。
- */
+export function getFmoDeviceConfig(
+  addressOrUrl: string,
+  fallbackProtocol = 'ws'
+): FmoDeviceConfigCapability {
+  return new FmoDeviceConfigCapability(getPooledFmoClient(addressOrUrl, fallbackProtocol))
+}
+
+export function getFmoStationControl(
+  addressOrUrl: string,
+  fallbackProtocol = 'ws'
+): FmoStationControl {
+  return new FmoStationControl(getPooledFmoClient(addressOrUrl, fallbackProtocol))
+}
+
+export function getFmoMessaging(
+  addressOrUrl: string,
+  fallbackProtocol = 'ws'
+): FmoMessagingCapability {
+  return new FmoMessagingCapability(getPooledFmoClient(addressOrUrl, fallbackProtocol))
+}
+
 export async function ensureFmoRpcConnected(
   addressOrUrl: string,
   fallbackProtocol = 'ws'
@@ -68,9 +116,6 @@ export async function ensureFmoRpcConnected(
   }
 }
 
-/**
- * 通过共享持久化 FmoSourceClient 发送 FMO /ws RPC 请求（同 key 串行排队，彻底消除一次一连）。
- */
 export async function sendFmoRpc<T = any>(
   addressOrUrl: string,
   type: string,
@@ -84,17 +129,17 @@ export async function sendFmoRpc<T = any>(
 }
 
 export function disposePooledFmoClient(addressOrUrl: string, fallbackProtocol = 'ws'): void {
-  const { key } = resolvePoolKey(addressOrUrl, fallbackProtocol)
-  const client = pooledClients.get(key)
+  const { key } = resolveEndpoint(addressOrUrl, fallbackProtocol)
+  const client = fallbackClients.get(key)
   if (client) {
-    pooledClients.delete(key)
+    fallbackClients.delete(key)
     client.dispose()
   }
 }
 
 export function disposeAllPooledFmoClients(): void {
-  for (const client of pooledClients.values()) {
+  for (const client of fallbackClients.values()) {
     client.dispose()
   }
-  pooledClients.clear()
+  fallbackClients.clear()
 }

@@ -260,8 +260,12 @@ import {
 } from '../composables/useModalBackHandler'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'
-import { exportQsoToDb, exportQsoToFmoZip, exportQsoToAdif } from '@/bridge'
-import { FmoApiClient } from '../services/fmoApi'
+import {
+  exportQsoToDb,
+  exportQsoToFmoZip,
+  exportQsoToAdif,
+  getFmoStationControl
+} from '@/bridge'
 import { normalizeHost } from '../utils/urlUtils'
 import { getPlatform } from '../platform'
 import { NAV_ROUTES } from '../components/home/constants'
@@ -668,12 +672,11 @@ function inferFromCallsign() {
   }
 }
 
-// 创建临时 station client（按需连接，用完即关）
+// 复用 QsoEngine 连接池中的 FmoStationControl 能力
 function createStationClient() {
   if (!settings.fmoAddress.value) return null
   const host = normalizeHost(settings.fmoAddress.value)
-  const fullAddress = `${settings.protocol.value}://${host}`
-  return new FmoApiClient(fullAddress)
+  return getFmoStationControl(host, settings.protocol.value)
 }
 
 async function handleStationPrev() {
@@ -683,7 +686,6 @@ async function handleStationPrev() {
 
   stationBusy.value = true
   try {
-    await client.connect()
     const result = await client.prevStation()
     if (result?.result === 0) {
       const primaryId = speakingStatus.primaryAddressId.value
@@ -694,11 +696,6 @@ async function handleStationPrev() {
   } catch (err) {
     console.error('切换上一个服务器失败:', err)
   } finally {
-    try {
-      client.close()
-    } catch (closeErr) {
-      console.error('关闭客户端连接失败:', closeErr)
-    }
     stationBusy.value = false
   }
 }
@@ -710,7 +707,6 @@ async function handleStationNext() {
 
   stationBusy.value = true
   try {
-    await client.connect()
     const result = await client.nextStation()
     if (result?.result === 0) {
       const primaryId = speakingStatus.primaryAddressId.value
@@ -721,11 +717,6 @@ async function handleStationNext() {
   } catch (err) {
     console.error('切换下一个服务器失败:', err)
   } finally {
-    try {
-      client.close()
-    } catch (closeErr) {
-      console.error('关闭客户端连接失败:', closeErr)
-    }
     stationBusy.value = false
   }
 }
@@ -751,7 +742,7 @@ async function fetchAllStations() {
   try {
     const [list, pinnedList] = await Promise.all([
       client.getAllStations(),
-      client.getAllPinnedStations()
+      client.getPinnedStations()
     ])
 
     // 将收藏信息合并到服务器列表
@@ -955,7 +946,6 @@ async function handleImportStation(station) {
     closeStationImportAfter(5000)
   } finally {
     importWaiter?.cancel()
-    client.close()
     stationBusy.value = false
   }
 }
@@ -971,7 +961,6 @@ async function handleStationSelect(uid) {
 
   stationBusy.value = true
   try {
-    await client.connect()
     const result = await client.setCurrentStation(uid)
     if (result?.result === 0) {
       const primaryId = speakingStatus.primaryAddressId.value
@@ -982,11 +971,6 @@ async function handleStationSelect(uid) {
   } catch (err) {
     console.error('设置当前服务器失败:', err)
   } finally {
-    try {
-      client.close()
-    } catch (closeErr) {
-      console.error('关闭客户端连接失败:', closeErr)
-    }
     stationBusy.value = false
   }
 }

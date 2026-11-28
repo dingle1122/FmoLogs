@@ -764,10 +764,9 @@ import { useSpeakingStatusStore } from '../stores/speakingStore'
 import { useAudioPlayerStore } from '../stores/audioPlayerStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatTimeAgo, formatDurationMmSs } from '../components/home/constants'
-import { queryQsoRecordsPage } from '@/bridge'
+import { queryQsoRecordsPage, getFmoDeviceConfig } from '@/bridge'
 import { gridToAddress } from '../services/gridService'
 import { normalizeHost } from '../utils/urlUtils'
-import { FmoApiClient } from '../services/fmoApi'
 
 const props = defineProps({
   todayLogs: {
@@ -1441,7 +1440,6 @@ async function refreshScreenMode() {
   const requestId = ++screenModeRequestId
   screenModeLoading.value = true
 
-  let client
   try {
     if (!reachabilityPanelVisible.value || !fmoAddress.value) {
       screenMode.value = null
@@ -1449,10 +1447,8 @@ async function refreshScreenMode() {
     }
 
     const host = normalizeHost(fmoAddress.value)
-    const fullAddress = `${protocol.value}://${host}`
-    client = new FmoApiClient(fullAddress)
-    await client.connect()
-    const result = await client.getScreenMode()
+    const deviceConfig = getFmoDeviceConfig(host, protocol.value)
+    const result = await deviceConfig.getScreenMode()
     if (requestId !== screenModeRequestId) return
 
     screenMode.value = normalizeScreenMode(result?.mode)
@@ -1460,7 +1456,6 @@ async function refreshScreenMode() {
     if (requestId === screenModeRequestId) screenMode.value = null
   } finally {
     if (requestId === screenModeRequestId) screenModeLoading.value = false
-    client?.close()
   }
 }
 
@@ -1470,13 +1465,10 @@ async function toggleScreenMode() {
   const targetMode = screenMode.value === 1 ? 0 : 1
   screenModeSetting.value = true
 
-  let client
   try {
     const host = normalizeHost(fmoAddress.value)
-    const fullAddress = `${protocol.value}://${host}`
-    client = new FmoApiClient(fullAddress)
-    await client.connect()
-    const result = await client.setScreenMode(targetMode)
+    const deviceConfig = getFmoDeviceConfig(host, protocol.value)
+    const result = await deviceConfig.setScreenMode(targetMode)
     if (Number(result?.result) === 0) {
       await refreshScreenMode()
     }
@@ -1484,7 +1476,6 @@ async function toggleScreenMode() {
     screenMode.value = null
   } finally {
     screenModeSetting.value = false
-    client?.close()
   }
 }
 
@@ -1501,21 +1492,18 @@ async function loadStationInfo() {
 
   if (!shouldLoadStationInfo.value || !fmoAddress.value) return
 
-  let client
   try {
     const host = normalizeHost(fmoAddress.value)
-    const fullAddress = `${protocol.value}://${host}`
-    client = new FmoApiClient(fullAddress)
-    await client.connect()
+    const deviceConfig = getFmoDeviceConfig(host, protocol.value)
 
     const [deviceResult, freqResult, antResult, heightResult, coordinateResult, screenModeResult] =
       await Promise.allSettled([
-        client.getUserPhyDeviceName(),
-        client.getUserPhyFreq(),
-        client.getUserPhyAnt(),
-        client.getUserPhyAntHeight(),
-        client.getCoordinate(),
-        client.getScreenMode()
+        deviceConfig.getUserPhyDeviceName(),
+        deviceConfig.getUserPhyFreq(),
+        deviceConfig.getUserPhyAnt(),
+        deviceConfig.getUserPhyAntHeight(),
+        deviceConfig.getCoordinate(),
+        deviceConfig.getScreenMode()
       ])
 
     if (requestId !== stationInfoRequestId) return
@@ -1545,8 +1533,6 @@ async function loadStationInfo() {
     }
   } catch {
     // 服务器不可达或不支持可达性信息接口
-  } finally {
-    client?.close()
   }
 }
 

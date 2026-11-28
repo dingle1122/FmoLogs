@@ -1,17 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-// @ts-ignore - legacy JS
 import {
   saveFmoSourceList,
   loadFmoSourceList,
   queryQsoRecordsPage,
   queryContactCounts,
-  ensureFmoRpcConnected
+  ensureFmoRpcConnected,
+  getFmoDeviceConfig
 } from '@/bridge'
 // @ts-ignore - legacy JS
-import { FmoApiClient } from '../services/fmoApi'
-// @ts-ignore - legacy JS
-import { buildWebSocketUrl, normalizeHost, normalizeWebSocketEndpoint } from '../utils/urlUtils'
+import { normalizeHost, normalizeWebSocketEndpoint } from '../utils/urlUtils'
 import { getPlatform } from '../platform'
 import { backupLogsWithCompatibility, type BackupProgressState } from '../services/fmoBackupService'
 import {
@@ -724,14 +722,13 @@ export const useSettingsStore = defineStore('settings', () => {
         if (activeAddr && !activeAddr.userInfo?.callsign) {
           try {
             const host = normalizeHost(activeAddr.host)
-            const fullAddress = `${activeAddr.protocol}://${host}`
-            const client = new FmoApiClient(fullAddress)
-            const userInfo = await client.getUserInfo()
+            const deviceConfig = getFmoDeviceConfig(host, activeAddr.protocol)
+            const userInfo: any = await deviceConfig.getUserInfo()
 
             const index = fmoAddressStorage.value.addresses.findIndex(
               (a) => a.id === storage.activeId
             )
-            if (index !== -1) {
+            if (index !== -1 && userInfo) {
               fmoAddressStorage.value.addresses[index] = {
                 ...fmoAddressStorage.value.addresses[index],
                 userInfo: {
@@ -742,7 +739,6 @@ export const useSettingsStore = defineStore('settings', () => {
               }
               await saveFmoSourceList(fmoAddressStorage.value)
             }
-            client.close()
           } catch (err) {
             console.log('初始化时获取用户信息失败:', err)
           }
@@ -787,10 +783,24 @@ export const useSettingsStore = defineStore('settings', () => {
     await saveFmoSourceList(fmoAddressStorage.value)
   }
 
+  function isValidHostAddress(address: string): boolean {
+    let host = normalizeHost(address).replace(/\/.*$/, '')
+    const portMatch = address.match(/^(.+):(\d+)$/)
+    if (portMatch) {
+      host = portMatch[1]
+      const port = parseInt(portMatch[2], 10)
+      if (port < 1 || port > 65535) return false
+    }
+    const ipv4Regex =
+      /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/
+    const domainRegex =
+      /^[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9](\.[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9])*$/
+    return ipv4Regex.test(host) || domainRegex.test(host)
+  }
+
   async function addFmoAddress(name: string, host: string, proto: string): Promise<ActionResult> {
     const endpoint = normalizeWebSocketEndpoint(host, proto)
-    const client = new FmoApiClient(`${endpoint.protocol}://${endpoint.host}`)
-    if (!client.isValidAddress(endpoint.host)) {
+    if (!isValidHostAddress(endpoint.host)) {
       return { success: false, message: '请输入有效的IP地址或域名' }
     }
 
@@ -813,15 +823,15 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     try {
-      const fullAddress = `${endpoint.protocol}://${endpoint.host}`
-      const apiClient = new FmoApiClient(fullAddress)
-      const userInfo = await apiClient.getUserInfo()
-      newAddress.userInfo = {
-        callsign: normalizeCallsign(userInfo.callsign),
-        uid: userInfo.uid || null,
-        wlanIP: userInfo.wlanIP || ''
+      const deviceConfig = getFmoDeviceConfig(endpoint.host, endpoint.protocol)
+      const userInfo: any = await deviceConfig.getUserInfo()
+      if (userInfo) {
+        newAddress.userInfo = {
+          callsign: normalizeCallsign(userInfo.callsign),
+          uid: userInfo.uid || null,
+          wlanIP: userInfo.wlanIP || ''
+        }
       }
-      apiClient.close()
     } catch (err) {
       console.log('获取用户信息失败:', err)
     }
@@ -845,8 +855,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     const endpoint = normalizeWebSocketEndpoint(host, proto)
-    const client = new FmoApiClient(`${endpoint.protocol}://${endpoint.host}`)
-    if (!client.isValidAddress(endpoint.host)) {
+    if (!isValidHostAddress(endpoint.host)) {
       return { success: false, message: '请输入有效的IP地址或域名' }
     }
 
@@ -910,12 +919,11 @@ export const useSettingsStore = defineStore('settings', () => {
 
       try {
         const host = normalizeHost(address.host)
-        const fullAddress = `${address.protocol}://${host}`
-        const client = new FmoApiClient(fullAddress)
-        const userInfo = await client.getUserInfo()
+        const deviceConfig = getFmoDeviceConfig(host, address.protocol)
+        const userInfo: any = await deviceConfig.getUserInfo()
 
         const index = fmoAddressStorage.value.addresses.findIndex((a) => a.id === id)
-        if (index !== -1) {
+        if (index !== -1 && userInfo) {
           fmoAddressStorage.value.addresses[index] = {
             ...fmoAddressStorage.value.addresses[index],
             userInfo: {
@@ -925,7 +933,6 @@ export const useSettingsStore = defineStore('settings', () => {
             }
           }
         }
-        client.close()
       } catch (err) {
         console.log('获取用户信息失败:', err)
       }
@@ -963,12 +970,11 @@ export const useSettingsStore = defineStore('settings', () => {
 
     try {
       const host = normalizeHost(address.host)
-      const fullAddress = `${address.protocol}://${host}`
-      const client = new FmoApiClient(fullAddress)
-      const userInfo = await client.getUserInfo()
+      const deviceConfig = getFmoDeviceConfig(host, address.protocol)
+      const userInfo: any = await deviceConfig.getUserInfo()
 
       const index = fmoAddressStorage.value.addresses.findIndex((a) => a.id === id)
-      if (index !== -1) {
+      if (index !== -1 && userInfo) {
         fmoAddressStorage.value.addresses[index] = {
           ...fmoAddressStorage.value.addresses[index],
           userInfo: {
@@ -979,7 +985,6 @@ export const useSettingsStore = defineStore('settings', () => {
         }
         await saveFmoSourceList(fmoAddressStorage.value)
       }
-      client.close()
       return { success: true, message: '用户信息已更新' }
     } catch (err) {
       console.log('刷新用户信息失败:', err)

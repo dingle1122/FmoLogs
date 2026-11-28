@@ -54,16 +54,16 @@ export class FmoStationControl {
     return this.client.request('station', 'getCurrent', {})
   }
 
-  async setCurrentStation(uid: number | string): Promise<void> {
-    await this.client.request('station', 'setCurrent', { uid })
+  async setCurrentStation(uid: number | string): Promise<any> {
+    return this.client.request('station', 'setCurrent', { uid })
   }
 
-  async nextStation(): Promise<void> {
-    await this.client.request('station', 'next', {})
+  async nextStation(): Promise<any> {
+    return this.client.request('station', 'next', {})
   }
 
-  async prevStation(): Promise<void> {
-    await this.client.request('station', 'prev', {})
+  async prevStation(): Promise<any> {
+    return this.client.request('station', 'prev', {})
   }
 
   async importRawStationPacket(rawPacket: string): Promise<unknown> {
