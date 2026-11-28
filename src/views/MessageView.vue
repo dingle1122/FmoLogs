@@ -1010,7 +1010,8 @@ onUnmounted(() => {
 }
 
 .email-label {
-  width: 50px;
+  min-width: 50px;
+  padding-right: 0.35rem;
   color: var(--text-tertiary);
   font-size: 0.875rem;
   flex-shrink: 0;
@@ -1089,7 +1090,8 @@ onUnmounted(() => {
 }
 
 .footer-label {
-  width: 50px;
+  min-width: 50px;
+  padding-right: 0.35rem;
   color: var(--text-tertiary);
   font-size: 0.8125rem;
   flex-shrink: 0;

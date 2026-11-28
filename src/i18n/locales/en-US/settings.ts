@@ -129,6 +129,8 @@ export const settings: MessageSchema['settings'] = {
     activate: 'Activate',
     download: 'Download',
     delete: 'Delete',
+    saveName: 'Save Name',
+    rename: 'Rename',
     readUnsupported: 'Reading local files is not supported on this system',
     readFailed: 'Failed to read theme file',
     urlThemeFallback: 'URL Theme',

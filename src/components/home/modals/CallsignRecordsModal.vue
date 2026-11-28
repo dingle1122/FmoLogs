@@ -121,12 +121,13 @@ async function loadGridAddresses(records) {
     if (record.fromGrid) grids.add(record.fromGrid)
   }
   for (const grid of grids) {
-    if (gridAddressMap[grid] !== undefined) continue
+    if (gridAddressMap[grid]) continue
     try {
       const result = await gridToAddress(grid)
-      gridAddressMap[grid] = formatAddress(result)
+      const formatted = formatAddress(result)
+      if (formatted) gridAddressMap[grid] = formatted
     } catch {
-      gridAddressMap[grid] = ''
+      // ignore transient error
     }
   }
 }
@@ -243,7 +244,8 @@ watch(
 .record-label {
   color: var(--component-record-card-label-text);
   flex-shrink: 0;
-  width: 60px;
+  min-width: 60px;
+  padding-right: 0.25rem;
 }
 
 .record-value {

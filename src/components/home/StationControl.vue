@@ -127,8 +127,10 @@ function handleOpenList() {
 
 .refresh-btn {
   font-size: 0.8rem !important;
-  width: 44px !important; /* 固定宽度，防止"刷新"变"..."时抖动 */
-  padding: 0 !important;
+  min-width: 44px;
+  width: auto !important; /* 最小宽度 44px，英文文案自动撑开不截断 */
+  padding: 0 0.45rem !important;
+  white-space: nowrap;
   display: flex !important;
   align-items: center;
   justify-content: center;
@@ -216,7 +218,9 @@ function handleOpenList() {
   }
 
   .refresh-btn {
-    width: 40px !important;
+    min-width: 40px;
+    width: auto !important;
+    padding: 0 0.35rem !important;
     font-size: 0.75rem !important;
   }
 }

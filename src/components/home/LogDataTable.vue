@@ -129,9 +129,9 @@
       >
         <template v-if="loadingMore">
           <span class="loading-spinner"></span>
-          加载中...
+          {{ t('common.status.loading') }}
         </template>
-        <template v-else-if="!hasMore"> 没有更多数据 </template>
+        <template v-else-if="!hasMore"> {{ t('logs.empty.noMoreData') }} </template>
       </div>
     </template>
   </div>

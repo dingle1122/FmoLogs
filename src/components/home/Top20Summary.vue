@@ -134,12 +134,13 @@ async function loadGridAddresses(result) {
     if (item.toGrid) grids.add(item.toGrid)
   }
   for (const grid of grids) {
-    if (gridAddressMap[grid] !== undefined) continue
+    if (gridAddressMap[grid]) continue
     try {
       const data = await gridToAddress(grid)
-      gridAddressMap[grid] = formatAddress(data)
+      const formatted = formatAddress(data)
+      if (formatted) gridAddressMap[grid] = formatted
     } catch {
-      gridAddressMap[grid] = ''
+      // ignore transient error
     }
   }
 }

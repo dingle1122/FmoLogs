@@ -1353,14 +1353,16 @@ function formatAddress(data) {
 }
 
 async function loadGridAddress(grid) {
-  if (!grid || gridAddressCache[grid] !== undefined) return gridAddressCache[grid] || ''
+  if (!grid) return ''
+  if (gridAddressCache[grid]) return gridAddressCache[grid]
   try {
     const result = await gridToAddress(grid)
     const formatted = formatAddress(result)
-    gridAddressCache[grid] = formatted
+    if (formatted) {
+      gridAddressCache[grid] = formatted
+    }
     return formatted
   } catch {
-    gridAddressCache[grid] = ''
     return ''
   }
 }
@@ -1929,7 +1931,7 @@ watch(
   gap: 0.28rem;
   width: 100%;
   min-width: 0;
-  padding-right: 1.6rem;
+  padding-right: 0.75rem;
   line-height: 1.2;
   z-index: 1;
 }

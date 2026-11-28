@@ -58,10 +58,10 @@ export const dashboard = {
   screenMode: {
     standby: 'Standby',
     standard: 'Normal',
-    refresh: 'Refresh',
+    refresh: '↻',
     refreshTitle: 'Refresh mode',
-    switchToStandard: '→ Normal',
-    switchToStandby: '→ Standby',
+    switchToStandard: 'Switch to Normal',
+    switchToStandby: 'Switch to Standby',
     switchMode: 'Switch Mode'
   },
   audio: {

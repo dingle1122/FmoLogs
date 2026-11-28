@@ -106,7 +106,11 @@
                     <button
                       class="theme-inline-icon"
                       type="button"
-                      :title="editingThemeId === theme.id ? '保存名称' : '重命名'"
+                      :title="
+                        editingThemeId === theme.id
+                          ? t('settings.theme.saveName')
+                          : t('settings.theme.rename')
+                      "
                       @click="
                         editingThemeId === theme.id
                           ? handleRenameTheme(theme.id)

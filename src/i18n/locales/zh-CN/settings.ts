@@ -126,6 +126,8 @@ export const settings = {
     activate: '启用',
     download: '下载',
     delete: '删除',
+    saveName: '保存名称',
+    rename: '重命名',
     readUnsupported: '当前系统不支持读取本地文件',
     readFailed: '读取主题文件失败',
     urlThemeFallback: '链接主题',
