@@ -195,7 +195,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const themeList = computed(() => [
     {
       id: DEFAULT_THEME_ID,
-      name: '默认主题',
+      name: t('runtime.settings.defaultTheme'),
       css: '',
       createdAt: 0,
       updatedAt: 0,
@@ -506,15 +506,15 @@ export const useSettingsStore = defineStore('settings', () => {
     const trimmedName = name.trim()
 
     if (!trimmedName) {
-      return { success: false, message: '请输入主题名称' }
+      return { success: false, message: t('runtime.settings.themeNameRequired') }
     }
 
     if (!normalizedCss) {
-      return { success: false, message: 'CSS 内容不能为空' }
+      return { success: false, message: t('runtime.settings.themeCssEmpty') }
     }
 
     if (normalizedCss.length > 200 * 1024) {
-      return { success: false, message: '主题文件过大，请控制在 200KB 内' }
+      return { success: false, message: t('runtime.settings.themeTooLarge') }
     }
 
     const now = Date.now()
@@ -526,7 +526,7 @@ export const useSettingsStore = defineStore('settings', () => {
       activeThemeId.value = existing.id
       applyActiveTheme()
       await persistThemeStorage()
-      return { success: true, message: `已更新并启用主题：${trimmedName}` }
+      return { success: true, message: t('runtime.settings.themeUpdated', { name: trimmedName }) }
     }
 
     const theme: CustomThemePreset = {
@@ -541,12 +541,12 @@ export const useSettingsStore = defineStore('settings', () => {
     activeThemeId.value = theme.id
     applyActiveTheme()
     await persistThemeStorage()
-    return { success: true, message: `已导入并启用主题：${trimmedName}` }
+    return { success: true, message: t('runtime.settings.themeImported', { name: trimmedName }) }
   }
 
   async function setActiveTheme(themeId: string): Promise<ThemeActionResult> {
     if (themeId !== DEFAULT_THEME_ID && !customThemes.value.some((theme) => theme.id === themeId)) {
-      return { success: false, message: '主题不存在' }
+      return { success: false, message: t('runtime.settings.themeNotFound') }
     }
 
     activeThemeId.value = themeId
@@ -555,14 +555,17 @@ export const useSettingsStore = defineStore('settings', () => {
 
     return {
       success: true,
-      message: themeId === DEFAULT_THEME_ID ? '已切换到默认主题' : '主题已切换'
+      message:
+        themeId === DEFAULT_THEME_ID
+          ? t('runtime.settings.themeSwitchedDefault')
+          : t('runtime.settings.themeSwitched')
     }
   }
 
   async function deleteCustomTheme(themeId: string): Promise<ThemeActionResult> {
     const index = customThemes.value.findIndex((theme) => theme.id === themeId)
     if (index === -1) {
-      return { success: false, message: '主题不存在' }
+      return { success: false, message: t('runtime.settings.themeNotFound') }
     }
 
     const [removedTheme] = customThemes.value.splice(index, 1)
@@ -573,32 +576,35 @@ export const useSettingsStore = defineStore('settings', () => {
 
     await persistThemeStorage()
 
-    return { success: true, message: `已删除主题：${removedTheme.name}` }
+    return {
+      success: true,
+      message: t('runtime.settings.themeDeletedName', { name: removedTheme.name })
+    }
   }
 
   async function renameCustomTheme(themeId: string, name: string): Promise<ThemeActionResult> {
     const trimmedName = name.trim()
     if (!trimmedName) {
-      return { success: false, message: '请输入主题名称' }
+      return { success: false, message: t('runtime.settings.themeNameRequired') }
     }
 
     const targetTheme = customThemes.value.find((theme) => theme.id === themeId)
     if (!targetTheme) {
-      return { success: false, message: '主题不存在' }
+      return { success: false, message: t('runtime.settings.themeNotFound') }
     }
 
     const duplicateTheme = customThemes.value.find(
       (theme) => theme.id !== themeId && theme.name === trimmedName
     )
     if (duplicateTheme) {
-      return { success: false, message: '已存在同名主题' }
+      return { success: false, message: t('runtime.settings.themeDuplicateName') }
     }
 
     targetTheme.name = trimmedName
     targetTheme.updatedAt = Date.now()
     await persistThemeStorage()
 
-    return { success: true, message: `已重命名为：${trimmedName}` }
+    return { success: true, message: t('runtime.settings.themeRenamed', { name: trimmedName }) }
   }
 
   // ========== 地址初始化与管理 ==========
@@ -706,7 +712,7 @@ export const useSettingsStore = defineStore('settings', () => {
   async function addFmoAddress(name: string, host: string, proto: string): Promise<ActionResult> {
     const endpoint = normalizeWebSocketEndpoint(host, proto)
     if (!isValidHostAddress(endpoint.host)) {
-      return { success: false, message: '请输入有效的IP地址或域名' }
+      return { success: false, message: t('runtime.settings.invalidHost') }
     }
 
     const exists = fmoAddressStorage.value.addresses.some((a) => {
@@ -714,7 +720,7 @@ export const useSettingsStore = defineStore('settings', () => {
       return current.host === endpoint.host && current.protocol === endpoint.protocol
     })
     if (exists) {
-      return { success: false, message: '该地址已存在' }
+      return { success: false, message: t('runtime.settings.addressDuplicate') }
     }
 
     const id = generateId()
@@ -745,7 +751,7 @@ export const useSettingsStore = defineStore('settings', () => {
     fmoAddressStorage.value.activeId = id
 
     await saveFmoSourceList(fmoAddressStorage.value)
-    return { success: true, message: '地址已添加', id, reconnect: true }
+    return { success: true, message: t('runtime.settings.addressAdded'), id, reconnect: true }
   }
 
   async function updateFmoAddress(
@@ -756,12 +762,12 @@ export const useSettingsStore = defineStore('settings', () => {
   ): Promise<ActionResult> {
     const index = fmoAddressStorage.value.addresses.findIndex((a) => a.id === id)
     if (index === -1) {
-      return { success: false, message: '地址不存在' }
+      return { success: false, message: t('runtime.settings.addressNotFound') }
     }
 
     const endpoint = normalizeWebSocketEndpoint(host, proto)
     if (!isValidHostAddress(endpoint.host)) {
-      return { success: false, message: '请输入有效的IP地址或域名' }
+      return { success: false, message: t('runtime.settings.invalidHost') }
     }
 
     const duplicate = fmoAddressStorage.value.addresses.some((a, i) => {
@@ -770,7 +776,7 @@ export const useSettingsStore = defineStore('settings', () => {
       return current.host === endpoint.host && current.protocol === endpoint.protocol
     })
     if (duplicate) {
-      return { success: false, message: '该地址已存在' }
+      return { success: false, message: t('runtime.settings.addressDuplicate') }
     }
 
     fmoAddressStorage.value.addresses[index] = {
@@ -781,13 +787,13 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     await saveFmoSourceList(fmoAddressStorage.value)
-    return { success: true, message: '地址已更新' }
+    return { success: true, message: t('runtime.settings.addressUpdated') }
   }
 
   async function deleteFmoAddress(id: string): Promise<ActionResult> {
     const index = fmoAddressStorage.value.addresses.findIndex((a) => a.id === id)
     if (index === -1) {
-      return { success: false, message: '地址不存在' }
+      return { success: false, message: t('runtime.settings.addressNotFound') }
     }
 
     const wasActive = fmoAddressStorage.value.activeId === id
@@ -808,13 +814,13 @@ export const useSettingsStore = defineStore('settings', () => {
 
     fmoAddressStorage.value.selectedIds = [...selectedAddressIds.value]
     await saveFmoSourceList(fmoAddressStorage.value)
-    return { success: true, message: '地址已删除', reconnect: wasActive }
+    return { success: true, message: t('runtime.settings.addressDeleted'), reconnect: wasActive }
   }
 
   async function selectFmoAddress(id: string): Promise<ActionResult> {
     const address = fmoAddressStorage.value.addresses.find((a) => a.id === id)
     if (!address) {
-      return { success: false, message: '地址不存在' }
+      return { success: false, message: t('runtime.settings.addressNotFound') }
     }
 
     const isConnected = await validateConnection(address.host, address.protocol)
@@ -843,16 +849,19 @@ export const useSettingsStore = defineStore('settings', () => {
       }
 
       await saveFmoSourceList(fmoAddressStorage.value)
-      return { success: true, message: '已切换到: ' + address.name, reconnect: true }
+      return {
+        success: true,
+        message: t('runtime.settings.switchedTo', { name: address.name }),
+        reconnect: true
+      }
     } else {
       if (isHttps && address.protocol === 'ws') {
         return {
           success: false,
-          message:
-            '连接失败。提示：HTTPS 网站无法直接连接局域网设备，请开启浏览器"不安全内容"访问权限，或选择 wss:// 协议。'
+          message: t('runtime.settings.connectFailedHttps')
         }
       } else {
-        return { success: false, message: '连接失败，请确认地址是否正确' }
+        return { success: false, message: t('runtime.settings.connectFailedCheck') }
       }
     }
   }
@@ -870,7 +879,7 @@ export const useSettingsStore = defineStore('settings', () => {
   async function refreshUserInfo(id: string): Promise<ActionResult> {
     const address = fmoAddressStorage.value.addresses.find((a) => a.id === id)
     if (!address) {
-      return { success: false, message: '地址不存在' }
+      return { success: false, message: t('runtime.settings.addressNotFound') }
     }
 
     try {
@@ -890,10 +899,10 @@ export const useSettingsStore = defineStore('settings', () => {
         }
         await saveFmoSourceList(fmoAddressStorage.value)
       }
-      return { success: true, message: '用户信息已更新' }
+      return { success: true, message: t('runtime.settings.userInfoUpdated') }
     } catch (err) {
       console.log('刷新用户信息失败:', err)
-      return { success: false, message: '获取用户信息失败' }
+      return { success: false, message: t('runtime.settings.userInfoFailed') }
     }
   }
 
@@ -912,7 +921,7 @@ export const useSettingsStore = defineStore('settings', () => {
   async function validateAndSaveFmoAddress(): Promise<ActionResult> {
     const address = fmoAddress.value
     if (!address) {
-      return { success: true, message: '设置已保存' }
+      return { success: true, message: t('runtime.settings.saved') }
     }
 
     const isConnected = await validateConnection(address, protocol.value)

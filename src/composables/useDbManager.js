@@ -136,7 +136,7 @@ export function useDbManager() {
       }
 
       if (validFiles.length === 0) {
-        error.value = '所选文件中没有有效的 .db/.zip 或 .adi/.adif 文件'
+        error.value = t('runtime.db.selectValidFiles')
         loading.value = false
         return false
       }
@@ -146,7 +146,7 @@ export function useDbManager() {
       const adifFiles = validFiles.filter((f) => f.name.toLowerCase().match(/\.(adi|adif)$/))
 
       if (dbFiles.length === 0 && adifFiles.length === 0) {
-        error.value = '所选文件中没有有效的数据文件'
+        error.value = t('runtime.db.noValidDataFiles')
         loading.value = false
         return false
       }
@@ -158,7 +158,7 @@ export function useDbManager() {
       loading.value = false
       return success
     } catch (err) {
-      error.value = `加载失败: ${err.message}`
+      error.value = t('runtime.db.loadFileFailed', { error: err.message })
       loading.value = false
       return false
     }

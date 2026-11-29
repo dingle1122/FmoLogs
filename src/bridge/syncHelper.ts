@@ -25,6 +25,7 @@ export interface SyncSkippedRecord {
 
 export interface SyncContext {
   currentFromCallsign?: string
+  sourceAddressId?: string
   statusCallback?: (msg: string) => void
   onFailed?: (rec: SyncFailedRecord) => void
   onSkipped?: (rec: SyncSkippedRecord) => void
@@ -181,7 +182,7 @@ export async function processSingleQsoItem(
     } else {
       await new Promise((r) => setTimeout(r, 100))
       const detailResponse = await client.getQsoDetail(item.logId)
-      qso = detailResponse.log
+      qso = detailResponse?.log ?? detailResponse
       if (qso && !validateDetailRecord(item, qso, nowSeconds, ctx)) qso = null
       if (qso) {
         const exists = await checkQsoExists(
@@ -194,7 +195,7 @@ export async function processSingleQsoItem(
     }
 
     if (qso) {
-      await ingestSingleFmoQso(qso)
+      await ingestSingleFmoQso(qso, { sourceAddressId: ctx.sourceAddressId })
     }
 
     return qso
@@ -311,7 +312,7 @@ export async function syncIncrementalForAddress(
           if (!exists) {
             await new Promise((r) => setTimeout(r, 100))
             const detailResponse = await client.getQsoDetail(item.logId)
-            qso = detailResponse.log
+            qso = detailResponse?.log ?? detailResponse
             if (qso && !validateDetailRecord(item, qso, nowSeconds, itemCtx)) qso = null
             const qsoCallsign = normalizeCallsign(qso?.fromCallsign)
             if (qso && qsoCallsign !== itemCtx.currentFromCallsign) qso = null
@@ -319,7 +320,7 @@ export async function syncIncrementalForAddress(
         } else {
           await new Promise((r) => setTimeout(r, 100))
           const detailResponse = await client.getQsoDetail(item.logId)
-          qso = detailResponse.log
+          qso = detailResponse?.log ?? detailResponse
           if (qso && !validateDetailRecord(item, qso, nowSeconds, itemCtx)) qso = null
           if (qso) {
             exists = await checkQsoExists(qso.fromCallsign, qso.timestamp, qso.toCallsign)
@@ -327,7 +328,7 @@ export async function syncIncrementalForAddress(
         }
 
         if (qso && !exists) {
-          await ingestSingleFmoQso(qso)
+          await ingestSingleFmoQso(qso, { sourceAddressId: ctx.sourceAddressId })
           totalSynced++
           statusCallback(
             t('runtime.sync.processedAdded', { processed: totalProcessed, synced: totalSynced })
@@ -400,19 +401,19 @@ async function syncFullViaWebSocketForAddress(
         if (expectedCallsign) {
           await new Promise((r) => setTimeout(r, 100))
           const detailResponse = await client.getQsoDetail(item.logId)
-          qso = detailResponse.log
+          qso = detailResponse?.log ?? detailResponse
           if (qso && !validateDetailRecord(item, qso, nowSeconds, ctx)) qso = null
           const qsoCallsign = normalizeCallsign(qso?.fromCallsign)
           if (qso && qsoCallsign !== expectedCallsign) qso = null
         } else {
           await new Promise((r) => setTimeout(r, 100))
           const detailResponse = await client.getQsoDetail(item.logId)
-          qso = detailResponse.log
+          qso = detailResponse?.log ?? detailResponse
           if (qso && !validateDetailRecord(item, qso, nowSeconds, ctx)) qso = null
         }
 
         if (qso) {
-          await ingestSingleFmoQso(qso)
+          await ingestSingleFmoQso(qso, { sourceAddressId: ctx.sourceAddressId })
           totalSynced++
           statusCallback(
             t('runtime.sync.processedSynced', { processed: totalProcessed, synced: totalSynced })

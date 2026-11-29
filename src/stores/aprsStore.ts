@@ -144,7 +144,7 @@ function serializeParams(p: AprsParams): Uint8Array {
 
 function deserializeParams(bytes: Uint8Array): AprsParams {
   if (bytes.length === 0 || bytes[0] !== 1) {
-    throw new Error('无效的参数数据')
+    throw new Error(t('runtime.aprs.invalidParams'))
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const decoder = new TextDecoder()
@@ -152,12 +152,12 @@ function deserializeParams(bytes: Uint8Array): AprsParams {
   const fields: string[] = []
   for (let i = 0; i < 4; i++) {
     if (offset + 4 > bytes.byteLength) {
-      throw new Error('无效的参数数据')
+      throw new Error(t('runtime.aprs.invalidParams'))
     }
     const len = view.getUint32(offset)
     offset += 4
     if (offset + len > bytes.byteLength) {
-      throw new Error('无效的参数数据')
+      throw new Error(t('runtime.aprs.invalidParams'))
     }
     fields.push(decoder.decode(bytes.slice(offset, offset + len)))
     offset += len
@@ -172,7 +172,7 @@ function deserializeParams(bytes: Uint8Array): AprsParams {
 
 async function compressGzip(bytes: Uint8Array): Promise<Uint8Array> {
   if (typeof CompressionStream === 'undefined') {
-    throw new Error('当前环境不支持 gzip 压缩')
+    throw new Error(t('runtime.aprs.gzipCompressUnsupported'))
   }
   const stream = bytesToBlob(bytes).stream().pipeThrough(new CompressionStream('gzip'))
   return await streamToUint8Array(stream)
@@ -180,7 +180,7 @@ async function compressGzip(bytes: Uint8Array): Promise<Uint8Array> {
 
 async function decompressGzip(bytes: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
-    throw new Error('当前环境不支持 gzip 解压')
+    throw new Error(t('runtime.aprs.gzipDecompressUnsupported'))
   }
   const stream = bytesToBlob(bytes).stream().pipeThrough(new DecompressionStream('gzip'))
   return await streamToUint8Array(stream)
@@ -225,7 +225,7 @@ export const useAprsStore = defineStore('aprs', () => {
   const ws = ref<WebSocket | null>(null)
   const wsConnected = ref(false)
   const wsConnecting = ref(false)
-  const statusMessage = ref('未连接')
+  const statusMessage = ref(t('runtime.aprs.disconnected'))
   const statusType = ref<'info' | 'success'>('info')
   const history = ref<HistoryRecord[]>([])
   const sending = ref(false)
@@ -293,14 +293,14 @@ export const useAprsStore = defineStore('aprs', () => {
   function connectWebSocket(testOnly = false): Promise<void> {
     const serverUrl = currentServerUrl.value
     if (!serverUrl) {
-      statusMessage.value = '请先选择服务器'
+      statusMessage.value = t('runtime.aprs.selectServerFirst')
       statusType.value = 'info'
-      return Promise.reject(new Error('请先选择服务器'))
+      return Promise.reject(new Error(t('runtime.aprs.selectServerFirst')))
     }
     if (ws.value && ws.value.readyState === WebSocket.OPEN) {
       if (testOnly) {
         disconnectWebSocket()
-        statusMessage.value = '测试成功'
+        statusMessage.value = t('runtime.aprs.testSuccess')
         statusType.value = 'success'
         return Promise.resolve()
       } else {
@@ -319,14 +319,14 @@ export const useAprsStore = defineStore('aprs', () => {
             resolve()
           } else if (!wsConnecting.value) {
             clearInterval(timer)
-            reject(new Error('连接失败'))
+            reject(new Error(t('runtime.aprs.connectFailedSimple')))
           }
         }, 100)
       })
     }
 
     wsConnecting.value = true
-    statusMessage.value = '正在连接...'
+    statusMessage.value = t('runtime.aprs.connecting')
     statusType.value = 'info'
 
     return new Promise((resolve, reject) => {
@@ -334,7 +334,7 @@ export const useAprsStore = defineStore('aprs', () => {
         ws.value = new WebSocket(serverUrl)
       } catch (err: any) {
         wsConnecting.value = false
-        statusMessage.value = `连接失败: ${err?.message || err}`
+        statusMessage.value = t('runtime.aprs.connectFailed', { error: err?.message || err })
         statusType.value = 'info'
         reject(err)
         return
@@ -343,7 +343,7 @@ export const useAprsStore = defineStore('aprs', () => {
         wsConnecting.value = false
         wsConnected.value = true
         if (testOnly) {
-          statusMessage.value = '测试成功'
+          statusMessage.value = t('runtime.aprs.testSuccess')
           statusType.value = 'success'
           setTimeout(() => {
             if (ws.value) {
@@ -353,7 +353,7 @@ export const useAprsStore = defineStore('aprs', () => {
           }, 500)
           resolve()
         } else {
-          statusMessage.value = '已连接'
+          statusMessage.value = t('runtime.aprs.connected')
           statusType.value = 'success'
           resetAutoDisconnectTimer()
           resolve()
@@ -364,7 +364,7 @@ export const useAprsStore = defineStore('aprs', () => {
         clearAutoDisconnectTimer()
         if (!testOnly && statusType.value !== 'success') {
           wsConnected.value = false
-          statusMessage.value = '连接已断开'
+          statusMessage.value = t('runtime.aprs.connectionClosed')
           statusType.value = 'info'
         }
       }
@@ -372,9 +372,9 @@ export const useAprsStore = defineStore('aprs', () => {
         wsConnecting.value = false
         wsConnected.value = false
         clearAutoDisconnectTimer()
-        statusMessage.value = '连接错误'
+        statusMessage.value = t('runtime.aprs.connectionError')
         statusType.value = 'info'
-        reject(new Error('连接错误'))
+        reject(new Error(t('runtime.aprs.connectionError')))
       }
       ws.value.onmessage = (event) => {
         try {
@@ -504,7 +504,7 @@ export const useAprsStore = defineStore('aprs', () => {
       // Web：按需连 WebSocket 中转
       await connectWebSocket()
       if (!ws.value || ws.value.readyState !== WebSocket.OPEN) {
-        throw new Error('WebSocket 未连接')
+        throw new Error(t('runtime.aprs.wsNotConnected'))
       }
       const request = {
         type: 'send',
@@ -515,12 +515,12 @@ export const useAprsStore = defineStore('aprs', () => {
         waitAck: 20
       }
       ws.value.send(JSON.stringify(request))
-      statusMessage.value = `正在发送 ${action} 指令...`
+      statusMessage.value = t('runtime.aprs.sendingCommand', { action })
       statusType.value = 'info'
       resetAutoDisconnectTimer()
     } catch (err: any) {
       sending.value = false
-      statusMessage.value = `错误: ${err.message}`
+      statusMessage.value = t('runtime.aprs.errorPrefix', { error: err.message })
       statusType.value = 'info'
     }
   }

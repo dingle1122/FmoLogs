@@ -334,7 +334,7 @@ export const useLocationStore = defineStore('location', () => {
     if (isFetchingFmo.value) return false
     const client = createClient()
     if (!client) {
-      lastReportResult.value = '未配置 FMO 地址'
+      lastReportResult.value = t('runtime.location.noAddress')
       return false
     }
     isFetchingFmo.value = true
@@ -362,7 +362,7 @@ export const useLocationStore = defineStore('location', () => {
     }
     isManualReporting.value = true
     reportingPhase.value = 'locating'
-    lastReportResult.value = '正在获取定位…'
+    lastReportResult.value = t('runtime.location.gettingGps')
 
     try {
       const platform = getPlatform()
@@ -373,7 +373,7 @@ export const useLocationStore = defineStore('location', () => {
       lastCheckTime.value = checkTime
 
       if (!rawPos) {
-        lastReportResult.value = '获取 GPS 定位失败'
+        lastReportResult.value = t('runtime.location.gpsFailed')
         return false
       }
 
@@ -382,7 +382,10 @@ export const useLocationStore = defineStore('location', () => {
 
       // --- 精度门限检查 ---
       if (rawPos.accuracy > ACCURACY_THRESHOLD) {
-        lastReportResult.value = `GPS 精度不足 (${rawPos.accuracy.toFixed(0)}m > ${ACCURACY_THRESHOLD}m)`
+        lastReportResult.value = t('runtime.location.lowAccuracy', {
+          accuracy: rawPos.accuracy.toFixed(0),
+          threshold: ACCURACY_THRESHOLD
+        })
         return false
       }
 
@@ -395,31 +398,36 @@ export const useLocationStore = defineStore('location', () => {
           if (dtSec > 0) {
             const speed = dist / dtSec
             if (speed > MAX_REASONABLE_SPEED) {
-              lastReportResult.value = `速度异常 (${speed.toFixed(1)} m/s)，疑似漂移，跳过上报`
+              lastReportResult.value = t('runtime.location.abnormalSpeed', {
+                speed: speed.toFixed(1)
+              })
               return false
             }
           }
         }
         if (dist < DRIFT_THRESHOLD) {
-          lastReportResult.value = `位置未变化 (偏移 ${dist.toFixed(1)}m < ${DRIFT_THRESHOLD}m)，跳过上报`
+          lastReportResult.value = t('runtime.location.unchangedPos', {
+            dist: dist.toFixed(1),
+            threshold: DRIFT_THRESHOLD
+          })
           return true
         }
       }
 
       // 阶段 2：上报到 FMO
       reportingPhase.value = 'reporting'
-      lastReportResult.value = '正在上报至 FMO…'
+      lastReportResult.value = t('runtime.location.reportingToFmo')
 
       const client = createClient()
       if (!client) {
-        lastReportResult.value = '未配置 FMO 地址'
+        lastReportResult.value = t('runtime.location.noAddress')
         return false
       }
       try {
         await client.setCoordinate(rawPos.latitude, rawPos.longitude)
         lastReportTime.value = checkTime
         lastReportedPos.value = { lat: rawPos.latitude, lng: rawPos.longitude }
-        lastReportResult.value = `上报成功 (${checkTime})`
+        lastReportResult.value = t('runtime.location.reportSuccessTime', { time: checkTime })
 
         // 阶段 3：等 FMO 回执（不阻塞 reportLocation 返回，但更新 UI 状态）
         reportingPhase.value = 'awaiting'
@@ -434,7 +442,10 @@ export const useLocationStore = defineStore('location', () => {
         }, 5000)
         return true
       } catch (err: any) {
-        lastReportResult.value = `上报失败 (${formatNow()}): ${err?.message || String(err)}`
+        lastReportResult.value = t('runtime.location.reportFailedTime', {
+          time: formatNow(),
+          error: err?.message || String(err)
+        })
         return false
       } finally {
         // 持久化连接由连接池托管，无需关闭
@@ -455,7 +466,7 @@ export const useLocationStore = defineStore('location', () => {
     if (!permissionGranted.value) {
       await checkPermission()
       if (!permissionGranted.value) {
-        lastReportResult.value = '未授予定位权限'
+        lastReportResult.value = t('runtime.location.noPermission')
         return false
       }
     }
@@ -502,8 +513,10 @@ export const useLocationStore = defineStore('location', () => {
     // 启动前台服务（原生侧接管定时上报 + 通知栏管理）
     try {
       await getPlatform().location.startForegroundService(
-        'FMO 位置上报中',
-        `间隔 ${formatInterval(intervalSeconds.value)}，等待首次上报`,
+        t('runtime.location.foregroundTitle'),
+        t('runtime.location.foregroundWaiting', {
+          interval: formatInterval(intervalSeconds.value)
+        }),
         intervalSeconds.value
       )
     } catch (e) {

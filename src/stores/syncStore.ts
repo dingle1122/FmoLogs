@@ -255,7 +255,8 @@ export const useSyncStore = defineStore('sync', () => {
 
       // 使用静默上下文，不更新UI状态
       const innerCtx = buildSilentSyncContext({
-        currentFromCallsign: expectedCallsign
+        currentFromCallsign: expectedCallsign,
+        sourceAddressId: addressId
       })
       for (const item of list) {
         if (isAborted) break
@@ -305,7 +306,8 @@ export const useSyncStore = defineStore('sync', () => {
         client,
         1,
         buildSilentSyncContext({
-          currentFromCallsign: expectedCallsign
+          currentFromCallsign: expectedCallsign,
+          sourceAddressId: addressId
         })
       )
 
@@ -598,6 +600,7 @@ export const useSyncStore = defineStore('sync', () => {
           }
           const innerCtx = buildSyncContext({
             currentFromCallsign: expectedCallsign,
+            sourceAddressId: address.id,
             statusCallback: (msg) => {
               syncStatus.value = `${label}: ${msg}`
             }
