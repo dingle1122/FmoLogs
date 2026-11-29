@@ -58,6 +58,14 @@ export interface RealtimeHistoryEvent {
   timestamp: number
 }
 
+export interface RealtimeStationImportEvent {
+  sourceId: string
+  code?: number
+  data?: unknown
+  timestamp: number
+  raw?: unknown
+}
+
 export interface CoreEventMap {
   'qso:changed': QsoChangedEvent
   'connection:state': ConnectionSnapshot
@@ -65,6 +73,7 @@ export interface CoreEventMap {
   'sync:finished': SyncFinishedEvent
   'realtime:speaking': RealtimeSpeakingEvent
   'realtime:station': RealtimeStationEvent
+  'realtime:stationImport': RealtimeStationImportEvent
   'realtime:messageSummary': RealtimeMessageSummaryEvent
   'realtime:history': RealtimeHistoryEvent
 }

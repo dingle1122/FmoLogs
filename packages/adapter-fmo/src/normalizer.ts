@@ -98,6 +98,7 @@ export function normalizeFmoHost(host: string): string {
   return host
     .trim()
     .replace(/^(https?|wss?):\/\//i, '')
+    .replace(/\/(ws|events|audio)\/?$/i, '')
     .replace(/\/+$/, '')
 }
 

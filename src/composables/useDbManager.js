@@ -36,7 +36,7 @@ export function useDbManager() {
 
     for (const file of files) {
       const name = file.name.toLowerCase()
-      if (name.endsWith('.db')) dbFiles.push(file)
+      if (name.endsWith('.db') || name.endsWith('.zip')) dbFiles.push(file)
       else if (name.endsWith('.adi') || name.endsWith('.adif')) adifFiles.push(file)
     }
 

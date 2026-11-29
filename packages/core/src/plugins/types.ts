@@ -132,6 +132,14 @@ export type SourceRealtimeEvent =
       name: string
       timestamp: number
     }
+  | {
+      kind: 'stationImport'
+      sourceId: string
+      code?: number
+      data?: unknown
+      timestamp: number
+      raw?: unknown
+    }
 
 export interface SourceBackupProgress {
   phase: 'starting' | 'exporting' | 'downloading' | 'completed' | 'error'

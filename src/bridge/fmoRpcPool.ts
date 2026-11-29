@@ -169,17 +169,20 @@ export async function downloadFmoBackupToFile(
   addressOrUrl: string,
   fallbackProtocol = 'ws',
   onProgress?: (state: BackupProgressState) => void
-): Promise<{ mode: 'legacy' | 'async'; filename: string; saved: boolean }> {
+): Promise<{ mode: 'legacy' | 'async'; filename: string; saved: boolean; displayPath?: string }> {
   const downloaded = await downloadFmoBackupBinary(addressOrUrl, fallbackProtocol, onProgress)
   const filename = downloaded.filename || `fmo-backup-${Date.now()}.db`
   const mimeType = filename.toLowerCase().endsWith('.zip')
     ? 'application/zip'
     : 'application/octet-stream'
-  await getBridge().engine.hooks.saveFile(filename, downloaded.data, mimeType)
+  const saved = (await getBridge().engine.hooks.saveFile(filename, downloaded.data, mimeType)) as
+    | { displayPath?: string }
+    | undefined
   return {
     mode: downloaded.mode,
     filename,
-    saved: true
+    saved: true,
+    displayPath: saved?.displayPath
   }
 }
 

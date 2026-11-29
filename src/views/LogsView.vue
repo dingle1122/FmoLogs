@@ -112,10 +112,8 @@ function getTodayDateStr() {
   return `${y}-${m}-${day}`
 }
 
-function getWeekStartDateStr() {
-  const d = new Date()
-  const dayOfWeek = d.getUTCDay() || 7
-  d.setUTCDate(d.getUTCDate() - dayOfWeek + 1)
+function getLast7DaysStartDateStr() {
+  const d = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000)
   const y = d.getUTCFullYear()
   const m = String(d.getUTCMonth() + 1).padStart(2, '0')
   const day = String(d.getUTCDate()).padStart(2, '0')
@@ -163,9 +161,9 @@ function onQuickFilter(type) {
   if (activeQuickFilter.value === 'today') {
     dq.filterDate.value = getTodayDateStr()
   } else if (activeQuickFilter.value === 'week') {
-    dq.filterDate.value = getWeekStartDateStr()
+    dq.filterDate.value = { start: getLast7DaysStartDateStr(), end: getTodayDateStr() }
   } else if (activeQuickFilter.value === 'month') {
-    dq.filterDate.value = getMonthStartDateStr()
+    dq.filterDate.value = { start: getMonthStartDateStr(), end: getTodayDateStr() }
   } else {
     dq.filterDate.value = null
   }

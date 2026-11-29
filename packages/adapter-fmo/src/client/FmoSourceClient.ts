@@ -95,6 +95,14 @@ export type FmoRealtimeEvent =
       name: string
       timestamp: number
     }
+  | {
+      kind: 'stationImport'
+      sourceId: string
+      code?: number
+      data?: unknown
+      timestamp: number
+      raw?: unknown
+    }
 
 interface QueuedRpcTask {
   type: string
@@ -737,6 +745,13 @@ export class FmoSourceClient implements ISourceClient {
     for (const entry of connections) {
       if (!entry || entry.addressId !== this.sourceId) continue
 
+      if (typeof entry.status === 'string') {
+        if (entry.status === 'connected') this.setStatus('connected')
+        else if (entry.status === 'reconnecting') this.setStatus('reconnecting')
+        else if (entry.status === 'connecting') this.setStatus('connecting')
+        else if (entry.status === 'disconnected') this.setStatus('disconnected')
+      }
+
       if (entry.serverInfo && (entry.serverInfo.uid || entry.serverInfo.name)) {
         this.emitRealtime({
           kind: 'station',
@@ -940,6 +955,15 @@ export class FmoSourceClient implements ISourceClient {
           percent: Number(d.percent ?? 0),
           error: Boolean(d.error),
           timestamp: now
+        })
+      } else if (msg.type === 'station' && msg.subType === 'import') {
+        this.emitRealtime({
+          kind: 'stationImport',
+          sourceId: this.sourceId,
+          code: typeof msg.code === 'number' ? msg.code : undefined,
+          data: msg.data,
+          timestamp: now,
+          raw: msg
         })
       } else if (msg.type === 'message' && msg.subType === 'summary') {
         const d = msg.data ?? {}

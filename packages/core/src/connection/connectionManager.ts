@@ -10,11 +10,13 @@ interface ManagedClientEntry {
 }
 
 function buildConfigSignature(source: SourceConfig): string {
+  const cfg = source.config ?? {}
+  const connectionCfg =
+    typeof cfg.host === 'string' ? { host: cfg.host, protocol: cfg.protocol ?? 'ws' } : cfg
   return JSON.stringify({
     type: source.type,
     enabled: source.enabled,
-    uid: source.uid ?? null,
-    config: source.config
+    config: connectionCfg
   })
 }
 

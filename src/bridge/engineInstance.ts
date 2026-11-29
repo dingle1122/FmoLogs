@@ -148,10 +148,19 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
             .filter(
               (item: any) => item && typeof item.callsign === 'string' && item.callsign.trim()
             )
-            .map((item: any) => ({
-              callsign: item.callsign.trim().toUpperCase(),
-              utcTime: Number(item.utcTime) || Math.floor(ev.timestamp / 1000)
-            }))
+            .map((item: any) => {
+              const rawTs = Number(item.utcTime ?? item.startTime ?? item.endTime ?? 0)
+              const utcSec =
+                Number.isFinite(rawTs) && rawTs > 0
+                  ? rawTs >= 1e12
+                    ? Math.floor(rawTs / 1000)
+                    : Math.floor(rawTs)
+                  : Math.floor(ev.timestamp / 1000)
+              return {
+                callsign: item.callsign.trim().toUpperCase(),
+                utcTime: utcSec
+              }
+            })
           engine.events.emit('realtime:history', {
             sourceId: ev.sourceId,
             items: rawHistoryItems,
@@ -163,6 +172,14 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
             uid: ev.uid,
             name: ev.name,
             timestamp: ev.timestamp
+          })
+        } else if (ev.kind === 'stationImport') {
+          engine.events.emit('realtime:stationImport', {
+            sourceId: ev.sourceId,
+            code: ev.code,
+            data: ev.data,
+            timestamp: ev.timestamp,
+            raw: ev.raw
           })
         } else if (ev.kind === 'messageSummary') {
           engine.events.emit('realtime:messageSummary', {
@@ -226,15 +243,35 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
         })
       : () => {}
 
+  let activeRealtimeSources: SourceConfig[] | null = null
+
   async function syncRealtimeSources(list: SourceConfig[]): Promise<void> {
+    activeRealtimeSources = list
     await engine.connections.syncSources(list)
     wireFmoRealtimeClients()
+    for (const src of list) {
+      if (!src.enabled) continue
+      const client = engine.connections.getClient(src.id)
+      if (!client) continue
+      const status = client.getState().status
+      if (status === 'idle' || status === 'disconnected') {
+        void client.connect().catch((err) => {
+          console.warn(`[Bridge] connect realtime source "${src.id}" failed:`, err)
+        })
+      }
+    }
   }
 
   async function refreshSources(): Promise<SourceConfig[]> {
     const list = await engine.listSources()
     sources.value = list
-    await syncRealtimeSources(list)
+    if (activeRealtimeSources !== null) {
+      // 保留 speakingStore 正在托管的实时连接列表（如 single 或多选集合），避免刷新配置时误销毁连接
+      await syncRealtimeSources(activeRealtimeSources)
+    } else {
+      await engine.connections.syncSources(list)
+      wireFmoRealtimeClients()
+    }
     await viewScope.reconcileWithSources(list)
     return list
   }

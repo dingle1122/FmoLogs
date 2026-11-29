@@ -203,11 +203,10 @@ export async function importFmoBackupFiles(
 
 export async function importFmoBackupPayload(
   backupFile: Uint8Array | File | { name?: string; data: Uint8Array },
-  onProgress?: ((p: { current: number; total: number }) => void) | null,
+  onProgress?: ((p: { callsign?: string; current: number; total: number }) => void) | null,
   _options?: Record<string, unknown>
 ): Promise<{ totalRecords: number; callsigns: string[] }> {
   const bridge = await ensureBridge()
-  if (onProgress) onProgress({ current: 1, total: 1 })
   const bytes =
     backupFile instanceof Uint8Array
       ? backupFile
@@ -215,6 +214,7 @@ export async function importFmoBackupPayload(
         ? backupFile.data
         : new Uint8Array(await (backupFile as File).arrayBuffer())
   const fileName = backupFile instanceof Uint8Array ? 'backup.zip' : backupFile.name || 'backup.zip'
+  if (onProgress) onProgress({ callsign: fileName, current: 1, total: 1 })
   const res = await bridge.engine.importData('fmo-backup', bytes, {
     importerOptions: { fileName }
   })
@@ -361,7 +361,7 @@ export async function queryQsoRecordsPage(
   pageSize = 20,
   searchKeyword = '',
   fromCallsign?: string | string[] | null,
-  filterDate?: string | null
+  filterDate?: string | { start?: string; end?: string } | null
 ) {
   const columns = [
     'dailyIndex',
@@ -376,11 +376,22 @@ export async function queryQsoRecordsPage(
     return { data: [] as QsoViewRow[], total: 0, page, pageSize, totalPages: 0, columns }
   }
 
+  let startUtcDate: string | undefined
+  let endUtcDate: string | undefined
+  if (typeof filterDate === 'string' && filterDate.trim()) {
+    startUtcDate = filterDate.trim()
+    endUtcDate = filterDate.trim()
+  } else if (filterDate && typeof filterDate === 'object') {
+    startUtcDate = filterDate.start || undefined
+    endUtcDate = filterDate.end || undefined
+  }
+
   const bridge = await ensureBridge()
   const res = await bridge.engine.queryPage({
     fromCallsigns: toCallsignList(fromCallsign),
     keyword: searchKeyword ? searchKeyword.trim() : undefined,
-    startUtcDate: filterDate || undefined,
+    startUtcDate,
+    endUtcDate,
     page,
     pageSize
   })
@@ -467,15 +478,12 @@ export async function checkQsoExists(
   if (!fromCs || !toCs || !timestamp) return false
   const bridge = await ensureBridge()
   const utcDate = formatUtcDate(timestamp)
-  const res = await bridge.engine.queryPage({
+  const list = await bridge.engine.listByCallsign(toCs, {
     fromCallsigns: [fromCs],
-    keyword: toCs,
     startUtcDate: utcDate,
-    endUtcDate: utcDate,
-    page: 1,
-    pageSize: 50
+    endUtcDate: utcDate
   })
-  return res.items.some((r) => r.toCallsign === toCs && r.utcDate === utcDate)
+  return list.some((r) => r.toCallsign === toCs && r.utcDate === utcDate)
 }
 
 export async function ingestSingleFmoQso(record: Record<string, any>): Promise<boolean> {

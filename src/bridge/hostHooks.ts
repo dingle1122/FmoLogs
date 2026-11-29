@@ -168,7 +168,7 @@ function base64ToUint8(base64: string): Uint8Array {
 async function saveFileOnNativeAndroid(
   filename: string,
   data: Uint8Array | string
-): Promise<{ filename: string; uri?: string }> {
+): Promise<{ filename: string; uri?: string; displayPath?: string }> {
   const path = `FmoLogs/${filename}`
   if (typeof data === 'string') {
     await Filesystem.writeFile({
@@ -192,7 +192,7 @@ async function saveFileOnNativeAndroid(
   } catch {
     /* ignore user cancel */
   }
-  return { filename, uri }
+  return { filename, uri, displayPath: `Documents/${path}` }
 }
 
 async function nativeHttpFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

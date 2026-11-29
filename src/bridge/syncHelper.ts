@@ -172,7 +172,7 @@ export async function processSingleQsoItem(
       if (!exists) {
         await new Promise((r) => setTimeout(r, 100))
         const detailResponse = await client.getQsoDetail(item.logId)
-        qso = detailResponse.log
+        qso = detailResponse?.log ?? detailResponse
         if (qso && !validateDetailRecord(item, qso, nowSeconds, ctx)) qso = null
         const qsoCallsign = normalizeCallsign(qso?.fromCallsign)
         if (qso && qsoCallsign !== currentFromCallsign) qso = null

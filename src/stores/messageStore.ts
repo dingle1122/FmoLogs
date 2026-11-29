@@ -79,7 +79,7 @@ export const useMessageStore = defineStore('message', () => {
 
   function handleNewMessageSummary(data: any) {
     const summary: MessageSummary = {
-      messageId: data.messageId || data.id,
+      messageId: data.messageId ?? data.id,
       from: data.from || data.callsign,
       timestamp: data.timestamp,
       isRead: data.isRead === true || data.isRead === 1
@@ -121,7 +121,7 @@ export const useMessageStore = defineStore('message', () => {
         messageList.value.push(...newItems)
       }
       nextAnchorId.value = result.nextAnchorId || 0
-      hasMore.value = result.nextAnchorId !== 0
+      hasMore.value = nextAnchorId.value !== 0
     }
     return result
   }

@@ -265,9 +265,14 @@ import {
 } from '../composables/useModalBackHandler'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'
-import { exportQsoToDb, exportQsoToFmoZip, exportQsoToAdif, getFmoStationControl } from '@/bridge'
+import {
+  exportQsoToDb,
+  exportQsoToFmoZip,
+  exportQsoToAdif,
+  getBridge,
+  getFmoStationControl
+} from '@/bridge'
 import { normalizeHost } from '../utils/urlUtils'
-import { getPlatform } from '../platform'
 import { t } from '@/i18n'
 import { useNavigation } from '@/bridge'
 import { useMessageStore } from '../stores/messageStore'
@@ -767,7 +772,6 @@ async function fetchAllStations() {
     return null
   } finally {
     stationListLoading.value = false
-    client.close()
   }
 }
 
@@ -846,18 +850,13 @@ function createStationImportEventWaiter(addressId, timeout = 25000) {
     cleanup()
     resolveResult(data)
   }
-  const events = getPlatform().events
-  unsubscribeMessage = events.onMessage((receivedAddressId, rawData) => {
-    if (receivedAddressId !== addressId) return
-    try {
-      const message = JSON.parse(rawData)
-      if (message?.type === 'station' && message?.subType === 'import') succeed(message.data || {})
-    } catch {
-      // 非目标事件格式忽略
-    }
+  const engineEvents = getBridge().engine.events
+  unsubscribeMessage = engineEvents.on('realtime:stationImport', (ev) => {
+    if (ev.sourceId !== addressId) return
+    succeed(ev.data || {})
   })
-  unsubscribeStatus = events.onStatus((receivedAddressId, status) => {
-    if (receivedAddressId === addressId && status === 'connected') resolveReady()
+  unsubscribeStatus = engineEvents.on('connection:state', (snap) => {
+    if (snap.sourceId === addressId && snap.status === 'connected') resolveReady()
   })
   const timer = setTimeout(() => fail(new Error(t('realtime.station.importErrTimeout'))), timeout)
 
@@ -895,7 +894,6 @@ async function handleImportStation(station) {
     stationImport.value.failed = true
     stationImport.value.error = t('realtime.station.importErrEventNotReady')
     closeStationImportAfter(5000)
-    client.close()
     stationBusy.value = false
     return
   }

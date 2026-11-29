@@ -204,11 +204,6 @@ export const useSyncStore = defineStore('sync', () => {
 
     const callsigns: string[] = await queryAvailableFromCallsigns()
 
-    if (wasEmpty && syncedCount > 0) {
-      // v2: 响应式更新，不再整页 reload
-      return { callsigns, wasEmpty: true }
-    }
-
     if (message) {
       showAutoSyncMessage(message)
     }

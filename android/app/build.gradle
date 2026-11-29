@@ -46,7 +46,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
         // 只打包中文资源，减少 APK 体积
-        resConfigs "zh"
+        resConfigs "zh", "en"
     }
     signingConfigs {
         release {

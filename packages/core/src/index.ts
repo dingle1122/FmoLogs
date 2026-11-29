@@ -62,6 +62,7 @@ export {
   type RealtimeMessageSummaryEvent,
   type RealtimeSpeakingEvent,
   type RealtimeStationEvent,
+  type RealtimeStationImportEvent,
   type SyncFinishedEvent,
   type SyncProgressEvent
 } from './engine/eventBus'
