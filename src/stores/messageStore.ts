@@ -9,14 +9,6 @@ interface MessageSummary {
   isRead: boolean
 }
 
-interface RequestItem {
-  subType: string
-  data: any
-  resolve: (v: any) => void
-  reject: (e: any) => void
-  timeoutId?: any
-}
-
 /**
  * 消息 store（替代 services/messageService.js 的单例实例）。
  *
@@ -29,6 +21,15 @@ interface RequestItem {
  * 设计保持与原 MessageService 类的方法签名一致，services/messageService.js
  * 将降级为薄 facade 以保持所有现有调用点（MainLayout.vue / MessageView.vue）零修改。
  */
+export function validateCallsign(callsign: string): boolean {
+  return /^[A-Z0-9]{1,15}$/.test(callsign)
+}
+
+export function validateSSID(ssid: string | number): boolean {
+  const num = parseInt(String(ssid), 10)
+  return !Number.isNaN(num) && num >= 1 && num <= 15
+}
+
 export const useMessageStore = defineStore('message', () => {
   // ========== state ==========
   const connected = ref(false)
@@ -38,15 +39,6 @@ export const useMessageStore = defineStore('message', () => {
   const nextAnchorId = ref(0)
 
   // ========== 非响应式运行时 ==========
-  let socket: WebSocket | null = null
-  let connectPromise: Promise<void> | null = null
-  let fmoAddress: string | null = null
-  let protocol: string | null = null
-
-  const requestQueue: RequestItem[] = []
-  let currentRequest: RequestItem | null = null
-  const requestTimeout = 5000
-
   const subscribers = new Map<string, Set<(data: any) => void>>()
 
   // ========== 事件 ==========
@@ -72,8 +64,6 @@ export const useMessageStore = defineStore('message', () => {
 
   // ========== WebSocket（复用全局持久化 FMO RPC 连接池） ==========
   async function connect(addr: string, proto: string): Promise<void> {
-    fmoAddress = addr
-    protocol = proto
     const ok = await ensureFmoRpcConnected(addr, proto)
     connected.value = ok
     emit('onDeviceStatusChange', { status: ok ? 'connected' : 'error' })
@@ -84,20 +74,7 @@ export const useMessageStore = defineStore('message', () => {
 
   function disconnect() {
     connected.value = false
-    clearQueue()
-  }
-
-  function handleWebSocketMessage(msg: any) {
-    console.log('[MessageStore] 收到消息:', msg)
-    if (msg.type === 'message') {
-      if (msg.subType === 'summary') {
-        handleNewMessageSummary(msg.data)
-      } else if (msg.subType === 'ack') {
-        emit('ack', msg.data)
-      } else if (typeof msg.subType === 'string' && msg.subType.endsWith('Response')) {
-        handleResponse(msg)
-      }
-    }
+    busy.value = false
   }
 
   function handleNewMessageSummary(data: any) {
@@ -112,59 +89,6 @@ export const useMessageStore = defineStore('message', () => {
       messageList.value.splice(0, 0, summary)
       emit('newMessage', summary)
     }
-  }
-
-  function handleResponse(msg: any) {
-    if (!currentRequest) return
-
-    const { subType, data, code } = msg
-    const requestSubType = currentRequest.subType
-
-    const responseMap: Record<string, string> = {
-      getListResponse: 'getList',
-      getDetailResponse: 'getDetail',
-      setReadResponse: 'setRead',
-      sendResponse: 'send',
-      deleteItemResponse: 'deleteItem',
-      deleteAllResponse: 'deleteAll'
-    }
-
-    if (responseMap[subType] !== requestSubType) return
-
-    if (currentRequest.timeoutId) {
-      clearTimeout(currentRequest.timeoutId)
-    }
-
-    const isSuccess = code === 0
-    let resultData: any
-    if (requestSubType === 'getDetail' && data && data.message) {
-      resultData = { ...data.message, status: isSuccess ? 'success' : 'error' }
-    } else {
-      resultData = { ...data, status: isSuccess ? 'success' : 'error' }
-    }
-
-    currentRequest.resolve(resultData)
-    emit(requestSubType, resultData)
-
-    currentRequest = null
-    busy.value = false
-    processQueue()
-  }
-
-  function sendRequest(subType: string, data: any) {
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
-      return
-    }
-    const request = { type: 'message', subType, data }
-    console.log('[MessageStore] 发送请求:', request)
-    socket.send(JSON.stringify(request))
-  }
-
-  function queueRequest(subType: string, data: any): Promise<any> {
-    return new Promise((resolve, reject) => {
-      requestQueue.push({ subType, data, resolve, reject })
-      processQueue()
-    })
   }
 
   async function requestWithConnection(addr: string, proto: string, subType: string, data: any) {
@@ -183,65 +107,23 @@ export const useMessageStore = defineStore('message', () => {
     }
   }
 
-  function processQueue() {
-    if (busy.value || requestQueue.length === 0) return
-    if (!connected.value) return
-
-    busy.value = true
-    currentRequest = requestQueue.shift()!
-
-    currentRequest.timeoutId = setTimeout(() => {
-      if (currentRequest) {
-        const result = { status: 'timeout', subType: currentRequest.subType }
-        currentRequest.resolve(result)
-        emit(currentRequest.subType, result)
-        currentRequest = null
-        busy.value = false
-        processQueue()
-      }
-    }, requestTimeout)
-
-    sendRequest(currentRequest.subType, currentRequest.data)
-  }
-
-  function clearQueue() {
-    if (currentRequest?.timeoutId) {
-      clearTimeout(currentRequest.timeoutId)
-    }
-    while (requestQueue.length > 0) {
-      const request = requestQueue.shift()!
-      request.reject(new Error('WebSocket 断开'))
-    }
-    currentRequest = null
-    busy.value = false
-  }
-
   // ========== API 方法 ==========
   async function getList(addr: string, proto: string, anchorId = 0, pageSize = 20) {
-    const shouldDisconnect = !connected.value
-    if (shouldDisconnect) {
-      await connect(addr, proto)
-    }
+    const result = await requestWithConnection(addr, proto, 'getList', { pageSize, anchorId })
 
-    try {
-      const result = await queueRequest('getList', { pageSize, anchorId })
-
-      if (result.status === 'success') {
-        const list: MessageSummary[] = result.list || []
-        if (anchorId === 0) {
-          messageList.value.splice(0, messageList.value.length, ...list)
-        } else {
-          const existingIds = new Set(messageList.value.map((m) => m.messageId))
-          const newItems = list.filter((m) => !existingIds.has(m.messageId))
-          messageList.value.push(...newItems)
-        }
-        nextAnchorId.value = result.nextAnchorId || 0
-        hasMore.value = result.nextAnchorId !== 0
+    if (result.status === 'success') {
+      const list: MessageSummary[] = result.list || []
+      if (anchorId === 0) {
+        messageList.value.splice(0, messageList.value.length, ...list)
+      } else {
+        const existingIds = new Set(messageList.value.map((m) => m.messageId))
+        const newItems = list.filter((m) => !existingIds.has(m.messageId))
+        messageList.value.push(...newItems)
       }
-      return result
-    } finally {
-      if (shouldDisconnect) disconnect()
+      nextAnchorId.value = result.nextAnchorId || 0
+      hasMore.value = result.nextAnchorId !== 0
     }
+    return result
   }
 
   function getDetail(addr: string, proto: string, messageId: string | number) {

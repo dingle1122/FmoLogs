@@ -70,10 +70,7 @@ export function useDataQuery() {
         oldFriendsResult.value = null
       } else if (currentQueryType.value === QueryTypes.OLD_FRIENDS) {
         // 全量加载老朋友数据，前端排序后再懒加载展示
-        const allData = await queryOldFriends(
-          oldFriendsSearchKeyword.value.trim(),
-          fromCallsign
-        )
+        const allData = await queryOldFriends(oldFriendsSearchKeyword.value.trim(), fromCallsign)
         oldFriendsAllData.value = allData
         oldFriendsDisplayCount.value = OLD_FRIENDS_PAGE_SIZE
         // 构建分页结构（首次展示 displayCount 条）
@@ -231,10 +228,7 @@ export function useCallsignRecords() {
   const highlightTimestamp = ref(null)
 
   async function loadCallsignRecords(selectedFromCallsign) {
-    callsignRecords.value = await queryCallsignHistory(
-      currentCallsign.value,
-      selectedFromCallsign
-    )
+    callsignRecords.value = await queryCallsignHistory(currentCallsign.value, selectedFromCallsign)
   }
 
   async function showCallsignRecordsModal(callsign, selectedFromCallsign, targetTimestamp = null) {

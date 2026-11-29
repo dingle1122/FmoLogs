@@ -29,13 +29,26 @@ export { createBridgeAppData, createPlatformKvStorage } from './appDataHost'
 export {
   disposeAllPooledFmoClients,
   disposePooledFmoClient,
+  downloadFmoBackupBinary,
+  downloadFmoBackupToFile,
   ensureFmoRpcConnected,
   getFmoDeviceConfig,
   getFmoMessaging,
   getFmoStationControl,
   getPooledFmoClient,
-  sendFmoRpc
+  sendFmoRpc,
+  type BackupProgressState
 } from './fmoRpcPool'
+export {
+  getDaysAgoTimestamp,
+  processSingleQsoItem,
+  syncFullForAddress,
+  syncIncrementalForAddress,
+  syncRecentData,
+  type SyncContext,
+  type SyncFailedRecord,
+  type SyncSkippedRecord
+} from './syncHelper'
 export {
   checkQsoExists,
   clearAllQsoRecords,

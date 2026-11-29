@@ -33,6 +33,7 @@ export interface BridgeContext {
   readonly speakingVersion: Ref<number>
   init(migratorOptions?: Omit<AutoMigratorOptions, 'onProgress'>): Promise<void>
   refreshSources(): Promise<SourceConfig[]>
+  syncRealtimeSources(list: SourceConfig[]): Promise<void>
   dispose(): Promise<void>
 }
 
@@ -143,6 +144,19 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
               void appData.speakingHistory.save(ev.sourceId, items, ev.timestamp).catch(() => {})
             }
           }
+          const rawHistoryItems = ev.items
+            .filter(
+              (item: any) => item && typeof item.callsign === 'string' && item.callsign.trim()
+            )
+            .map((item: any) => ({
+              callsign: item.callsign.trim().toUpperCase(),
+              utcTime: Number(item.utcTime) || Math.floor(ev.timestamp / 1000)
+            }))
+          engine.events.emit('realtime:history', {
+            sourceId: ev.sourceId,
+            items: rawHistoryItems,
+            timestamp: ev.timestamp
+          })
         } else if (ev.kind === 'station') {
           engine.events.emit('realtime:station', {
             sourceId: ev.sourceId,
@@ -212,11 +226,15 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
         })
       : () => {}
 
+  async function syncRealtimeSources(list: SourceConfig[]): Promise<void> {
+    await engine.connections.syncSources(list)
+    wireFmoRealtimeClients()
+  }
+
   async function refreshSources(): Promise<SourceConfig[]> {
     const list = await engine.listSources()
     sources.value = list
-    await engine.connections.syncSources(list)
-    wireFmoRealtimeClients()
+    await syncRealtimeSources(list)
     await viewScope.reconcileWithSources(list)
     return list
   }
@@ -307,6 +325,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
     speakingVersion,
     init,
     refreshSources,
+    syncRealtimeSources,
     dispose
   }
 }

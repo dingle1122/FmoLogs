@@ -10,7 +10,7 @@
 
     <!-- 过滤区域 -->
     <QuerySection
-      v-model:search-keyword="dataQuery.searchKeyword.value"
+      :search-keyword="dataQuery.searchKeyword.value"
       :filter-date="displayFilterDate"
       :current-query-type="'all'"
       :from-callsign="selectedFromCallsign"
@@ -129,44 +129,47 @@ function getMonthStartDateStr() {
   return `${y}-${m}-01`
 }
 
-function onSearchInput() {
+function getDataQuery() {
+  return props.dataQuery
+}
+
+function onSearchInput(val) {
+  const dq = getDataQuery()
+  if (typeof val === 'string') {
+    dq.searchKeyword.value = val
+  }
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
-    props.dataQuery.currentPage.value = 1
+    dq.currentPage.value = 1
     emit('execute-query')
   }, 300)
 }
 
-function onFilterDateChange() {
-  props.dataQuery.currentPage.value = 1
-  emit('execute-query')
-  // 手动改日期时清除快捷筛选状态
-  activeQuickFilter.value = ''
-}
-
 // DatePicker 手动选日期：同步到 pickerDate 和查询用的 filterDate
 function onPickerDateChange(val) {
+  const dq = getDataQuery()
   pickerDate.value = val
-  props.dataQuery.filterDate.value = val
+  dq.filterDate.value = val
   activeQuickFilter.value = ''
-  props.dataQuery.currentPage.value = 1
+  dq.currentPage.value = 1
   emit('execute-query')
 }
 
 function onQuickFilter(type) {
+  const dq = getDataQuery()
   activeQuickFilter.value = activeQuickFilter.value === type ? '' : type
   // 快捷筛选：设置查询日期但清空 DatePicker 显示，避免只展示开始日期的困惑
   pickerDate.value = null
   if (activeQuickFilter.value === 'today') {
-    props.dataQuery.filterDate.value = getTodayDateStr()
+    dq.filterDate.value = getTodayDateStr()
   } else if (activeQuickFilter.value === 'week') {
-    props.dataQuery.filterDate.value = getWeekStartDateStr()
+    dq.filterDate.value = getWeekStartDateStr()
   } else if (activeQuickFilter.value === 'month') {
-    props.dataQuery.filterDate.value = getMonthStartDateStr()
+    dq.filterDate.value = getMonthStartDateStr()
   } else {
-    props.dataQuery.filterDate.value = null
+    dq.filterDate.value = null
   }
-  props.dataQuery.currentPage.value = 1
+  dq.currentPage.value = 1
   emit('execute-query')
 }
 
@@ -188,11 +191,12 @@ async function handleLoadMore() {
 
 // 初始化时确保查询类型正确并重置分页
 onMounted(() => {
-  if (props.dataQuery.currentQueryType.value !== 'all') {
-    props.dataQuery.currentQueryType.value = 'all'
+  const dq = getDataQuery()
+  if (dq.currentQueryType.value !== 'all') {
+    dq.currentQueryType.value = 'all'
   }
   // 切换视图时重置分页到第一页
-  props.dataQuery.currentPage.value = 1
+  dq.currentPage.value = 1
   if (props.dbLoaded) {
     emit('execute-query')
   }

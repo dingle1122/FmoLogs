@@ -1,28 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { queryAvailableFromCallsigns, getPooledFmoClient } from '@/bridge'
-
-function createPooledSyncClient(baseUrl: string) {
-  const client = getPooledFmoClient(baseUrl)
-  return {
-    connect: () => client.connectRpc(),
-    close: () => {},
-    getQsoList: (page = 0, pageSize = 20) => client.request<any>('qso', 'getList', { page, pageSize }),
-    getQsoDetail: (logId: number | string) => client.request<any>('qso', 'getDetail', { logId }),
-    getUserInfo: () => client.request<any>('user', 'getInfo', {}),
-    getUserInfoOnce: async () => {
-      try {
-        return await client.request<any>('user', 'getInfo', {})
-      } catch (err: any) {
-        console.warn('获取用户信息失败，按服务器未提供呼号处理:', err?.message || err)
-        return null
-      }
-    }
-  }
-}
-// @ts-ignore - legacy JS
-import { normalizeHost } from '../utils/urlUtils'
 import {
+  queryAvailableFromCallsigns,
+  getPooledFmoClient,
   syncRecentData,
   syncIncrementalForAddress,
   syncFullForAddress,
@@ -30,7 +10,35 @@ import {
   type SyncFailedRecord,
   type SyncSkippedRecord,
   type SyncContext
-} from '../core/sync'
+} from '@/bridge'
+// @ts-ignore - legacy JS
+import { normalizeHost } from '../utils/urlUtils'
+
+function createPooledSyncClient(baseUrl: string) {
+  const client = getPooledFmoClient(baseUrl)
+  const req = <T = any>(type: string, subType: string, data: Record<string, unknown> = {}) => {
+    if (!client.request) {
+      return Promise.reject(new Error('Source client does not support RPC requests'))
+    }
+    return client.request<T>(type, subType, data)
+  }
+  return {
+    baseUrl,
+    connect: () => (client.connectRpc ? client.connectRpc() : client.connect()),
+    close: () => {},
+    getQsoList: (page = 0, pageSize = 20) => req<any>('qso', 'getList', { page, pageSize }),
+    getQsoDetail: (logId: number | string) => req<any>('qso', 'getDetail', { logId }),
+    getUserInfo: () => req<any>('user', 'getInfo', {}),
+    getUserInfoOnce: async () => {
+      try {
+        return await req<any>('user', 'getInfo', {})
+      } catch (err: any) {
+        console.warn('获取用户信息失败，按服务器未提供呼号处理:', err?.message || err)
+        return null
+      }
+    }
+  }
+}
 
 function normalizeCallsign(callsign: unknown): string {
   return typeof callsign === 'string' ? callsign.trim().toUpperCase() : ''

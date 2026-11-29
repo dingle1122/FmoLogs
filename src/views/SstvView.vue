@@ -128,13 +128,16 @@
             <div v-if="result" class="diagnostics">
               <div class="diagnostics-title">{{ t('sstv.advanced.diagnosticsTitle') }}</div>
               <div class="diagnostics-grid">
-                <span>{{ t('sstv.advanced.mode') }}</span><strong>{{ modeName }}</strong>
-                <span>{{ t('sstv.advanced.imageSize') }}</span
+                <span>{{ t('sstv.advanced.mode') }}</span
+                ><strong>{{ modeName }}</strong> <span>{{ t('sstv.advanced.imageSize') }}</span
                 ><strong>{{ result.width }} × {{ result.height }}</strong>
                 <span>{{ t('sstv.advanced.decodedRows') }}</span
                 ><strong>{{ result.decodedRows }}/{{ result.height }}</strong>
                 <span>{{ t('sstv.advanced.startTime') }}</span
-                ><strong>{{ result.startSeconds.toFixed(3) }} {{ t('sstv.advanced.secondsSuffix') }}</strong>
+                ><strong
+                  >{{ result.startSeconds.toFixed(3) }}
+                  {{ t('sstv.advanced.secondsSuffix') }}</strong
+                >
                 <span>{{ t('sstv.advanced.freqOffset') }}</span
                 ><strong>{{ Math.round(result.frequencyOffsetHz) }} Hz</strong>
                 <span>{{ t('sstv.advanced.sampleRate') }}</span
@@ -148,7 +151,9 @@
               </div>
             </div>
             <div class="setting-row">
-              <label class="setting-label" for="sstv-mode">{{ t('sstv.advanced.decodeMode') }}</label>
+              <label class="setting-label" for="sstv-mode">{{
+                t('sstv.advanced.decodeMode')
+              }}</label>
               <select id="sstv-mode" v-model="modeId" class="field">
                 <option value="auto">{{ t('sstv.advanced.autoDetect') }}</option>
                 <option v-for="mode in SSTV_MODES" :key="mode.id" :value="mode.id">
@@ -288,16 +293,18 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { t } from '@/i18n'
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { decodeSstv, readPcmWav, SSTV_MODES } from '../core'
-import type { DecodedImage, SstvModeId } from '../core'
+import { decodeSstv, type DecodedImage } from '@/features/sstv/core/imageDecoder'
+import { readPcmWav } from '@/features/sstv/core/wavReader'
+import { SSTV_MODES } from '@/features/sstv/core/sstvModes'
+import type { SstvModeId } from '@/features/sstv/core/sstvTypes'
 import {
   deleteSstvHistories,
   listSstvHistory,
   renameSstvHistories,
   saveSstvHistory
-} from '../services/sstvHistory'
-import { createSstvZip, historyImageName, safeImageName } from '../services/sstvZip'
-import type { SstvHistoryEntry } from '../services/sstvHistory'
+} from '@/features/sstv/services/sstvHistory'
+import { createSstvZip, historyImageName } from '@/features/sstv/services/sstvZip'
+import type { SstvHistoryEntry } from '@/features/sstv/services/sstvHistory'
 import SstvHistoryPanel from '../components/sstv/SstvHistoryPanel.vue'
 import { getPlatform } from '../platform'
 import { useAudioPlayerStore } from '../stores/audioPlayerStore'
@@ -401,7 +408,8 @@ const resultStatus = computed(() => {
   if (liveActive.value || liveStarting.value || liveStopping.value) {
     return liveStatus.value || t('sstv.status.starting')
   }
-  if (result.value) return livePreview.value ? t('sstv.status.unsavedPreview') : t('sstv.status.done')
+  if (result.value)
+    return livePreview.value ? t('sstv.status.unsavedPreview') : t('sstv.status.done')
   return t('sstv.status.waitingAudio')
 })
 const visibleWarnings = computed(() =>
@@ -977,9 +985,7 @@ async function removeSelectedHistory() {
 async function clearAllHistory() {
   if (historyBusy.value || !history.value.length) return
   if (
-    !(await confirmDialog.show(
-      t('sstv.dialogs.confirmClearAll', { count: history.value.length })
-    ))
+    !(await confirmDialog.show(t('sstv.dialogs.confirmClearAll', { count: history.value.length })))
   )
     return
   historyBusy.value = true
@@ -998,9 +1004,7 @@ async function clearAllHistory() {
 
 async function removeHistoryIds(ids: number[]) {
   if (!ids.length || historyBusy.value) return
-  if (
-    !(await confirmDialog.show(t('sstv.dialogs.confirmDeleteSelected', { count: ids.length })))
-  )
+  if (!(await confirmDialog.show(t('sstv.dialogs.confirmDeleteSelected', { count: ids.length }))))
     return
   historyBusy.value = true
   try {
@@ -1144,7 +1148,8 @@ async function displayAndSave(decoded: DecodedImage, sourceName: string) {
     try {
       const blob = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(
-          (value) => (value ? resolve(value) : reject(new Error(t('sstv.errors.pngGenerateFailed')))),
+          (value) =>
+            value ? resolve(value) : reject(new Error(t('sstv.errors.pngGenerateFailed'))),
           'image/png'
         )
       )

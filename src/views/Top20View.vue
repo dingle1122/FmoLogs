@@ -28,8 +28,9 @@ const emit = defineEmits(['execute-query'])
 
 // 初始化时确保查询类型正确并执行查询
 onMounted(() => {
-  if (props.dataQuery.currentQueryType.value !== 'top20Summary') {
-    props.dataQuery.currentQueryType.value = 'top20Summary'
+  const dq = props.dataQuery
+  if (dq.currentQueryType.value !== 'top20Summary') {
+    dq.currentQueryType.value = 'top20Summary'
   }
   if (props.dbLoaded) {
     emit('execute-query')

@@ -4,7 +4,9 @@
       <div class="history-heading">
         <div class="history-heading-copy">
           <div class="history-title-row">
-            <h2>{{ manage ? t('sstv.historyPanel.selectRecords') : t('sstv.historyPanel.title') }}</h2>
+            <h2>
+              {{ manage ? t('sstv.historyPanel.selectRecords') : t('sstv.historyPanel.title') }}
+            </h2>
             <span class="history-count">{{
               manage ? `${selectedIds.length}/${history.length}` : history.length
             }}</span>
@@ -24,7 +26,9 @@
             :disabled="historyBusy"
             @click="$emit('toggle-all')"
           >
-            {{ allSelected ? t('sstv.historyPanel.deselectAll') : t('sstv.historyPanel.selectAll') }}
+            {{
+              allSelected ? t('sstv.historyPanel.deselectAll') : t('sstv.historyPanel.selectAll')
+            }}
           </button>
         </template>
         <template v-else-if="history.length">
@@ -195,8 +199,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { t } from '@/i18n'
-import { SSTV_MODES } from '../../core'
-import type { SstvHistoryEntry } from '../../services/sstvHistory'
+import { SSTV_MODES } from '@/features/sstv/core/sstvModes'
+import type { SstvHistoryEntry } from '@/features/sstv/services/sstvHistory'
 
 type HistoryItem = SstvHistoryEntry & { preview: string }
 type HistoryGroup = { key: string; label: string; items: HistoryItem[] }

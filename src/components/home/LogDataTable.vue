@@ -138,7 +138,6 @@
 </template>
 
 <script setup>
-/* global IntersectionObserver */
 import { ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { ColumnNames, formatTimestamp, formatFreqHz, isTodayContact } from './constants'
 import { gridToAddress } from '../../services/gridService'

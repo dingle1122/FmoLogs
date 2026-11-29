@@ -217,7 +217,12 @@
 
     <!-- 底部导航栏（手机端显示） -->
     <nav v-show="!isDashboardFullscreen" class="query-nav mobile-nav">
-      <router-link v-for="item in primaryNavRoutes" :key="item.path" :to="item.path" class="nav-tab">
+      <router-link
+        v-for="item in primaryNavRoutes"
+        :key="item.path"
+        :to="item.path"
+        class="nav-tab"
+      >
         <SvgIcon :name="item.icon" :size="22" class="nav-icon" />
         <span class="nav-label">{{ t(item.titleKey) }}</span>
         <span
@@ -260,19 +265,12 @@ import {
 } from '../composables/useModalBackHandler'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'
-import {
-  exportQsoToDb,
-  exportQsoToFmoZip,
-  exportQsoToAdif,
-  getFmoStationControl
-} from '@/bridge'
+import { exportQsoToDb, exportQsoToFmoZip, exportQsoToAdif, getFmoStationControl } from '@/bridge'
 import { normalizeHost } from '../utils/urlUtils'
 import { getPlatform } from '../platform'
-import { NAV_ROUTES } from '../components/home/constants'
 import { t } from '@/i18n'
 import { useNavigation } from '@/bridge'
-import { getMessageService } from '../services/messageService'
-import packageInfo from '../../package.json'
+import { useMessageStore } from '../stores/messageStore'
 import { isAndroidNativeRuntimeAvailable } from '../platform/runtime'
 
 // 路由
@@ -454,7 +452,7 @@ const repairingData = ref(false)
 
 // 消息未读状态
 const hasUnreadMessages = computed(() => {
-  return messageService.messageList.value.some((msg) => !msg.isRead)
+  return messageService.messageList.some((msg) => !msg.isRead)
 })
 
 // Composables
@@ -549,7 +547,7 @@ const dataQuery = useDataQuery()
 const callsignRecords = useCallsignRecords()
 
 // 消息服务
-const messageService = getMessageService()
+const messageService = useMessageStore()
 
 // 音频播放：直连 audioPlayerStore
 const _audioStore = useAudioPlayerStore()
@@ -861,10 +859,7 @@ function createStationImportEventWaiter(addressId, timeout = 25000) {
   unsubscribeStatus = events.onStatus((receivedAddressId, status) => {
     if (receivedAddressId === addressId && status === 'connected') resolveReady()
   })
-  const timer = setTimeout(
-    () => fail(new Error(t('realtime.station.importErrTimeout'))),
-    timeout
-  )
+  const timer = setTimeout(() => fail(new Error(t('realtime.station.importErrTimeout'))), timeout)
 
   if (
     speakingStatus.primaryAddressId.value === addressId &&

@@ -5,7 +5,7 @@
 
     <!-- 过滤区域 -->
     <QuerySection
-      v-model:old-friends-search-keyword="dataQuery.oldFriendsSearchKeyword.value"
+      :old-friends-search-keyword="dataQuery.oldFriendsSearchKeyword.value"
       :current-query-type="'oldFriends'"
       :from-callsign="selectedFromCallsign"
       :db-loaded="dbLoaded"
@@ -63,10 +63,18 @@ const hasMore = computed(() => {
 // 防抖定时器
 let oldFriendsSearchTimer = null
 
-function onOldFriendsSearchInput() {
+function getDataQuery() {
+  return props.dataQuery
+}
+
+function onOldFriendsSearchInput(val) {
+  const dq = getDataQuery()
+  if (typeof val === 'string') {
+    dq.oldFriendsSearchKeyword.value = val
+  }
   if (oldFriendsSearchTimer) clearTimeout(oldFriendsSearchTimer)
   oldFriendsSearchTimer = setTimeout(() => {
-    props.dataQuery.oldFriendsPage.value = 1
+    dq.oldFriendsPage.value = 1
     emit('execute-query')
   }, 300)
 }
@@ -85,11 +93,12 @@ async function handleLoadMore() {
 
 // 初始化时确保查询类型正确并重置分页
 onMounted(() => {
-  if (props.dataQuery.currentQueryType.value !== 'oldFriends') {
-    props.dataQuery.currentQueryType.value = 'oldFriends'
+  const dq = getDataQuery()
+  if (dq.currentQueryType.value !== 'oldFriends') {
+    dq.currentQueryType.value = 'oldFriends'
   }
   // 切换视图时重置分页到第一页
-  props.dataQuery.oldFriendsPage.value = 1
+  dq.oldFriendsPage.value = 1
   if (props.dbLoaded) {
     emit('execute-query')
   }

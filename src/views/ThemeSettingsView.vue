@@ -503,9 +503,7 @@ async function handleActivateTheme(themeId) {
 }
 
 async function handleDeleteTheme(themeId, themeName) {
-  const confirmed = await confirmDialog.show(
-    t('settings.theme.confirmDelete', { name: themeName })
-  )
+  const confirmed = await confirmDialog.show(t('settings.theme.confirmDelete', { name: themeName }))
   if (!confirmed) return
 
   const result = await settingsStore.deleteCustomTheme(themeId)

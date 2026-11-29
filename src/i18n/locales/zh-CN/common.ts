@@ -40,8 +40,7 @@ export const common = {
     confirmExit: '确定要退出应用吗？',
     confirmClearAllLogs: '确定要清空所有通联日志吗？此操作不可恢复。',
     repairTitle: '修复异常通联数据',
-    repairMessage:
-      '将检查本地通联日志，删除明显异常的数据，并按剩余数据重建索引。正常数据会保留。',
+    repairMessage: '将检查本地通联日志，删除明显异常的数据，并按剩余数据重建索引。正常数据会保留。',
     repairConfirm: '开始修复',
     repairDoneRemoved: '修复完成，已移除异常数据 {removed} 条，保留 {repaired} 条',
     repairDoneClean: '检查完成，未发现异常数据',

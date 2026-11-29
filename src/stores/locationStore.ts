@@ -148,21 +148,6 @@ export const useLocationStore = defineStore('location', () => {
     return t
   }
 
-  /** 更新Android前台通知栏文案（即使跳过上报也更新时间） */
-  async function updateNotification(label: string, checkTime: string) {
-    const pos = currentGps.value
-    if (!pos) return
-    try {
-      await getPlatform().location.startForegroundService(
-        'FMO 位置上报中',
-        `${label}: ${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)} (${checkTime})`,
-        intervalSeconds.value
-      )
-    } catch {
-      /* ignore */
-    }
-  }
-
   // ========== actions ==========
 
   /** 从持久化存储恢复状态，并自动处理权限与GPS */

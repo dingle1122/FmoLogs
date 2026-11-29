@@ -4,11 +4,14 @@ import {
   type ConnectionStatus,
   type EngineHostHooks,
   type ISourceClient,
+  type SourceBackupDownloadResult,
+  type SourceBackupProgress,
   type SourceCapabilities,
   type SourceConfig,
   type SyncPullContext,
   type SyncPullResult
 } from '@fmologs/qso-core'
+import { downloadFmoBackup } from '../backup/backupDownload'
 import {
   buildFmoEndpoints,
   normalizeFmoRecord,
@@ -215,6 +218,19 @@ export class FmoSourceClient implements ISourceClient {
 
   getAudioStreamUrl(): string {
     return this.endpoints.audioUrl
+  }
+
+  async downloadBackup(
+    onProgress?: (progress: SourceBackupProgress) => void
+  ): Promise<SourceBackupDownloadResult> {
+    const cfg = this.source.config as unknown as FmoSourceConfigData
+    return downloadFmoBackup({
+      host: cfg?.host || '',
+      protocol: cfg?.protocol || 'ws',
+      hooks: this.hooks,
+      client: this,
+      onProgress
+    })
   }
 
   getState(): ConnectionSnapshot {
@@ -828,22 +844,36 @@ export class FmoSourceClient implements ISourceClient {
     }, delay)
   }
 
+  async refreshServerInfo(): Promise<void> {
+    if (this.disposed) return
+    if (this.isNativeEventsManaged) {
+      await this.hooks.nativeEventsBridge?.refreshServerInfo(this.sourceId)
+      return
+    }
+    try {
+      const data = await this.request<{ uid?: number | string; name?: string }>(
+        'station',
+        'getCurrent',
+        {}
+      )
+      if (data && (data.uid !== undefined || data.name)) {
+        this.emitRealtime({
+          kind: 'station',
+          sourceId: this.sourceId,
+          uid: data.uid !== undefined ? String(data.uid) : undefined,
+          name: String(data.name ?? ''),
+          timestamp: Date.now()
+        })
+      }
+    } catch {
+      /* ignore transient errors */
+    }
+  }
+
   private startServerInfoPolling(): void {
     if (this.isNativeEventsManaged || this.serverInfoTimer) return
     const poll = () => {
-      this.request<{ uid?: number | string; name?: string }>('station', 'getCurrent', {})
-        .then((data) => {
-          if (data && (data.uid !== undefined || data.name)) {
-            this.emitRealtime({
-              kind: 'station',
-              sourceId: this.sourceId,
-              uid: data.uid !== undefined ? String(data.uid) : undefined,
-              name: String(data.name ?? ''),
-              timestamp: Date.now()
-            })
-          }
-        })
-        .catch(() => {})
+      void this.refreshServerInfo()
     }
     poll()
     this.serverInfoTimer = setInterval(poll, this.serverInfoPollIntervalMs)

@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-// @ts-ignore - legacy JS
-import { buildWebSocketUrl } from '../utils/urlUtils'
+import { getPooledFmoClient } from '@/bridge'
 import { getPlatform } from '../platform'
 import type { AudioStatus } from '../platform/types/audio'
 
@@ -44,8 +43,6 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
   const audioStatus = ref('')
 
   let listenersInstalled = false
-  let unsubStatus: (() => void) | null = null
-  let unsubMute: (() => void) | null = null
   let visibilityBound = false
   let awaitingStartStatus = false
 
@@ -57,7 +54,7 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
     listenersInstalled = true
     const p = getPlatform()
 
-    unsubStatus = p.audio.onStatus((s) => {
+    p.audio.onStatus((s) => {
       if (awaitingStartStatus && (s === 'disconnected' || s === 'error')) return
       if (s === 'connecting' || s === 'connected' || s === 'playing') awaitingStartStatus = false
       audioStatus.value = statusToText(s)
@@ -67,7 +64,7 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
       }
     })
 
-    unsubMute = p.audio.onMuteChanged((muted) => {
+    p.audio.onMuteChanged((muted) => {
       isMuted.value = muted
     })
 
@@ -96,7 +93,12 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
     awaitingStartStatus = true
     await stopAudio()
 
-    const url = buildWebSocketUrl(host, '/audio', protocol)
+    const client = getPooledFmoClient(host, protocol)
+    const url = client.getAudioStreamUrl?.() || ''
+    if (!url) {
+      awaitingStartStatus = false
+      return
+    }
 
     currentVolumePercent = 100
     isPlaying.value = true

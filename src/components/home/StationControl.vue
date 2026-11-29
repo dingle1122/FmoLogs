@@ -30,7 +30,6 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
 import { t } from '@/i18n'
 import MarqueeScroll from '../MarqueeScroll.vue'
 

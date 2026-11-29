@@ -6,12 +6,13 @@ import {
   queryQsoRecordsPage,
   queryContactCounts,
   ensureFmoRpcConnected,
-  getFmoDeviceConfig
+  getFmoDeviceConfig,
+  downloadFmoBackupToFile,
+  type BackupProgressState
 } from '@/bridge'
 // @ts-ignore - legacy JS
 import { normalizeHost, normalizeWebSocketEndpoint } from '../utils/urlUtils'
 import { getPlatform } from '../platform'
-import { backupLogsWithCompatibility, type BackupProgressState } from '../services/fmoBackupService'
 import {
   DEFAULT_THEME_ID,
   applyThemeCss,
@@ -1029,11 +1030,7 @@ export const useSettingsStore = defineStore('settings', () => {
   async function backupLogs(onProgress?: (state: BackupProgressState) => void) {
     if (!fmoAddress.value) return
 
-    return await backupLogsWithCompatibility({
-      host: fmoAddress.value,
-      protocol: protocol.value,
-      onProgress
-    })
+    return await downloadFmoBackupToFile(fmoAddress.value, protocol.value, onProgress)
   }
 
   async function loadTodayContactedCallsigns(selectedFromCallsign: string) {

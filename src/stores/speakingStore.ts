@@ -1,8 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, reactive } from 'vue'
-// @ts-ignore - legacy JS
-import { buildWebSocketUrl } from '../utils/urlUtils'
-// @ts-ignore - legacy JS
+import type { SourceConfig } from '@fmologs/qso-core'
+import { getBridge } from '@/bridge'
 import { gridToAddress } from '../services/gridService'
 import { getPlatform } from '../platform'
 import type { ServerInfo, EventsStatus } from '../platform/types/speaking'
@@ -25,73 +24,40 @@ interface HistoryEvent {
   addressId: string
 }
 
-function getStorageKey(addressId: string) {
-  return `fmo_speaking_history_${addressId}`
-}
-
-function getEventsStorageKey(addressId: string) {
-  return `fmo_history_events_${addressId}`
-}
-
-function loadFromStorage(addressId: string): SpeakingRecord[] {
-  if (hasNativeEvents) return []
-  try {
-    const raw = localStorage.getItem(getStorageKey(addressId))
-    if (!raw) return []
-    const list: SpeakingRecord[] = JSON.parse(raw)
-    const oneHourAgo = Date.now() - 60 * 60 * 1000
-    return list
-      .filter((h) => (h.endTime || h.startTime) > oneHourAgo)
-      .map((h) => ({ ...h, endTime: h.endTime || h.startTime }))
-  } catch (err) {
-    console.error(`[${addressId}] 加载发言历史失败:`, err)
-    return []
-  }
-}
-
-function loadEventsFromStorage(addressId: string): HistoryEvent[] {
-  try {
-    const raw = localStorage.getItem(getEventsStorageKey(addressId))
-    if (!raw) return []
-    const list: HistoryEvent[] = JSON.parse(raw)
-    const oneHourAgo = Math.floor(Date.now() / 1000) - 60 * 60
-    return list.filter((event) => event.utcTime > oneHourAgo)
-  } catch (err) {
-    console.error(`[${addressId}] 加载发言事件失败:`, err)
-    return []
-  }
-}
-
-function saveToStorage(addressId: string, list: SpeakingRecord[]) {
-  if (hasNativeEvents) return
-  try {
-    localStorage.setItem(getStorageKey(addressId), JSON.stringify(list))
-  } catch (err) {
-    console.error(`[${addressId}] 保存发言历史失败:`, err)
-  }
-}
-
-function saveEventsToStorage(addressId: string, list: HistoryEvent[]) {
-  try {
-    localStorage.setItem(getEventsStorageKey(addressId), JSON.stringify(list))
-  } catch (err) {
-    console.error(`[${addressId}] 保存发言事件失败:`, err)
-  }
-}
-
 function formatAddr(data: any): string {
   if (!data) return ''
   return data.city || data.province || ''
 }
 
+function mapConnectionStatus(status: string): EventsStatus {
+  if (status === 'connected') return 'connected'
+  if (status === 'connecting' || status === 'reconnecting') return 'reconnecting'
+  return 'disconnected'
+}
+
+function toFmoSourceConfig(id: string, host: string, protocol: string): SourceConfig {
+  const now = Date.now()
+  return {
+    id,
+    type: 'fmo',
+    name: host,
+    enabled: true,
+    config: {
+      host,
+      protocol: protocol || 'ws'
+    },
+    createdAt: now,
+    updatedAt: now
+  }
+}
+
 /**
- * Speaking 状态 store（替代 composables/useSpeakingStatus.js 中的业务态部分）。
+ * Speaking 状态 store（直连 @fmologs/qso-core EventBus / SourceConnectionManager）。
  *
  * 职责：
- * - 订阅 platform.events 推送的 onMessage/onStatus/onServerInfo
- * - 按 addressId 维护：当前发言人、发言历史、地址、host 标记、serverInfo
- * - Web 端 localStorage 持久化；Android 由原生 SharedPreferences 兜底
- * - 暴露 connect/disconnect 等 actions 驱动 platform.events
+ * - 订阅 QsoEngine 的 connection:state / realtime:speaking / realtime:history / realtime:station / realtime:messageSummary
+ * - 按 sourceId（addressId）维护当前发言人、1h 发言历史、逆地理编码地址、serverInfo
+ * - 复用 engine.connections 单例连接池，彻底消除重复 /events WebSocket 连接与 localStorage 直写
  */
 export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   // ========== 核心 state（按 addressId 隔离） ==========
@@ -100,7 +66,6 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   const speakerAddressMap = reactive(new Map<string, string>())
   const isHostSpeakingMap = reactive(new Map<string, boolean>())
   const serverInfoMap = reactive(new Map<string, ServerInfo>())
-  // history 事件数据（不去重）
   const historyEventsMap = reactive(new Map<string, HistoryEvent[]>())
 
   const connectionConfigs = new Map<
@@ -110,11 +75,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   const statusMap = reactive(new Map<string, EventsStatus>())
   const changeCounter = ref(0)
 
-  const cleanupTimers = new Map<string, any>()
-  let unsubMsg: (() => void) | null = null
-  let unsubStatus: (() => void) | null = null
-  let unsubInfo: (() => void) | null = null
-  let visibilityBound = false
+  const cleanupTimers = new Map<string, ReturnType<typeof setInterval>>()
   let listenersInstalled = false
 
   const primaryAddressId = ref<string | null>(null)
@@ -124,7 +85,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
 
   // ========== 派生 getter ==========
   const eventsConnected = computed(() => {
-    changeCounter.value
+    void changeCounter.value
     for (const s of statusMap.values()) {
       if (s === 'connected') return true
     }
@@ -166,8 +127,8 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   })
 
   const allSpeakingHistories = computed(() => {
-    changeCounter.value
-    const all: any[] = []
+    void changeCounter.value
+    const all: Array<SpeakingRecord & { addressId: string }> = []
     for (const [addressId, hist] of speakingHistoryMap.entries()) {
       for (const r of hist) all.push({ ...r, addressId })
     }
@@ -175,8 +136,8 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   })
 
   const allCurrentSpeakers = computed(() => {
-    changeCounter.value
-    const out: any[] = []
+    void changeCounter.value
+    const out: Array<{ addressId: string; callsign: string; address: string }> = []
     for (const [addressId, callsign] of currentSpeakerMap.entries()) {
       if (callsign) {
         out.push({ addressId, callsign, address: speakerAddressMap.get(addressId) || '' })
@@ -186,7 +147,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   })
 
   const allHistoryEvents = computed(() => {
-    changeCounter.value
+    void changeCounter.value
     const all: HistoryEvent[] = []
     for (const [, events] of historyEventsMap.entries()) {
       all.push(...events)
@@ -194,216 +155,152 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     return all.sort((a, b) => b.utcTime - a.utcTime)
   })
 
-  // ========== 内部：处理 events 原始消息 ==========
-  function handleRawMessage(addressId: string, data: string) {
-    const cfg = connectionConfigs.get(addressId)
-    if (!cfg) return
-    const isPrimary = cfg.isPrimary
-
-    const messages = data.split('}{').map((msg, index, arr) => {
-      if (arr.length === 1) return msg
-      if (index === 0) return msg + '}'
-      if (index === arr.length - 1) return '{' + msg
-      return '{' + msg + '}'
-    })
-
-    let history = speakingHistoryMap.get(addressId)
-    if (!history) {
-      history = []
-      speakingHistoryMap.set(addressId, history)
-    }
-    let changed = false
-
-    for (const msgStr of messages) {
-      try {
-        const msg: any = JSON.parse(msgStr)
-        if (msg.type === 'qso' && msg.subType === 'callsign' && msg.data) {
-          const { callsign, isSpeaking } = msg.data
-          const isHost = !!msg.data.isHost
-          const now = Date.now()
-
-          if (isSpeaking && callsign) {
-            const grid = msg.data.grid || ''
-            if (grid) {
-              gridToAddress(grid)
-                .then((r: any) => speakerAddressMap.set(addressId, formatAddr(r)))
-                .catch(() => speakerAddressMap.set(addressId, ''))
-            } else {
-              speakerAddressMap.set(addressId, '')
-            }
-
-            history.forEach((h) => {
-              if (!h.endTime) h.endTime = now
-            })
-            currentSpeakerMap.set(addressId, callsign)
-            isHostSpeakingMap.set(addressId, isHost)
-
-            const sInfo = serverInfoMap.get(addressId)
-            const existingIdx = history.findIndex((h) => h.callsign === callsign)
-            if (existingIdx >= 0) {
-              const existing = history.splice(existingIdx, 1)[0]
-              existing.startTime = now
-              existing.endTime = null
-              existing.grid = grid
-              if (sInfo) {
-                existing.serverName = sInfo.name
-                existing.serverUid = sInfo.uid
-              }
-              history.unshift(existing)
-            } else {
-              const rec: SpeakingRecord = {
-                callsign,
-                grid,
-                startTime: now,
-                endTime: null
-              }
-              if (sInfo) {
-                rec.serverName = sInfo.name
-                rec.serverUid = sInfo.uid
-              }
-              history.unshift(rec)
-            }
-            changed = true
-            saveToStorage(addressId, history)
-          } else {
-            history.forEach((h) => {
-              if (!h.endTime) h.endTime = now
-            })
-            currentSpeakerMap.set(addressId, '')
-            isHostSpeakingMap.set(addressId, false)
-            changed = true
-            saveToStorage(addressId, history)
-          }
-        } else if (msg.type === 'qso' && msg.subType === 'history' && Array.isArray(msg.data)) {
-          // 处理 history 事件（全量替换）
-          const newEvents: HistoryEvent[] = msg.data.map((item: any) => ({
+  // ========== 内部：从 @fmologs/app-data 预热历史 ==========
+  function hydrateFromAppData(addressId: string) {
+    if (hasNativeEvents) return
+    const bridge = getBridge()
+    void bridge.appData.speakingHistory
+      .load(addressId)
+      .then((items) => {
+        if (!connectionConfigs.has(addressId)) return
+        const existing = speakingHistoryMap.get(addressId) || []
+        if (existing.length > 0 || items.length === 0) return
+        const oneHourAgo = Date.now() - 60 * 60 * 1000
+        const mapped: SpeakingRecord[] = items
+          .filter((item) => (item.lastSeenAt || item.startedAt) > oneHourAgo)
+          .map((item) => ({
             callsign: item.callsign,
-            utcTime: item.utcTime,
-            addressId
+            grid: item.grid || '',
+            startTime: item.startedAt,
+            endTime: item.lastSeenAt || item.startedAt
           }))
-          historyEventsMap.set(addressId, newEvents)
-          saveEventsToStorage(addressId, newEvents)
-          changed = true
-        } else if (msg.type === 'message' && msg.subType === 'summary') {
-          if (isPrimary && onMessageCallback) {
-            onMessageCallback(msg.data)
-          }
+        if (mapped.length > 0) {
+          speakingHistoryMap.set(addressId, mapped)
+          changeCounter.value++
         }
-      } catch {
-        /* ignore parse error */
-      }
-    }
-
-    if (changed) {
-      speakingHistoryMap.set(addressId, [...history])
-      changeCounter.value++
-    }
+      })
+      .catch(() => {})
   }
 
-  // ========== 内部：应用原生快照 ==========
-  function applyNativeSnapshot(entry: any) {
-    if (!entry || !entry.addressId) return
-    const { addressId, currentSpeaker, currentGrid, currentIsHost, history: nativeHistory } = entry
-    if (!connectionConfigs.has(addressId)) return
-
-    currentSpeakerMap.set(addressId, currentSpeaker || '')
-    isHostSpeakingMap.set(addressId, !!currentIsHost)
-
-    if (currentGrid) {
-      gridToAddress(currentGrid)
-        .then((r: any) => speakerAddressMap.set(addressId, formatAddr(r)))
-        .catch(() => speakerAddressMap.set(addressId, ''))
-    } else {
-      speakerAddressMap.set(addressId, '')
-    }
-
-    const existing = speakingHistoryMap.get(addressId) || []
-    const sInfo = serverInfoMap.get(addressId)
-    const oneHourAgo = Date.now() - 60 * 60 * 1000
-    const merged = new Map<string, SpeakingRecord>()
-
-    function toRecord(h: any): SpeakingRecord {
-      const rec: SpeakingRecord = {
-        callsign: h.callsign,
-        grid: h.grid || '',
-        startTime: h.startTime,
-        endTime: h.endTime == null ? null : h.endTime
-      }
-      if (sInfo) {
-        rec.serverName = sInfo.name
-        rec.serverUid = sInfo.uid
-      }
-      return rec
-    }
-
-    for (const h of existing) {
-      const t = h.endTime || h.startTime
-      if (t < oneHourAgo) continue
-      merged.set(h.callsign, toRecord(h))
-    }
-    for (const h of nativeHistory || []) {
-      const t = h.endTime != null ? h.endTime : h.startTime
-      if (t < oneHourAgo) continue
-      merged.set(h.callsign, toRecord(h))
-    }
-
-    const list = Array.from(merged.values()).sort((a, b) => b.startTime - a.startTime)
-    speakingHistoryMap.set(addressId, list)
-    saveToStorage(addressId, list)
-    changeCounter.value++
-  }
-
-  async function syncFromNativeSnapshot(addressId?: string) {
-    if (!hasNativeEvents) return
-    try {
-      const snap = await getPlatform().events.getSnapshot(addressId)
-      for (const entry of snap.connections || []) applyNativeSnapshot(entry)
-    } catch (err) {
-      console.warn('[Events] syncFromNativeSnapshot failed', err)
-    }
-  }
-
-  // ========== 内部：订阅 platform.events ==========
+  // ========== 内部：订阅 QsoEngine 事件总线 ==========
   function installListeners() {
     if (listenersInstalled) return
     listenersInstalled = true
-    const p = getPlatform()
+    const bridge = getBridge()
 
-    unsubMsg = p.events.onMessage((addressId, data) => {
-      handleRawMessage(addressId, data)
-    })
-
-    unsubStatus = p.events.onStatus((addressId, status) => {
+    bridge.engine.events.on('connection:state', (snap) => {
+      const addressId = snap.sourceId
+      if (!connectionConfigs.has(addressId)) return
       const cfg = connectionConfigs.get(addressId)
+      const status = mapConnectionStatus(snap.status)
       statusMap.set(addressId, status)
       changeCounter.value++
       if (status === 'connected') {
         if (cfg?.isPrimary) primaryConnected.value = true
         startHistoryCleanup(addressId)
-        if (hasNativeEvents) syncFromNativeSnapshot(addressId)
       } else if (status === 'reconnecting') {
         if (cfg?.isPrimary) primaryConnected.value = false
-      } else if (status === 'disconnected') {
+      } else {
         if (cfg?.isPrimary) primaryConnected.value = false
         stopHistoryCleanup(addressId)
       }
     })
 
-    unsubInfo = p.events.onServerInfo((addressId, info) => {
-      serverInfoMap.set(addressId, info)
+    bridge.engine.events.on('realtime:speaking', (ev) => {
+      const addressId = ev.sourceId
+      if (!connectionConfigs.has(addressId)) return
+
+      let history = speakingHistoryMap.get(addressId)
+      if (!history) {
+        history = []
+        speakingHistoryMap.set(addressId, history)
+      }
+
+      const now = ev.timestamp || Date.now()
+      const rawData = (ev.raw as Record<string, any> | undefined)?.data ?? ev.raw
+      const isHost = Boolean((rawData as Record<string, any> | undefined)?.isHost)
+
+      if (ev.isSpeaking && ev.callsign) {
+        const grid = ev.grid || ''
+        if (grid) {
+          gridToAddress(grid)
+            .then((r: any) => speakerAddressMap.set(addressId, formatAddr(r)))
+            .catch(() => speakerAddressMap.set(addressId, ''))
+        } else {
+          speakerAddressMap.set(addressId, '')
+        }
+
+        history.forEach((h) => {
+          if (!h.endTime) h.endTime = now
+        })
+        currentSpeakerMap.set(addressId, ev.callsign)
+        isHostSpeakingMap.set(addressId, isHost)
+
+        const sInfo = serverInfoMap.get(addressId)
+        const existingIdx = history.findIndex((h) => h.callsign === ev.callsign)
+        if (existingIdx >= 0) {
+          const existing = history.splice(existingIdx, 1)[0]
+          existing.startTime = now
+          existing.endTime = null
+          existing.grid = grid
+          if (sInfo) {
+            existing.serverName = sInfo.name
+            existing.serverUid = sInfo.uid
+          }
+          history.unshift(existing)
+        } else {
+          const rec: SpeakingRecord = {
+            callsign: ev.callsign,
+            grid,
+            startTime: now,
+            endTime: null
+          }
+          if (sInfo) {
+            rec.serverName = sInfo.name
+            rec.serverUid = sInfo.uid
+          }
+          history.unshift(rec)
+        }
+      } else {
+        history.forEach((h) => {
+          if (!h.endTime) h.endTime = now
+        })
+        currentSpeakerMap.set(addressId, '')
+        isHostSpeakingMap.set(addressId, false)
+      }
+
+      speakingHistoryMap.set(addressId, [...history])
       changeCounter.value++
     })
 
-    if (hasNativeEvents && !visibilityBound) {
-      document.addEventListener('visibilitychange', onVisibilityChange)
-      visibilityBound = true
-    }
-  }
+    bridge.engine.events.on('realtime:history', (ev) => {
+      const addressId = ev.sourceId
+      if (!connectionConfigs.has(addressId)) return
+      const newEvents: HistoryEvent[] = ev.items.map((item) => ({
+        callsign: item.callsign,
+        utcTime: item.utcTime,
+        addressId
+      }))
+      historyEventsMap.set(addressId, newEvents)
+      changeCounter.value++
+    })
 
-  function onVisibilityChange() {
-    if (document.visibilityState === 'visible') {
-      syncFromNativeSnapshot()
-    }
+    bridge.engine.events.on('realtime:station', (ev) => {
+      const addressId = ev.sourceId
+      if (!connectionConfigs.has(addressId)) return
+      serverInfoMap.set(addressId, {
+        uid: ev.uid || '',
+        name: ev.name || ''
+      })
+      changeCounter.value++
+    })
+
+    bridge.engine.events.on('realtime:messageSummary', (ev) => {
+      const cfg = connectionConfigs.get(ev.sourceId)
+      if (cfg?.isPrimary && onMessageCallback) {
+        onMessageCallback(ev.raw ?? ev)
+      }
+    })
   }
 
   function pushCachedServerNameIfAny(addressId: string) {
@@ -421,11 +318,9 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     let changed = false
 
     if (hist) {
-      const oldLen = hist.length
       const filtered = hist.filter((h) => (h.endTime || h.startTime) > oneHourAgo)
-      if (oldLen !== filtered.length) {
+      if (filtered.length !== hist.length) {
         speakingHistoryMap.set(addressId, filtered)
-        saveToStorage(addressId, filtered)
         changed = true
       }
     }
@@ -436,7 +331,6 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       const filteredEvents = events.filter((event) => event.utcTime > oneHourAgoSec)
       if (filteredEvents.length !== events.length) {
         historyEventsMap.set(addressId, filteredEvents)
-        saveEventsToStorage(addressId, filteredEvents)
         changed = true
       }
     }
@@ -445,11 +339,13 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       changeCounter.value++
     }
   }
+
   function startHistoryCleanup(addressId: string) {
     if (cleanupTimers.has(addressId)) return
     const t = setInterval(() => cleanupHistory(addressId), 60000)
     cleanupTimers.set(addressId, t)
   }
+
   function stopHistoryCleanup(addressId: string) {
     const t = cleanupTimers.get(addressId)
     if (t) {
@@ -458,45 +354,53 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     }
   }
 
-  // ========== 公共 actions ==========
-  function buildWsUrl(host: string, protocol: string) {
-    return {
-      wsUrl: buildWebSocketUrl(host, '/events', protocol),
-      // 完整的 station WebSocket URL，调用端直接使用，不再自行拼接 /ws
-      apiUrl: buildWebSocketUrl(host, '/ws', protocol)
+  function syncConnectionsToEngine() {
+    const bridge = getBridge()
+    const configs: SourceConfig[] = []
+    for (const [id, cfg] of connectionConfigs.entries()) {
+      configs.push(toFmoSourceConfig(id, cfg.host, cfg.protocol))
     }
+    void bridge.syncRealtimeSources(configs).catch((err) => {
+      console.warn('[SpeakingStore] syncRealtimeSources failed:', err)
+    })
   }
 
+  // ========== 公共 actions ==========
   function connectEventWs(host: string, protocol: string) {
     if (!host) return
     installListeners()
     const addressId = 'single'
-    // 若已连接/连接中，忽略
-    if (statusMap.get(addressId) === 'connected') return
+    const existingCfg = connectionConfigs.get(addressId)
+    if (
+      existingCfg &&
+      existingCfg.host === host &&
+      existingCfg.protocol === protocol &&
+      statusMap.get(addressId) === 'connected'
+    ) {
+      return
+    }
 
     primaryAddressId.value = addressId
     connectionConfigs.set(addressId, { host, protocol, isPrimary: true })
-    speakingHistoryMap.set(addressId, loadFromStorage(addressId))
-    historyEventsMap.set(addressId, loadEventsFromStorage(addressId))
+    if (!speakingHistoryMap.has(addressId)) {
+      speakingHistoryMap.set(addressId, [])
+      hydrateFromAppData(addressId)
+    }
+    if (!historyEventsMap.has(addressId)) {
+      historyEventsMap.set(addressId, [])
+    }
     changeCounter.value++
 
     if (hasNativeEvents) {
       pushCachedServerNameIfAny(addressId)
-      getPlatform().events.setPrimary(addressId)
+      void getPlatform().events.setPrimary(addressId)
     }
-    const { wsUrl, apiUrl } = buildWsUrl(host, protocol)
-    getPlatform()
-      .events.connect({ addressId, url: wsUrl, apiUrl })
-      .catch((err) => {
-        console.warn(`[${addressId}] connect failed`, err)
-      })
+
+    syncConnectionsToEngine()
   }
 
   function disconnectEventWs(addressId: string) {
     connectionConfigs.delete(addressId)
-    getPlatform()
-      .events.disconnect(addressId)
-      .catch(() => {})
     stopHistoryCleanup(addressId)
 
     currentSpeakerMap.delete(addressId)
@@ -510,8 +414,9 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     if (addressId === primaryAddressId.value) {
       primaryConnected.value = false
       primaryAddressId.value = null
-      if (hasNativeEvents) getPlatform().events.setPrimary('')
+      if (hasNativeEvents) void getPlatform().events.setPrimary('')
     }
+    syncConnectionsToEngine()
     changeCounter.value++
   }
 
@@ -522,33 +427,54 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     if (!addresses || addresses.length === 0) return
     installListeners()
 
-    // 先断开所有旧连接
-    disconnectAllEventWs()
+    // 保留仍在列表中的历史，移除不再需要的连接
+    const nextIds = new Set(addresses.map((a) => a.id))
+    for (const oldId of Array.from(connectionConfigs.keys())) {
+      if (!nextIds.has(oldId)) {
+        stopHistoryCleanup(oldId)
+        connectionConfigs.delete(oldId)
+        currentSpeakerMap.delete(oldId)
+        speakingHistoryMap.delete(oldId)
+        speakerAddressMap.delete(oldId)
+        isHostSpeakingMap.delete(oldId)
+        serverInfoMap.delete(oldId)
+        statusMap.delete(oldId)
+        historyEventsMap.delete(oldId)
+      }
+    }
+
     primaryAddressId.value = primaryId
 
     if (hasNativeEvents) {
       pushCachedServerNameIfAny(primaryId)
-      getPlatform().events.setPrimary(primaryId || '')
+      void getPlatform().events.setPrimary(primaryId || '')
     }
 
     for (const addr of addresses) {
       const isPrimary = addr.id === primaryId
       connectionConfigs.set(addr.id, { host: addr.host, protocol: addr.protocol, isPrimary })
-      speakingHistoryMap.set(addr.id, loadFromStorage(addr.id))
-      historyEventsMap.set(addr.id, loadEventsFromStorage(addr.id))
-      changeCounter.value++
-      const { wsUrl, apiUrl } = buildWsUrl(addr.host, addr.protocol)
-      getPlatform()
-        .events.connect({ addressId: addr.id, url: wsUrl, apiUrl })
-        .catch((err) => console.warn(`[${addr.id}] connect failed`, err))
+      if (!speakingHistoryMap.has(addr.id)) {
+        speakingHistoryMap.set(addr.id, [])
+        hydrateFromAppData(addr.id)
+      }
+      if (!historyEventsMap.has(addr.id)) {
+        historyEventsMap.set(addr.id, [])
+      }
+      const existingClient = getBridge().engine.connections.getClient(addr.id)
+      if (existingClient) {
+        const mapped = mapConnectionStatus(existingClient.getState().status)
+        statusMap.set(addr.id, mapped)
+        if (isPrimary) {
+          primaryConnected.value = mapped === 'connected'
+        }
+      }
     }
+
+    changeCounter.value++
+    syncConnectionsToEngine()
   }
 
   function disconnectAllEventWs() {
-    getPlatform()
-      .events.disconnectAll()
-      .catch(() => {})
-
     for (const addressId of Array.from(cleanupTimers.keys())) stopHistoryCleanup(addressId)
     cleanupTimers.clear()
 
@@ -563,7 +489,8 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
 
     primaryConnected.value = false
     primaryAddressId.value = null
-    if (hasNativeEvents) getPlatform().events.setPrimary('')
+    if (hasNativeEvents) void getPlatform().events.setPrimary('')
+    syncConnectionsToEngine()
     changeCounter.value++
   }
 
@@ -581,25 +508,24 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     useRetry = true
   ): Promise<ServerInfo | null> {
     if (forceRefresh) {
-      if (useRetry) {
-        // 切换服务器/信道后，FMO 侧更新可能有延迟。
-        // 采用重试策略：每 500ms 获取一次，最多获取 5s (10次)，直到获取到有效数据或超时。
-        const maxRetries = 10
-        const retryInterval = 500
-        const lastUid = serverInfoMap.get(addressId)?.uid
+      const client = getBridge().engine.connections.getClient(addressId)
+      if (client?.refreshServerInfo) {
+        if (useRetry) {
+          const maxRetries = 10
+          const retryInterval = 500
+          const lastUid = serverInfoMap.get(addressId)?.uid
 
-        for (let i = 0; i < maxRetries; i++) {
-          await getPlatform().events.refreshServerInfo(addressId)
-          const currentInfo = serverInfoMap.get(addressId)
-          // 如果获取到了新的 uid，说明 FMO 已经更新完成
-          if (currentInfo && currentInfo.uid && currentInfo.uid !== lastUid) {
-            break
+          for (let i = 0; i < maxRetries; i++) {
+            await client.refreshServerInfo()
+            const currentInfo = serverInfoMap.get(addressId)
+            if (currentInfo && currentInfo.uid && currentInfo.uid !== lastUid) {
+              break
+            }
+            await new Promise((resolve) => setTimeout(resolve, retryInterval))
           }
-          await new Promise((resolve) => setTimeout(resolve, retryInterval))
+        } else {
+          await client.refreshServerInfo()
         }
-      } else {
-        // 单次拉取，用于手动刷新
-        await getPlatform().events.refreshServerInfo(addressId)
       }
     }
     return serverInfoMap.get(addressId) || null
@@ -617,12 +543,15 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   }
 
   function clearSpeakingHistory() {
+    const bridge = getBridge()
     for (const addressId of Array.from(currentSpeakerMap.keys())) {
       currentSpeakerMap.set(addressId, '')
     }
     for (const addressId of Array.from(speakingHistoryMap.keys())) {
       speakingHistoryMap.set(addressId, [])
-      saveToStorage(addressId, [])
+      if (!hasNativeEvents) {
+        void bridge.appData.speakingHistory.save(addressId, []).catch(() => {})
+      }
     }
     changeCounter.value++
   }

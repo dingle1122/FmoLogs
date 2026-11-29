@@ -577,9 +577,7 @@ function editCurrentServer() {
 async function deleteCurrentServer() {
   const server = serverList.value.find((s) => s.id === activeServerId.value)
   if (server && !server.isDefault) {
-    const confirmed = await confirmDialog.show(
-      t('aprs.dialog.confirmDelete', { url: server.url })
-    )
+    const confirmed = await confirmDialog.show(t('aprs.dialog.confirmDelete', { url: server.url }))
     if (confirmed) {
       deleteServer(server.id)
     }

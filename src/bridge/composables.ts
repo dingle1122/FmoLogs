@@ -9,11 +9,7 @@ import {
 import type { NavItemPref } from '@fmologs/app-data'
 import { getBridge, type BridgeContext } from './engineInstance'
 import { setLocalePreference, useI18nState, type LocalePreference } from '@/i18n'
-import {
-  getAvailableNavRoutes,
-  MORE_ROUTE_ITEM,
-  type NavRouteMeta
-} from '@/router/navRegistry'
+import { getAvailableNavRoutes, MORE_ROUTE_ITEM, type NavRouteMeta } from '@/router/navRegistry'
 
 export type UtcDateRangePreset =
   | 'all'
@@ -336,9 +332,7 @@ export function useNavigation(ctx?: BridgeContext) {
   })
 
   async function setNavItemVisible(id: string, visible: boolean): Promise<void> {
-    const next = sharedNavPrefs.value.map((item) =>
-      item.id === id ? { ...item, visible } : item
-    )
+    const next = sharedNavPrefs.value.map((item) => (item.id === id ? { ...item, visible } : item))
     sharedNavPrefs.value = await bridge.appData.navigation.save(next)
   }
 

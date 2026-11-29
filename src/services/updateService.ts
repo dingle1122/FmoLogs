@@ -40,7 +40,7 @@ interface FmoUpdaterPlugin {
 const FmoUpdater = registerPlugin<FmoUpdaterPlugin>('FmoUpdater')
 
 let listenerInstalled = false
-let progressHandle: { remove: () => Promise<void> } | null = null
+let _progressHandle: { remove: () => Promise<void> } | null = null
 
 export const updateState = reactive({
   visible: false,
@@ -112,7 +112,7 @@ function setUpdateState(partial: Partial<typeof updateState>): void {
 async function installProgressListener(): Promise<void> {
   if (listenerInstalled || !isAndroidNative()) return
   listenerInstalled = true
-  progressHandle = await FmoUpdater.addListener('progress', (payload) => {
+  _progressHandle = await FmoUpdater.addListener('progress', (payload) => {
     setUpdateState({
       visible: true,
       phase: payload.status === 'installing' ? 'installing' : 'downloading',

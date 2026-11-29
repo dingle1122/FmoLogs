@@ -310,10 +310,7 @@ export async function queryTop20Stats(fromCallsign?: string | string[] | null) {
   }
 }
 
-export async function queryOldFriends(
-  searchKeyword = '',
-  fromCallsign?: string | string[] | null
-) {
+export async function queryOldFriends(searchKeyword = '', fromCallsign?: string | string[] | null) {
   if (!fromCallsign) return []
   const bridge = await ensureBridge()
   const stats = await bridge.engine.getStats({ fromCallsigns: toCallsignList(fromCallsign) })
@@ -415,7 +412,8 @@ export async function queryMonthlyCalendarStats(
   month: number,
   visibleRange?: { startDate: string; endDate: string }
 ) {
-  if (!fromCallsign) return { dailyStats: {} as Record<string, number>, monthTotal: 0, yearTotal: 0 }
+  if (!fromCallsign)
+    return { dailyStats: {} as Record<string, number>, monthTotal: 0, yearTotal: 0 }
   const bridge = await ensureBridge()
   const yearStart = `${year}-01-01`
   const yearEnd = `${year}-12-31`

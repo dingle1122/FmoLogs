@@ -71,9 +71,11 @@
                   </span>
                   {{ addr.name }}
                   <!-- 主服务器标签 -->
-                  <span v-if="multiSelectMode && addr.id === activeAddressId" class="primary-badge">{{
-                    t('settings.fmo.primaryBadge')
-                  }}</span>
+                  <span
+                    v-if="multiSelectMode && addr.id === activeAddressId"
+                    class="primary-badge"
+                    >{{ t('settings.fmo.primaryBadge') }}</span
+                  >
                 </div>
                 <div class="address-url">{{ addr.protocol }}://{{ addr.host }}</div>
                 <div v-if="addr.id === activeAddressId && addr.userInfo" class="address-user-info">
@@ -125,11 +127,7 @@
                     />
                   </svg>
                 </button>
-                <button
-                  class="btn-icon"
-                  :title="t('settings.fmo.edit')"
-                  @click="editAddress(addr)"
-                >
+                <button class="btn-icon" :title="t('settings.fmo.edit')" @click="editAddress(addr)">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                     <path
                       d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
@@ -519,7 +517,7 @@
 import { ref, computed, onUnmounted } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import packageInfo from '../../package.json'
-import { buildWebSocketUrl, normalizeHost } from '../utils/urlUtils'
+import { normalizeHost } from '../utils/urlUtils'
 import confirmDialog from '../composables/useConfirm'
 import { clearGridCache } from '../services/gridService'
 import { useLocale, useNavigation, ensureFmoRpcConnected } from '@/bridge'

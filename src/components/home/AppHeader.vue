@@ -7,7 +7,11 @@
       <div class="header-meta">
         <span class="total-logs">
           <strong>
-            <img class="total-logs-star" src="/img/star_2b50.webp" :alt="t('logs.stats.todayLogsAlt')" />
+            <img
+              class="total-logs-star"
+              src="/img/star_2b50.webp"
+              :alt="t('logs.stats.todayLogsAlt')"
+            />
             {{ todayLogs }}/{{ totalLogs }}
           </strong>
           <template v-if="uniqueCallsigns > 0">

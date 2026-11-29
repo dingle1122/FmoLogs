@@ -7,16 +7,9 @@ import {
   type CounterState
 } from '../features/aprs/core/aprsCodec'
 import { validateAPRS } from '../features/aprs/core/aprsPasscode'
+import { getBridge } from '@/bridge'
 import { getPlatform } from '../platform'
 
-// ========== LocalStorage keys ==========
-const STORAGE_KEY = {
-  PARAMS: 'fmo_aprs_params',
-  HISTORY: 'fmo_aprs_history',
-  COUNTER: 'fmo_aprs_counter',
-  SERVER_LIST: 'fmo_aprs_server_list',
-  ACTIVE_SERVER_ID: 'fmo_aprs_active_server_id'
-}
 const PARAMS_PREFIX = 'gz1:'
 
 const DEFAULT_SERVER = 'wss://fmoac.srv.ink/api/ws'
@@ -56,16 +49,14 @@ interface AprsParams {
   tocall: string
 }
 
-// ========== 本地存储辅助 ==========
+// ========== 本地存储辅助（经 @fmologs/app-data AprsRepository 统一管理） ==========
 async function saveParams(p: AprsParams) {
   const packed = serializeParams(p)
   const encoded = bytesToBase64(await compressGzip(packed))
-  const platform = getPlatform()
-  await platform.storage.set(STORAGE_KEY.PARAMS, `${PARAMS_PREFIX}${encoded}`)
+  await getBridge().appData.aprs.setRawParams(`${PARAMS_PREFIX}${encoded}`)
 }
 async function loadParams(): Promise<AprsParams | null> {
-  const platform = getPlatform()
-  const data = await platform.storage.get(STORAGE_KEY.PARAMS)
+  const data = await getBridge().appData.aprs.getRawParams()
   if (!data) return null
   try {
     if (data.startsWith(PARAMS_PREFIX)) {
@@ -77,26 +68,17 @@ async function loadParams(): Promise<AprsParams | null> {
   }
   return null
 }
-function saveHistoryRecord(record: HistoryRecord) {
-  let history: HistoryRecord[] = JSON.parse(localStorage.getItem(STORAGE_KEY.HISTORY) || '[]')
-  history.unshift({ ...record, timestamp: new Date().toISOString() })
-  if (history.length > 20) history = history.slice(0, 20)
-  localStorage.setItem(STORAGE_KEY.HISTORY, JSON.stringify(history))
+async function saveHistoryRecord(record: HistoryRecord): Promise<HistoryRecord[]> {
+  return (await getBridge().appData.aprs.appendHistory(record)) as HistoryRecord[]
 }
-function loadHistoryFromStorage(): HistoryRecord[] {
-  const data = localStorage.getItem(STORAGE_KEY.HISTORY)
-  if (!data) return []
-  try {
-    return JSON.parse(data)
-  } catch {
-    return []
-  }
+async function loadHistoryFromStorage(): Promise<HistoryRecord[]> {
+  return (await getBridge().appData.aprs.getHistory()) as HistoryRecord[]
 }
-function clearHistoryStorage() {
-  localStorage.removeItem(STORAGE_KEY.HISTORY)
+async function clearHistoryStorage(): Promise<void> {
+  await getBridge().appData.aprs.clearHistory()
 }
-function loadCounterState(): CounterState | null {
-  const data = localStorage.getItem(STORAGE_KEY.COUNTER)
+async function loadCounterState(): Promise<CounterState | null> {
+  const data = await getBridge().appData.aprs.getRawCounter()
   if (!data) return null
   try {
     return JSON.parse(data)
@@ -104,33 +86,22 @@ function loadCounterState(): CounterState | null {
     return null
   }
 }
-function saveCounterState(state: CounterState) {
-  localStorage.setItem(
-    STORAGE_KEY.COUNTER,
+async function saveCounterState(state: CounterState): Promise<void> {
+  await getBridge().appData.aprs.setRawCounter(
     JSON.stringify({ ...state, last_updated: new Date().toISOString() })
   )
 }
-function saveServerList(list: ServerItem[]) {
-  const custom = list.filter((s) => !s.isDefault)
-  localStorage.setItem(STORAGE_KEY.SERVER_LIST, JSON.stringify(custom))
+async function saveServerList(list: ServerItem[]): Promise<void> {
+  await getBridge().appData.aprs.saveServerList(list)
 }
-function loadServerList(): ServerItem[] {
-  const data = localStorage.getItem(STORAGE_KEY.SERVER_LIST)
-  let custom: ServerItem[] = []
-  if (data) {
-    try {
-      custom = JSON.parse(data)
-    } catch {
-      custom = []
-    }
-  }
-  return [DEFAULT_SERVER_ITEM, ...custom]
+async function loadServerList(): Promise<ServerItem[]> {
+  return (await getBridge().appData.aprs.getServerList()) as ServerItem[]
 }
-function saveActiveServerId(id: string) {
-  localStorage.setItem(STORAGE_KEY.ACTIVE_SERVER_ID, id)
+async function saveActiveServerId(id: string): Promise<void> {
+  await getBridge().appData.aprs.setActiveServerId(id)
 }
-function loadActiveServerId(): string {
-  return localStorage.getItem(STORAGE_KEY.ACTIVE_SERVER_ID) || 'default'
+async function loadActiveServerId(): Promise<string> {
+  return getBridge().appData.aprs.getActiveServerId()
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -428,15 +399,16 @@ export const useAprsStore = defineStore('aprs', () => {
   function handleServerResponse(result: any) {
     sending.value = false
     const { success, type, message, raw, timestamp } = result
-    saveHistoryRecord({
+    void saveHistoryRecord({
       operationType: success ? 'success' : 'fail',
       success,
       type,
       message,
       raw: raw || '',
       timestamp: timestamp || new Date().toISOString()
+    }).then((nextHistory) => {
+      history.value = nextHistory
     })
-    history.value = loadHistoryFromStorage()
     statusMessage.value = success ? `✅ ${message}` : `❌ ${message}`
     statusType.value = success ? 'success' : 'info'
   }
@@ -467,8 +439,8 @@ export const useAprsStore = defineStore('aprs', () => {
       })
 
       const timeSlot = Math.floor(Date.now() / 1000 / 60)
-      const { counter, next } = nextCounter(loadCounterState(), timeSlot)
-      saveCounterState(next)
+      const { counter, next } = nextCounter(await loadCounterState(), timeSlot)
+      await saveCounterState(next)
 
       const rawPacket = buildAPRSPacket({
         mycall: myCall,
@@ -489,7 +461,7 @@ export const useAprsStore = defineStore('aprs', () => {
         REBOOT: '软重启'
       }
       const actionText = actionMap[action] || action
-      saveHistoryRecord({
+      history.value = await saveHistoryRecord({
         operationType: 'send',
         success: null,
         type: 'send',
@@ -497,7 +469,6 @@ export const useAprsStore = defineStore('aprs', () => {
         raw: rawPacket,
         timestamp: new Date().toISOString()
       })
-      history.value = loadHistoryFromStorage()
 
       const platform = getPlatform()
       if (platform.capabilities.hasNativeAprs && platform.aprs.isAvailable()) {
@@ -558,9 +529,9 @@ export const useAprsStore = defineStore('aprs', () => {
       secret.value = params.secret || ''
       tocall.value = params.tocall || ''
     }
-    history.value = loadHistoryFromStorage()
-    serverList.value = loadServerList()
-    activeServerId.value = loadActiveServerId()
+    history.value = await loadHistoryFromStorage()
+    serverList.value = await loadServerList()
+    activeServerId.value = await loadActiveServerId()
     return params
   }
 
@@ -574,21 +545,21 @@ export const useAprsStore = defineStore('aprs', () => {
   }
 
   function clearHistory() {
-    clearHistoryStorage()
+    void clearHistoryStorage()
     history.value = []
   }
 
   function addServer(_name: string, url: string) {
     const s: ServerItem = { id: Date.now().toString(), url, isDefault: false }
     serverList.value.push(s)
-    saveServerList(serverList.value)
+    void saveServerList(serverList.value)
     return s.id
   }
 
   function deleteServer(serverId: string) {
     if (serverId === 'default') return
     serverList.value = serverList.value.filter((s) => s.id !== serverId)
-    saveServerList(serverList.value)
+    void saveServerList(serverList.value)
     if (activeServerId.value === serverId) selectServer('default')
   }
 
@@ -597,13 +568,13 @@ export const useAprsStore = defineStore('aprs', () => {
     const s = serverList.value.find((x) => x.id === serverId)
     if (s) {
       s.url = url
-      saveServerList(serverList.value)
+      void saveServerList(serverList.value)
     }
   }
 
   function selectServer(serverId: string) {
     activeServerId.value = serverId
-    saveActiveServerId(serverId)
+    void saveActiveServerId(serverId)
     if (wsConnected.value) disconnectWebSocket()
     statusMessage.value = '正在测试服务器连接...'
     statusType.value = 'info'

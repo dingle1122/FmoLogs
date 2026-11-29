@@ -52,6 +52,12 @@ export interface RealtimeMessageSummaryEvent {
   raw?: unknown
 }
 
+export interface RealtimeHistoryEvent {
+  sourceId: string
+  items: Array<{ callsign: string; utcTime: number }>
+  timestamp: number
+}
+
 export interface CoreEventMap {
   'qso:changed': QsoChangedEvent
   'connection:state': ConnectionSnapshot
@@ -60,6 +66,7 @@ export interface CoreEventMap {
   'realtime:speaking': RealtimeSpeakingEvent
   'realtime:station': RealtimeStationEvent
   'realtime:messageSummary': RealtimeMessageSummaryEvent
+  'realtime:history': RealtimeHistoryEvent
 }
 
 export type CoreEventName = keyof CoreEventMap

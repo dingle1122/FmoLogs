@@ -133,6 +133,19 @@ export type SourceRealtimeEvent =
       timestamp: number
     }
 
+export interface SourceBackupProgress {
+  phase: 'starting' | 'exporting' | 'downloading' | 'completed' | 'error'
+  mode: 'legacy' | 'async'
+  percent?: number
+}
+
+export interface SourceBackupDownloadResult {
+  mode: 'legacy' | 'async'
+  filename: string
+  data: Uint8Array
+  headers: Record<string, string>
+}
+
 export interface ISourceClient {
   readonly sourceId: string
   readonly type: SourceType
@@ -157,6 +170,10 @@ export interface ISourceClient {
   dispose(): Promise<void>
   pullQsoLogs?(ctx: SyncPullContext): Promise<SyncPullResult>
   probeHealth?(): Promise<void>
+  refreshServerInfo?(): Promise<void>
+  downloadBackup?(
+    onProgress?: (progress: SourceBackupProgress) => void
+  ): Promise<SourceBackupDownloadResult>
 }
 
 export interface IQsoExporter {

@@ -1,28 +1,12 @@
-/**
- * 同步引擎：与 Vue 无关的纯算法层。
- *
- * - 分页拉取 QSO 列表，按天数范围 / 按整库策略判断是否需要详情拉取
- * - 通过 callbacks（statusCallback / onFailed）把进度抛回编排层
- * - 不直接依赖任何 Pinia / Vue 响应式 API
- *
- * 所有函数接受 client (FmoApiClient) 作为入参，由编排层负责创建与关闭。
- */
-
-import { getEffectivePlatform } from '../../platform/runtime'
 import {
-  importFmoBackupPayload,
-  checkQsoExists,
-  ingestSingleFmoQso
-} from '@/bridge'
-import { backupLogsDataWithCompatibility } from '../../services/fmoBackupService'
-// @ts-ignore - legacy JS
-import { buildHttpUrl } from '../../utils/urlUtils'
-import {
-  FUTURE_TIMESTAMP_TOLERANCE_SECONDS,
-  getLatestValidQsoTimestamp,
-  isValidQsoRecord,
-  isValidQsoTimestamp
-} from '../qsoValidation'
+  DEFAULT_FUTURE_TOLERANCE_SECONDS,
+  MAX_UNIX_TIMESTAMP_32,
+  normalizeCallsign
+} from '@fmologs/qso-core'
+import { getEffectivePlatform } from '@/platform/runtime'
+import { buildHttpUrl } from '@/utils/urlUtils'
+import { downloadFmoBackupBinary } from './fmoRpcPool'
+import { checkQsoExists, importFmoBackupPayload, ingestSingleFmoQso } from './qsoData'
 
 export interface SyncFailedRecord {
   logId: any
@@ -39,56 +23,46 @@ export interface SyncSkippedRecord {
 }
 
 export interface SyncContext {
-  /** 当前选中的 fromCallsign（过滤非本呼号记录） */
   currentFromCallsign?: string
-  /** 状态文本回调（供编排层反映到 UI） */
   statusCallback?: (msg: string) => void
-  /** 失败记录回调 */
   onFailed?: (rec: SyncFailedRecord) => void
-  /** 明显异常数据跳过回调 */
   onSkipped?: (rec: SyncSkippedRecord) => void
-  /** 中止信号（编排层 unmount / 主动取消时会变 true） */
   isAborted?: () => boolean
-}
-
-function normalizeCallsign(callsign: unknown): string {
-  return typeof callsign === 'string' ? callsign.trim().toUpperCase() : ''
 }
 
 function noop() {
   /* no-op */
 }
+
 function never() {
   return false
 }
 
+function isValidTimestamp(ts: unknown): ts is number {
+  return typeof ts === 'number' && Number.isFinite(ts) && ts >= 1 && ts <= MAX_UNIX_TIMESTAMP_32
+}
+
+function isFutureTimestamp(ts: number, nowSeconds: number): boolean {
+  return ts > nowSeconds + DEFAULT_FUTURE_TOLERANCE_SECONDS
+}
+
 function isValidQsoListItem(item: any): boolean {
   return (
-    item &&
+    Boolean(item) &&
     typeof item.logId !== 'undefined' &&
-    isValidQsoTimestamp(item.timestamp) &&
+    isValidTimestamp(item.timestamp) &&
     typeof item.toCallsign === 'string' &&
     item.toCallsign.trim().length > 0
   )
 }
 
 function isSafeQsoListItem(item: any, nowSeconds: number): boolean {
-  return (
-    isValidQsoListItem(item) &&
-    getLatestValidQsoTimestamp(item.timestamp, nowSeconds, FUTURE_TIMESTAMP_TOLERANCE_SECONDS) !==
-      null
-  )
+  return isValidQsoListItem(item) && !isFutureTimestamp(item.timestamp, nowSeconds)
 }
 
 function getSkipReason(item: any, nowSeconds: number): string {
   if (!isValidQsoListItem(item)) return 'invalid-list-record'
-  return getLatestValidQsoTimestamp(
-    item.timestamp,
-    nowSeconds,
-    FUTURE_TIMESTAMP_TOLERANCE_SECONDS
-  ) === null
-    ? 'future-timestamp'
-    : ''
+  return isFutureTimestamp(item.timestamp, nowSeconds) ? 'future-timestamp' : ''
 }
 
 function notifyListSkip(item: any, nowSeconds: number, ctx: SyncContext): void {
@@ -100,24 +74,29 @@ function notifyListSkip(item: any, nowSeconds: number, ctx: SyncContext): void {
   })
 }
 
-function notifyDetailSkip(item: any, ctx: SyncContext): void {
-  ctx.onSkipped?.({
-    logId: item.logId,
-    toCallsign: item.toCallsign,
-    timestamp: item.timestamp,
-    reason: 'invalid-detail-record'
-  })
-}
-
 function validateDetailRecord(
   item: any,
   record: any,
   nowSeconds: number,
   ctx: SyncContext
 ): boolean {
-  if (record && isValidQsoRecord(record, nowSeconds, FUTURE_TIMESTAMP_TOLERANCE_SECONDS))
+  if (
+    record &&
+    isValidTimestamp(record.timestamp) &&
+    !isFutureTimestamp(record.timestamp, nowSeconds) &&
+    typeof record.fromCallsign === 'string' &&
+    record.fromCallsign.trim().length > 0 &&
+    typeof record.toCallsign === 'string' &&
+    record.toCallsign.trim().length > 0
+  ) {
     return true
-  notifyDetailSkip(item, ctx)
+  }
+  ctx.onSkipped?.({
+    logId: item.logId,
+    toCallsign: item.toCallsign,
+    timestamp: item.timestamp,
+    reason: 'invalid-detail-record'
+  })
   return false
 }
 
@@ -153,7 +132,6 @@ async function probeWebBackupReadAccess(host: string, protocol: string): Promise
   }
 }
 
-/** 获取 N 天前 UTC 零点时间戳（单位秒） */
 export function getDaysAgoTimestamp(days: number): number {
   const now = new Date()
   const target = new Date(now.getTime() - (days - 1) * 24 * 60 * 60 * 1000)
@@ -164,10 +142,6 @@ function resolveExpectedCallsign(item: any, ctx: SyncContext): string {
   return normalizeCallsign(ctx.currentFromCallsign || item?.fromCallsign)
 }
 
-/**
- * 处理单条 QSO：判断是否需要拉详情 + 入库。
- * 返回实际落库的 qso（否则 null）。
- */
 export async function processSingleQsoItem(
   item: any,
   rangeStart: number,
@@ -194,11 +168,7 @@ export async function processSingleQsoItem(
     let qso: any = null
 
     if (currentFromCallsign) {
-      const exists = await checkQsoExists(
-        currentFromCallsign,
-        item.timestamp,
-        item.toCallsign
-      )
+      const exists = await checkQsoExists(currentFromCallsign, item.timestamp, item.toCallsign)
       if (!exists) {
         await new Promise((r) => setTimeout(r, 100))
         const detailResponse = await client.getQsoDetail(item.logId)
@@ -239,15 +209,11 @@ export async function processSingleQsoItem(
   }
 }
 
-/**
- * 同步最近 N 天（默认 1 天）的 QSO。
- */
 export async function syncRecentData(client: any, days: number, ctx: SyncContext): Promise<number> {
   const rangeStart = getDaysAgoTimestamp(days)
   const nowSeconds = Math.floor(Date.now() / 1000)
   const statusCallback = ctx.statusCallback ?? noop
   const isAborted = ctx.isAborted ?? never
-  const currentFromCallsign = normalizeCallsign(ctx.currentFromCallsign)
 
   let page = 0
   let hasMoreInRange = true
@@ -291,15 +257,11 @@ export async function syncRecentData(client: any, days: number, ctx: SyncContext
   return totalSynced
 }
 
-/**
- * 增量同步：分页遍历所有日志，只插入不存在的记录。
- */
 export async function syncIncrementalForAddress(
   client: any,
   ctx: SyncContext
 ): Promise<{ totalSynced: number; totalProcessed: number }> {
   const nowSeconds = Math.floor(Date.now() / 1000)
-  const currentFromCallsign = normalizeCallsign(ctx.currentFromCallsign)
   const statusCallback = ctx.statusCallback ?? noop
   const onFailed = ctx.onFailed ?? noop
   const isAborted = ctx.isAborted ?? never
@@ -392,15 +354,11 @@ export async function syncIncrementalForAddress(
   return { totalSynced, totalProcessed }
 }
 
-/**
- * 浏览器全量同步：保留 WebSocket RPC 路径，避免浏览器直接下载数据库文件遇到 CORS。
- */
 async function syncFullViaWebSocketForAddress(
   client: any,
   ctx: SyncContext
 ): Promise<{ totalSynced: number; totalProcessed: number }> {
   const nowSeconds = Math.floor(Date.now() / 1000)
-  const currentFromCallsign = normalizeCallsign(ctx.currentFromCallsign)
   const statusCallback = ctx.statusCallback ?? noop
   const onFailed = ctx.onFailed ?? noop
   const isAborted = ctx.isAborted ?? never
@@ -479,9 +437,6 @@ async function syncFullViaWebSocketForAddress(
   return { totalSynced, totalProcessed }
 }
 
-/**
- * 全量同步优先路径：复用兼容备份流程，下载备份产物（.db/.zip）后统一导入。
- */
 async function syncFullViaDbBackupForAddress(
   client: any,
   ctx: SyncContext
@@ -497,13 +452,9 @@ async function syncFullViaDbBackupForAddress(
   let downloaded: { filename: string; data: Uint8Array }
   try {
     const { host, protocol } = parseBaseUrl(client.baseUrl)
-    downloaded = await backupLogsDataWithCompatibility({
-      host,
-      protocol,
-      onProgress: (state) => {
-        if (isAborted()) return
-        statusCallback(state.message || '正在备份 FMO 日志...')
-      }
+    downloaded = await downloadFmoBackupBinary(host, protocol, (state) => {
+      if (isAborted()) return
+      statusCallback(state.message || '正在备份 FMO 日志...')
     })
   } catch (err: any) {
     throw new Error(`备份 FMO 日志失败: ${err?.message || String(err)}`)
@@ -532,11 +483,6 @@ async function syncFullViaDbBackupForAddress(
   }
 }
 
-/**
- * 全量同步：
- * - 所有平台优先走“备份 FMO 日志 + 导入 FMO 日志”的组合流程，兼容 .db/.zip 备份产物。
- * - 备份或导入失败时，回落到原有 WebSocket RPC 逻辑。
- */
 export async function syncFullForAddress(
   client: any,
   ctx: SyncContext

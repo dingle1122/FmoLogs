@@ -74,7 +74,12 @@ export class NavigationRepository {
     try {
       const parsed = NavConfigSchema.safeParse(JSON.parse(raw))
       if (parsed.success) {
-        return reconcileNavConfig(parsed.data.items, defaultIds, pinnedVisibleIds, defaultVisibleIds)
+        return reconcileNavConfig(
+          parsed.data.items,
+          defaultIds,
+          pinnedVisibleIds,
+          defaultVisibleIds
+        )
       }
     } catch {
       /* ignore invalid JSON */

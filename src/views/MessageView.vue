@@ -263,9 +263,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue'
+import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
 import { t } from '@/i18n'
-import { getMessageService, validateCallsign, validateSSID } from '../services/messageService'
+import { useMessageStore, validateCallsign } from '../stores/messageStore'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'
 import { useModalBackHandler, registerModal } from '../composables/useModalBackHandler'
@@ -276,7 +276,7 @@ const fmoAddress = inject('fmoAddress', ref(''))
 const protocol = inject('protocol', ref('http'))
 
 // 消息服务
-const messageService = getMessageService()
+const messageService = useMessageStore()
 
 // 状态
 const loading = ref(false)
@@ -312,8 +312,8 @@ const sendForm = ref({
 const callsignError = ref('')
 
 // 计算属性
-const messageList = computed(() => messageService.messageList.value)
-const hasMore = computed(() => messageService.hasMore.value)
+const messageList = computed(() => messageService.messageList)
+const hasMore = computed(() => messageService.hasMore)
 
 const canSend = computed(() => {
   return (
@@ -434,7 +434,7 @@ async function markAsRead() {
       currentDetail.value.isRead = true
       toast.success(t('messages.toast.markedRead'))
     }
-  } catch (err) {
+  } catch {
     if (requestId === detailRequestId) toast.error(t('messages.toast.markFailed'))
   } finally {
     if (requestId === detailRequestId) markingRead.value = false
@@ -446,9 +446,9 @@ async function loadMore() {
 
   loadingMore.value = true
   try {
-    const nextAnchorId = messageService.nextAnchorId.value
+    const nextAnchorId = messageService.nextAnchorId
     await messageService.getList(fmoAddress.value, protocol.value, nextAnchorId)
-  } catch (err) {
+  } catch {
     toast.error(t('messages.toast.loadMoreFailed'))
   } finally {
     loadingMore.value = false
@@ -462,7 +462,7 @@ async function refreshMessages() {
   try {
     await messageService.getList(fmoAddress.value, protocol.value, 0)
     toast.success(t('messages.toast.refreshed'))
-  } catch (err) {
+  } catch {
     toast.error(t('messages.toast.refreshFailed'))
   } finally {
     loading.value = false
@@ -484,7 +484,7 @@ async function handleDeleteItem(messageId) {
     } else {
       toast.error(t('messages.toast.deleteFailed'))
     }
-  } catch (err) {
+  } catch {
     toast.error(t('messages.toast.deleteFailed'))
   } finally {
     deletingId.value = null
@@ -509,7 +509,7 @@ async function handleDeleteAll() {
     } else {
       toast.error(t('messages.toast.clearFailed'))
     }
-  } catch (err) {
+  } catch {
     toast.error(t('messages.toast.clearFailed'))
   } finally {
     deletingAll.value = false
@@ -529,11 +529,6 @@ function closeSendModal() {
   if (sendResultTimer.value) {
     clearTimeout(sendResultTimer.value)
   }
-}
-
-function replyMessage() {
-  if (!currentDetail.value) return
-  replyToSender()
 }
 
 function replyToSender() {

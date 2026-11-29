@@ -97,7 +97,7 @@ import {
   getFmoMapDeviceQueryPath,
   isFmoMapQueryAbort,
   queryFmoMapStationPackets
-} from '../../../services/fmoMapApi'
+} from '@/features/realtime/fmoMapApi'
 
 const props = defineProps({
   visible: {
