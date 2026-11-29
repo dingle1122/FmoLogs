@@ -262,7 +262,7 @@ function handleSliderChange(e) {
 // 根据滑块位置实时显示对应的标签文字
 const displayLabel = computed(() => {
   const idx = sliderToIndex(sliderValue.value)
-  return store.INTERVAL_OPTIONS[idx].label
+  return store.formatInterval(store.INTERVAL_OPTIONS[idx].value)
 })
 
 // 当前是否处于短间隔（≤60秒，对应原生侧的持续监听模式）

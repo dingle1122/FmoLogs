@@ -273,6 +273,7 @@ import {
   getFmoStationControl
 } from '@/bridge'
 import { normalizeHost } from '../utils/urlUtils'
+import { getPlatform } from '../platform'
 import { t } from '@/i18n'
 import { useNavigation } from '@/bridge'
 import { useMessageStore } from '../stores/messageStore'
@@ -424,24 +425,24 @@ async function doPullRefresh() {
   }
 }
 
-// 从 localStorage 读取缓存的服务器列表
-function getCachedStationList() {
-  try {
-    const cached = localStorage.getItem('stationListCache')
-    if (cached) {
-      const parsed = JSON.parse(cached)
-      return { list: parsed.list || [], fetchedAt: parsed.fetchedAt || null }
-    }
-  } catch (e) {
-    console.error('读取服务器列表缓存失败:', e)
-  }
-  return { list: [], fetchedAt: null }
-}
-
-const cachedStations = getCachedStationList()
-const stationList = ref(cachedStations.list)
+const stationList = ref([])
 const stationListLoading = ref(false)
-const stationListFetchedAt = ref(cachedStations.fetchedAt)
+const stationListFetchedAt = ref(null)
+
+// 从跨端存储异步恢复缓存的服务器列表
+void getPlatform()
+  .storage.get('stationListCache')
+  .then((cached) => {
+    if (!cached || stationList.value.length > 0) return
+    const parsed = JSON.parse(cached)
+    if (Array.isArray(parsed.list)) {
+      stationList.value = parsed.list
+      stationListFetchedAt.value = parsed.fetchedAt || null
+    }
+  })
+  .catch((e) => {
+    console.error('读取服务器列表缓存失败:', e)
+  })
 const stationImport = ref({ visible: false, status: '', failed: false, error: '' })
 const stationImportCloseSeconds = ref(null)
 let stationImportCloseTimer = null
@@ -757,9 +758,9 @@ async function fetchAllStations() {
 
     stationList.value = mergedList
     stationListFetchedAt.value = Date.now()
-    // 写入 localStorage 缓存
+    // 写入跨端存储缓存
     try {
-      localStorage.setItem(
+      await getPlatform().storage.set(
         'stationListCache',
         JSON.stringify({ list: stationList.value, fetchedAt: stationListFetchedAt.value })
       )

@@ -3,6 +3,7 @@
  * 支持从 RSS 订阅获取数据，失败时降级到静态配置
  */
 import { CapacitorHttp } from '@capacitor/core'
+import { getPlatform } from '../../../platform'
 import { getEffectivePlatform } from '../../../platform/runtime'
 import { parseRssXml, extractCategory, extractDisplayUrl } from '../../../utils/rssParser'
 
@@ -75,8 +76,8 @@ const staticLinks = [
  * @returns {Promise<Array>} 友链数组
  */
 export async function fetchFriendLinks() {
-  // 检查缓存
-  const cached = localStorage.getItem(CACHE_KEY)
+  // 检查缓存（经跨端 platform.storage）
+  const cached = await getPlatform().storage.get(CACHE_KEY)
   if (cached) {
     try {
       const { data, timestamp, channelLink: cachedLink } = JSON.parse(cached)
@@ -121,8 +122,8 @@ export async function fetchFriendLinks() {
       }
     })
 
-    // 缓存
-    localStorage.setItem(
+    // 缓存（经跨端 platform.storage）
+    await getPlatform().storage.set(
       CACHE_KEY,
       JSON.stringify({
         data: links,

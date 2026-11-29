@@ -94,10 +94,13 @@ export function createFmoBackupImporter(loadSqlJs: SqlJsLoader): IQsoImporter {
     labelKey: 'logs.import.fmoBackup',
     extensions: ['.db', '.sqlite', '.zip'],
 
-    async parse(input: Uint8Array | ArrayBuffer | string): Promise<ParsedImportChunk[]> {
+    async parse(
+      input: Uint8Array | ArrayBuffer | string,
+      options?: Record<string, unknown>
+    ): Promise<ParsedImportChunk[]> {
       const bytes = toUint8Array(input)
       const sql = await loadSqlJs()
-      const records: RawQsoInput[] = []
+      let records: RawQsoInput[] = []
 
       if (isZipBuffer(bytes)) {
         const entries = await extractZipEntries(bytes)
@@ -107,6 +110,17 @@ export function createFmoBackupImporter(loadSqlJs: SqlJsLoader): IQsoImporter {
         }
       } else {
         records.push(...decodeFmoSqliteDb(sql, bytes))
+      }
+
+      const expectedFrom =
+        typeof options?.fromCallsign === 'string' ? options.fromCallsign.trim().toUpperCase() : ''
+      if (expectedFrom) {
+        records = records.filter(
+          (rec) =>
+            String(rec.fromCallsign || '')
+              .trim()
+              .toUpperCase() === expectedFrom
+        )
       }
 
       if (records.length === 0) return []

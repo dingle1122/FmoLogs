@@ -206,7 +206,7 @@ export async function importFmoBackupFiles(
 export async function importFmoBackupPayload(
   backupFile: Uint8Array | File | { name?: string; data: Uint8Array },
   onProgress?: ((p: { callsign?: string; current: number; total: number }) => void) | null,
-  _options?: Record<string, unknown>
+  options?: Record<string, unknown>
 ): Promise<{ totalRecords: number; callsigns: string[] }> {
   const bridge = await ensureBridge()
   const bytes =
@@ -218,7 +218,10 @@ export async function importFmoBackupPayload(
   const fileName = backupFile instanceof Uint8Array ? 'backup.zip' : backupFile.name || 'backup.zip'
   if (onProgress) onProgress({ callsign: fileName, current: 1, total: 1 })
   const res = await bridge.engine.importData('fmo-backup', bytes, {
-    importerOptions: { fileName }
+    importerOptions: {
+      fileName,
+      ...(options || {})
+    }
   })
   return {
     totalRecords: res.inserted + res.updated + res.upgraded,
