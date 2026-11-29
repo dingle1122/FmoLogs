@@ -8,6 +8,7 @@ import {
 } from '../features/aprs/core/aprsCodec'
 import { validateAPRS } from '../features/aprs/core/aprsPasscode'
 import { getBridge } from '@/bridge'
+import { t } from '@/i18n'
 import { getPlatform } from '../platform'
 
 const PARAMS_PREFIX = 'gz1:'
@@ -421,15 +422,15 @@ export const useAprsStore = defineStore('aprs', () => {
       const passcodeInput = passcode.value.trim()
       const secretInput = secret.value.trim()
       let tocallInput = tocall.value.trim()
-      if (!mycallInput) throw new Error('请输入登录呼号')
-      if (!passcodeInput) throw new Error('请输入 APRS 密钥')
-      if (!secretInput) throw new Error('请输入设备密钥')
+      if (!mycallInput) throw new Error(t('runtime.aprs.enterMycall'))
+      if (!passcodeInput) throw new Error(t('runtime.aprs.enterPasscode'))
+      if (!secretInput) throw new Error(t('runtime.aprs.enterSecret'))
       if (!tocallInput) tocallInput = mycallInput
 
       const { call: myCall, ssid: mySsid } = parseCallsignSsid(mycallInput)
       const { call: toCall, ssid: toSsid } = parseCallsignSsid(tocallInput)
       if (!validateAPRS(myCall, passcodeInput)) {
-        throw new Error('APRS 密钥与呼号不匹配')
+        throw new Error(t('runtime.aprs.passcodeMismatch'))
       }
       await saveParams({
         mycall: mycallInput,
@@ -456,16 +457,20 @@ export const useAprsStore = defineStore('aprs', () => {
       const tocallFull = `${toCall}-${toSsid}`
 
       const actionMap: Record<string, string> = {
-        NORMAL: '普通模式',
-        STANDBY: '待机模式',
-        REBOOT: '软重启'
+        NORMAL: t('runtime.aprs.actionNormal'),
+        STANDBY: t('runtime.aprs.actionStandby'),
+        REBOOT: t('runtime.aprs.actionReboot')
       }
       const actionText = actionMap[action] || action
       history.value = await saveHistoryRecord({
         operationType: 'send',
         success: null,
         type: 'send',
-        message: `${mycallFull} -> ${tocallFull} 发送「${actionText}」控制指令`,
+        message: t('runtime.aprs.sendHistoryMsg', {
+          from: mycallFull,
+          to: tocallFull,
+          action: actionText
+        }),
         raw: rawPacket,
         timestamp: new Date().toISOString()
       })
@@ -473,7 +478,7 @@ export const useAprsStore = defineStore('aprs', () => {
       const platform = getPlatform()
       if (platform.capabilities.hasNativeAprs && platform.aprs.isAvailable()) {
         // Android：直连 APRS-IS
-        statusMessage.value = `正在发送 ${action} 指令...`
+        statusMessage.value = t('runtime.aprs.sendingCommand', { action })
         statusType.value = 'info'
         try {
           const result = await platform.aprs.sendCommand({
@@ -576,10 +581,10 @@ export const useAprsStore = defineStore('aprs', () => {
     activeServerId.value = serverId
     void saveActiveServerId(serverId)
     if (wsConnected.value) disconnectWebSocket()
-    statusMessage.value = '正在测试服务器连接...'
+    statusMessage.value = t('runtime.aprs.testingConnection')
     statusType.value = 'info'
     connectWebSocket(true).catch((err) => {
-      statusMessage.value = `连接失败: ${err.message}`
+      statusMessage.value = t('runtime.aprs.connectFailed', { error: err.message })
       statusType.value = 'info'
     })
   }

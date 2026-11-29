@@ -7,6 +7,7 @@ import type {
   SourceBackupProgress
 } from '@fmologs/qso-core'
 import { getBridge } from './engineInstance'
+import { t } from '@/i18n'
 import { buildWebSocketUrl, normalizeWebSocketEndpoint } from '@/utils/urlUtils'
 
 export interface BackupProgressState {
@@ -147,15 +148,15 @@ export async function downloadFmoBackupBinary(
     throw new Error('Source client does not support backup download')
   }
   const mapMessage = (p: SourceBackupProgress): string => {
-    if (p.phase === 'starting') return '正在请求 FMO 导出备份...'
+    if (p.phase === 'starting') return t('runtime.backup.starting')
     if (p.phase === 'exporting') {
       return typeof p.percent === 'number'
-        ? `FMO 正在导出备份 (${Math.round(p.percent)}%)...`
-        : 'FMO 正在导出备份...'
+        ? t('runtime.backup.exportingPercent', { percent: Math.round(p.percent) })
+        : t('runtime.backup.exporting')
     }
-    if (p.phase === 'downloading') return '正在下载备份文件...'
-    if (p.phase === 'completed') return '备份完成'
-    return '备份失败'
+    if (p.phase === 'downloading') return t('runtime.backup.downloading')
+    if (p.phase === 'completed') return t('runtime.backup.completed')
+    return t('runtime.backup.failed')
   }
   return client.downloadBackup((progress) => {
     onProgress?.({

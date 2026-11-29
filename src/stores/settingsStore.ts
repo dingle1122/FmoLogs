@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { t } from '@/i18n'
 import {
+  getBridge,
   saveFmoSourceList,
   loadFmoSourceList,
   queryQsoRecordsPage,
@@ -12,7 +14,6 @@ import {
 } from '@/bridge'
 // @ts-ignore - legacy JS
 import { normalizeHost, normalizeWebSocketEndpoint } from '../utils/urlUtils'
-import { getPlatform } from '../platform'
 import {
   DEFAULT_THEME_ID,
   applyThemeCss,
@@ -21,16 +22,6 @@ import {
   type CustomThemePreset,
   type ThemeActionResult
 } from '../utils/themeManager'
-
-const AUDIO_VOLUME_KEY = 'fmo_audio_volume'
-const AUDIO_PLAYING_KEY = 'fmo_audio_playing'
-const PRIORITIZE_TODAY_KEY = 'fmo_prioritize_today'
-const CUSTOM_THEMES_KEY = 'fmo_custom_themes'
-const ACTIVE_THEME_KEY = 'fmo_active_theme'
-const DASHBOARD_CONFIG_KEY = 'fmo_dashboard_config'
-const LEGACY_DASHBOARD_LAYOUT_KEY = 'fmo_dashboard_layout'
-const LEGACY_DASHBOARD_HERO_ELEMENTS_KEY = 'fmo_dashboard_hero_elements'
-const LEGACY_DASHBOARD_STATION_INFO_LAYOUT_KEY = 'fmo_dashboard_station_info_layout'
 
 export type DashboardPanelId =
   | 'reachability-info'
@@ -139,12 +130,6 @@ interface ActionResult {
 interface ThemeStorage {
   themes: CustomThemePreset[]
   activeId: string
-}
-
-interface DashboardConfigStorage {
-  layout?: unknown
-  heroElements?: unknown
-  stationInfoLayout?: unknown
 }
 
 /**
@@ -334,74 +319,18 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function persistDashboardConfig() {
-    await getPlatform().storage.set(
-      DASHBOARD_CONFIG_KEY,
-      JSON.stringify({
-        layout: dashboardLayout.value,
-        heroElements: dashboardHeroElements.value,
-        stationInfoLayout: dashboardStationInfoLayout.value
-      })
-    )
+    await getBridge().appData.dashboard.save({
+      layout: dashboardLayout.value,
+      heroElements: dashboardHeroElements.value,
+      stationInfoLayout: dashboardStationInfoLayout.value
+    })
   }
 
   async function initDashboardLayout() {
-    const savedConfig = await getPlatform().storage.get(DASHBOARD_CONFIG_KEY)
-    if (savedConfig) {
-      try {
-        const parsed = JSON.parse(savedConfig) as DashboardConfigStorage
-        dashboardLayout.value = normalizeDashboardLayout(parsed.layout)
-        dashboardStationInfoLayout.value = normalizeDashboardStationInfoLayout(
-          parsed.stationInfoLayout
-        )
-        dashboardHeroElements.value = normalizeDashboardHeroElements(parsed.heroElements)
-        return
-      } catch (error) {
-        console.error('解析 Dashboard 配置失败:', error)
-      }
-    }
-
-    let migrated = false
-
-    const saved = await getPlatform().storage.get(LEGACY_DASHBOARD_LAYOUT_KEY)
-    if (saved) {
-      try {
-        dashboardLayout.value = normalizeDashboardLayout(JSON.parse(saved))
-        migrated = true
-      } catch (error) {
-        console.error('解析 Dashboard 布局失败:', error)
-        dashboardLayout.value = cloneDefaultDashboardLayout()
-      }
-    }
-
-    const savedStationInfoLayout = await getPlatform().storage.get(
-      LEGACY_DASHBOARD_STATION_INFO_LAYOUT_KEY
-    )
-    if (savedStationInfoLayout) {
-      try {
-        dashboardStationInfoLayout.value = normalizeDashboardStationInfoLayout(
-          JSON.parse(savedStationInfoLayout)
-        )
-        migrated = true
-      } catch (error) {
-        console.error('解析 Dashboard 可达性卡片布局失败:', error)
-        dashboardStationInfoLayout.value = cloneDefaultDashboardStationInfoLayout()
-      }
-    }
-
-    const savedHeroElements = await getPlatform().storage.get(LEGACY_DASHBOARD_HERO_ELEMENTS_KEY)
-    if (savedHeroElements) {
-      try {
-        dashboardHeroElements.value = normalizeDashboardHeroElements(JSON.parse(savedHeroElements))
-        migrated = true
-      } catch (error) {
-        console.error('解析 Dashboard 当前发言卡片设置失败:', error)
-        dashboardHeroElements.value = cloneDefaultDashboardHeroElements()
-      }
-    }
-
-    if (migrated) {
-      await persistDashboardConfig()
-    }
+    const cfg = await getBridge().appData.dashboard.load()
+    dashboardLayout.value = normalizeDashboardLayout(cfg.layout)
+    dashboardStationInfoLayout.value = normalizeDashboardStationInfoLayout(cfg.stationInfoLayout)
+    dashboardHeroElements.value = normalizeDashboardHeroElements(cfg.heroElements)
   }
 
   async function moveDashboardPanel(id: DashboardPanelId, direction: -1 | 1) {
@@ -486,83 +415,58 @@ export const useSettingsStore = defineStore('settings', () => {
     await persistDashboardConfig()
   }
 
-  // ========== 音量 / 播放状态（走 platform.storage） ==========
+  // ========== 音量 / 播放状态（经 @fmologs/app-data PreferencesRepository 管理） ==========
   async function initAudioVolume() {
-    const saved = await getPlatform().storage.get(AUDIO_VOLUME_KEY)
-    if (saved !== null) {
-      const val = Number(saved)
-      if (!isNaN(val) && val >= 0 && val <= 200) {
-        audioVolume.value = val
-      }
-    }
+    audioVolume.value = await getBridge().appData.preferences.getAudioVolume()
   }
 
   async function setAudioVolume(value: number | string) {
     const num = Number(value)
-    const val = Math.max(0, Math.min(200, isNaN(num) ? 100 : num))
-    audioVolume.value = val
-    await getPlatform().storage.set(AUDIO_VOLUME_KEY, String(val))
+    audioVolume.value = await getBridge().appData.preferences.setAudioVolume(
+      Number.isNaN(num) ? 100 : num
+    )
   }
 
   async function initAudioPlaying() {
-    const saved = await getPlatform().storage.get(AUDIO_PLAYING_KEY)
-    audioPlaying.value = saved === 'true'
+    audioPlaying.value = await getBridge().appData.preferences.getAudioPlaying()
   }
 
   async function setAudioPlaying(value: boolean) {
     audioPlaying.value = !!value
-    await getPlatform().storage.set(AUDIO_PLAYING_KEY, String(!!value))
+    await getBridge().appData.preferences.setAudioPlaying(audioPlaying.value)
   }
 
   async function initPrioritizeToday() {
-    const saved = await getPlatform().storage.get(PRIORITIZE_TODAY_KEY)
-    prioritizeToday.value = saved === 'true'
+    prioritizeToday.value = await getBridge().appData.preferences.getPrioritizeToday()
   }
 
   async function setPrioritizeToday(value: boolean) {
     prioritizeToday.value = !!value
-    await getPlatform().storage.set(PRIORITIZE_TODAY_KEY, String(!!value))
+    await getBridge().appData.preferences.setPrioritizeToday(prioritizeToday.value)
   }
 
   async function loadThemeStorage(): Promise<ThemeStorage> {
-    const savedThemes = await getPlatform().storage.get(CUSTOM_THEMES_KEY)
-    const savedActiveId = await getPlatform().storage.get(ACTIVE_THEME_KEY)
-
-    let themes: CustomThemePreset[] = []
-    if (savedThemes) {
-      try {
-        const parsed = JSON.parse(savedThemes)
-        if (Array.isArray(parsed)) {
-          themes = parsed
-            .filter(
-              (item) =>
-                item &&
-                typeof item.id === 'string' &&
-                typeof item.name === 'string' &&
-                typeof item.css === 'string'
-            )
-            .map((item) => ({
-              id: item.id,
-              name: item.name,
-              css: normalizeThemeCss(item.css),
-              createdAt: Number(item.createdAt) || Date.now(),
-              updatedAt: Number(item.updatedAt) || Date.now()
-            }))
-        }
-      } catch (error) {
-        console.error('解析主题配置失败:', error)
-      }
-    }
-
+    const appData = getBridge().appData
+    const [themes, activeId] = await Promise.all([
+      appData.theme.listThemes(),
+      appData.theme.getActiveThemeId()
+    ])
     return {
-      themes,
-      activeId: savedActiveId || DEFAULT_THEME_ID
+      themes: themes.map((item) => ({
+        id: item.id || '',
+        name: item.name || '',
+        css: normalizeThemeCss(item.css || ''),
+        createdAt: Number(item.createdAt) || Date.now(),
+        updatedAt: Number(item.updatedAt) || Date.now()
+      })),
+      activeId: activeId || DEFAULT_THEME_ID
     }
   }
 
   async function persistThemeStorage() {
-    await getPlatform().storage.set(CUSTOM_THEMES_KEY, JSON.stringify(customThemes.value))
-    await getPlatform().storage.set(ACTIVE_THEME_KEY, activeThemeId.value)
+    const appData = getBridge().appData
+    await appData.theme.saveThemes(customThemes.value)
+    await appData.theme.setActiveThemeId(activeThemeId.value)
   }
 
   function applyActiveTheme() {
@@ -1013,16 +917,15 @@ export const useSettingsStore = defineStore('settings', () => {
 
     const isConnected = await validateConnection(address, protocol.value)
     if (isConnected) {
-      return { success: true, message: '设置已保存', reconnect: true }
+      return { success: true, message: t('runtime.settings.saved'), reconnect: true }
     } else {
       if (isHttps && protocol.value === 'ws') {
         return {
           success: false,
-          message:
-            '请确认 fmo 地址。提示：HTTPS 网站无法直接连接局域网设备，请按界面提示开启浏览器"不安全内容"访问权限，或选择 wss:// 协议。'
+          message: t('runtime.settings.httpsWarning')
         }
       } else {
-        return { success: false, message: '请确认fmo地址' }
+        return { success: false, message: t('runtime.settings.confirmAddress') }
       }
     }
   }

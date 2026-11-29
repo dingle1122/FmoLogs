@@ -4,6 +4,7 @@ import {
   normalizeCallsign
 } from '@fmologs/qso-core'
 import { getEffectivePlatform } from '@/platform/runtime'
+import { t } from '@/i18n'
 import { buildHttpUrl } from '@/utils/urlUtils'
 import { downloadFmoBackupBinary } from './fmoRpcPool'
 import { checkQsoExists, importFmoBackupPayload, ingestSingleFmoQso } from './qsoData'
@@ -220,7 +221,7 @@ export async function syncRecentData(client: any, days: number, ctx: SyncContext
   let totalSynced = 0
 
   while (hasMoreInRange && !isAborted()) {
-    statusCallback(`获取第 ${page + 1} 页列表...`)
+    statusCallback(t('runtime.sync.fetchingPage', { page: page + 1 }))
 
     const response = await client.getQsoList(page, 20)
     const list = response.list
@@ -241,7 +242,7 @@ export async function syncRecentData(client: any, days: number, ctx: SyncContext
         }
         const qso = await processSingleQsoItem(item, rangeStart, client, itemCtx, nowSeconds)
         if (qso) {
-          statusCallback(`保存记录: ${qso.toCallsign}...`)
+          statusCallback(t('runtime.sync.savingRecord', { callsign: qso.toCallsign }))
           totalSynced++
         }
       } else {
@@ -272,13 +273,13 @@ export async function syncIncrementalForAddress(
   let totalProcessed = 0
 
   while (hasMore && !isAborted()) {
-    statusCallback(`正在获取第 ${page + 1} 页数据...`)
+    statusCallback(t('runtime.sync.fetchingPageData', { page: page + 1 }))
 
     let response: any
     try {
       response = await client.getQsoList(page, 20)
     } catch (err: any) {
-      throw new Error(`获取日志列表失败: ${err?.message || String(err)}`)
+      throw new Error(t('runtime.sync.fetchListFailed', { error: err?.message || String(err) }))
     }
 
     const list = response.list || []
@@ -328,7 +329,9 @@ export async function syncIncrementalForAddress(
         if (qso && !exists) {
           await ingestSingleFmoQso(qso)
           totalSynced++
-          statusCallback(`已处理 ${totalProcessed} 条，新增 ${totalSynced} 条`)
+          statusCallback(
+            t('runtime.sync.processedAdded', { processed: totalProcessed, synced: totalSynced })
+          )
         }
       } catch (err: any) {
         console.warn(`获取详情失败 logId=${item.logId}:`, err?.message)
@@ -369,13 +372,13 @@ async function syncFullViaWebSocketForAddress(
   let totalProcessed = 0
 
   while (hasMore && !isAborted()) {
-    statusCallback(`正在获取第 ${page + 1} 页数据...`)
+    statusCallback(t('runtime.sync.fetchingPageData', { page: page + 1 }))
 
     let response: any
     try {
       response = await client.getQsoList(page, 20)
     } catch (err: any) {
-      throw new Error(`获取日志列表失败: ${err?.message || String(err)}`)
+      throw new Error(t('runtime.sync.fetchListFailed', { error: err?.message || String(err) }))
     }
 
     const list = response.list || []
@@ -411,7 +414,9 @@ async function syncFullViaWebSocketForAddress(
         if (qso) {
           await ingestSingleFmoQso(qso)
           totalSynced++
-          statusCallback(`已处理 ${totalProcessed} 条，已同步 ${totalSynced} 条`)
+          statusCallback(
+            t('runtime.sync.processedSynced', { processed: totalProcessed, synced: totalSynced })
+          )
         }
       } catch (err: any) {
         console.warn(`获取详情失败 logId=${item.logId}:`, err?.message)
@@ -454,17 +459,17 @@ async function syncFullViaDbBackupForAddress(
     const { host, protocol } = parseBaseUrl(client.baseUrl)
     downloaded = await downloadFmoBackupBinary(host, protocol, (state) => {
       if (isAborted()) return
-      statusCallback(state.message || '正在备份 FMO 日志...')
+      statusCallback(state.message || t('runtime.sync.backupInProgress'))
     })
   } catch (err: any) {
-    throw new Error(`备份 FMO 日志失败: ${err?.message || String(err)}`)
+    throw new Error(t('runtime.sync.backupFailed', { error: err?.message || String(err) }))
   }
 
   if (isAborted()) {
     return { totalSynced: 0, totalProcessed: 0 }
   }
 
-  statusCallback('正在导入备份文件...')
+  statusCallback(t('runtime.sync.importingBackup'))
   const result = await importFmoBackupPayload(
     {
       name: downloaded.filename || `fmo-backup-${Date.now()}`,
@@ -472,7 +477,13 @@ async function syncFullViaDbBackupForAddress(
     },
     (progress: any) => {
       if (isAborted()) return
-      statusCallback(`正在导入 ${progress.callsign}：${progress.current}/${progress.total}`)
+      statusCallback(
+        t('runtime.sync.importingTarget', {
+          target: progress.callsign || downloaded.filename || 'backup',
+          current: progress.current,
+          total: progress.total
+        })
+      )
     },
     currentFromCallsign ? { fromCallsign: currentFromCallsign } : {}
   )
@@ -495,10 +506,10 @@ export async function syncFullForAddress(
     const backupUrl = buildHttpUrl(`${protocol}://${host}`, '/api/qso/backup')
 
     if (!isSameOriginUrl(backupUrl)) {
-      statusCallback('正在探测备份接口可访问性...')
+      statusCallback(t('runtime.sync.probingBackup'))
       const canReadBackup = await probeWebBackupReadAccess(host, protocol)
       if (!canReadBackup) {
-        statusCallback('跨源备份不可读，直接使用 WebSocket RPC...')
+        statusCallback(t('runtime.sync.crossOriginFallback'))
         return syncFullViaWebSocketForAddress(client, ctx)
       }
     }
@@ -509,13 +520,13 @@ export async function syncFullForAddress(
   } catch (err: any) {
     const reason = err?.message || String(err)
     console.warn('全量同步备份导入失败，回落 WebSocket RPC:', reason)
-    statusCallback(`备份导入失败，回落 RPC：${reason}`)
+    statusCallback(t('runtime.sync.backupFallbackRpc', { reason }))
   }
 
   if (ctx.isAborted?.()) {
     return { totalSynced: 0, totalProcessed: 0 }
   }
 
-  statusCallback('正在回落到 WebSocket RPC 全量同步...')
+  statusCallback(t('runtime.sync.fallingBackRpc'))
   return syncFullViaWebSocketForAddress(client, ctx)
 }

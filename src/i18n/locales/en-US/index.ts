@@ -8,6 +8,7 @@ import { messages } from './messages'
 import { misc } from './misc'
 import { nav } from './nav'
 import { realtime } from './realtime'
+import { runtime } from './runtime'
 import { settings } from './settings'
 import { sstv } from './sstv'
 
@@ -17,6 +18,7 @@ export const enUS = {
   logs,
   dashboard,
   realtime,
+  runtime,
   settings,
   aprs,
   messages,

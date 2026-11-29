@@ -1,4 +1,6 @@
 import {
+  DEFAULT_FUTURE_TOLERANCE_SECONDS,
+  MAX_UNIX_TIMESTAMP_32,
   convertLegacyFmoFreqToHz,
   formatUtcDate,
   normalizeCallsign as coreNormalizeCallsign,
@@ -486,7 +488,10 @@ export async function checkQsoExists(
   return list.some((r) => r.toCallsign === toCs && r.utcDate === utcDate)
 }
 
-export async function ingestSingleFmoQso(record: Record<string, any>): Promise<boolean> {
+export async function ingestSingleFmoQso(
+  record: Record<string, any>,
+  options?: { sourceAddressId?: string; sourceUid?: string }
+): Promise<boolean> {
   const bridge = await ensureBridge()
   const freqHz = convertLegacyFmoFreqToHz(record?.freqHz)
   const res = await bridge.engine.ingest(
@@ -507,7 +512,9 @@ export async function ingestSingleFmoQso(record: Record<string, any>): Promise<b
     ],
     {
       sourceType: 'fmo',
-      dedupPolicy: 'daily-per-device'
+      dedupPolicy: 'daily-per-device',
+      sourceAddressId: options?.sourceAddressId,
+      sourceUid: options?.sourceUid
     }
   )
   return res.inserted + res.updated + res.upgraded > 0
@@ -523,8 +530,40 @@ export async function repairQsoRecords(): Promise<{
   removed: number
   repaired: number
 }> {
-  await ensureBridge()
-  return { scanned: 0, removed: 0, repaired: 0 }
+  const bridge = await ensureBridge()
+  const nowSeconds = Math.floor(Date.now() / 1000)
+  const maxAllowedTs = nowSeconds + DEFAULT_FUTURE_TOLERANCE_SECONDS
+  const invalidIds: string[] = []
+  let scanned = 0
+  let page = 1
+  const pageSize = 500
+
+  while (true) {
+    const res = await bridge.engine.queryPage({ page, pageSize })
+    if (res.items.length === 0) break
+    scanned += res.items.length
+    for (const rec of res.items) {
+      const invalidTs =
+        !Number.isFinite(rec.timestamp) ||
+        rec.timestamp < 1 ||
+        rec.timestamp > MAX_UNIX_TIMESTAMP_32 ||
+        rec.timestamp > maxAllowedTs
+      const invalidCallsign = !rec.fromCallsign?.trim() || !rec.toCallsign?.trim()
+      if (invalidTs || invalidCallsign) {
+        invalidIds.push(rec.id)
+      }
+    }
+    if (page >= res.totalPages) break
+    page++
+  }
+
+  let removed = 0
+  for (const id of invalidIds) {
+    if (await bridge.engine.deleteRecord(id)) {
+      removed++
+    }
+  }
+  return { scanned, removed, repaired: 0 }
 }
 
 // ==================== 导出（QsoEngine ExportService） ====================

@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { t } from '@/i18n'
 import {
   readBinaryDbFiles,
   importFmoBackupFiles,
@@ -63,7 +64,7 @@ export function useDbManager() {
     if (totalRecords === 0 && allCallsigns.length === 0) {
       const existingCallsigns = await queryAvailableFromCallsigns()
       if (existingCallsigns.length === 0) {
-        error.value = '没有成功导入任何数据'
+        error.value = t('runtime.db.noDataImported')
         return false
       }
       availableFromCallsigns.value = existingCallsigns

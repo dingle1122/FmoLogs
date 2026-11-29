@@ -1,13 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { getFmoDeviceConfig } from '@/bridge'
+import { getBridge, getFmoDeviceConfig } from '@/bridge'
+import { t } from '@/i18n'
 // @ts-ignore - legacy JS
 import { normalizeHost } from '../utils/urlUtils'
 import { getPlatform } from '../platform'
 import { useSettingsStore } from './settingsStore'
-
-const ENABLED_KEY = 'fmo_location_report_enabled'
-const INTERVAL_KEY = 'fmo_location_report_interval'
 
 // 上报间隔选项（秒）
 export const INTERVAL_OPTIONS = [
@@ -170,20 +168,12 @@ export const useLocationStore = defineStore('location', () => {
         lastCheckTime.value = result.time
       })
 
-      // 恢复持久化设置（仅一次）
-      const platform = getPlatform()
-      const savedEnabled = await platform.storage.get(ENABLED_KEY)
-      if (savedEnabled !== null) {
-        enabled.value = savedEnabled === 'true'
-      }
-      const savedInterval = await platform.storage.get(INTERVAL_KEY)
-      if (savedInterval !== null) {
-        const val = parseInt(savedInterval, 10)
-        // 验证是否为有效的间隔选项
-        const validOption = INTERVAL_OPTIONS.find((opt) => opt.value === val)
-        if (validOption) {
-          intervalSeconds.value = val
-        }
+      // 恢复持久化设置（经 @fmologs/app-data LocationRepository，仅一次）
+      const savedConfig = await getBridge().appData.location.load()
+      enabled.value = savedConfig.enabled
+      const validOption = INTERVAL_OPTIONS.find((opt) => opt.value === savedConfig.intervalSeconds)
+      if (validOption) {
+        intervalSeconds.value = validOption.value
       }
 
       // 如果之前开启了，冷启动自动恢复上报
@@ -251,7 +241,7 @@ export const useLocationStore = defineStore('location', () => {
   /** 切换自动上报开关 */
   async function toggleEnabled() {
     enabled.value = !enabled.value
-    await getPlatform().storage.set(ENABLED_KEY, String(enabled.value))
+    await getBridge().appData.location.setEnabled(enabled.value)
     if (enabled.value) {
       // 开启前先确保权限已授予
       if (!permissionGranted.value) {
@@ -262,8 +252,8 @@ export const useLocationStore = defineStore('location', () => {
       } else {
         // 权限未授予，回退开关
         enabled.value = false
-        await getPlatform().storage.set(ENABLED_KEY, 'false')
-        lastReportResult.value = '需要授予定位权限后才能开启自动上报'
+        await getBridge().appData.location.setEnabled(false)
+        lastReportResult.value = t('runtime.location.needPermission')
       }
     } else {
       await stopReporting()
@@ -279,7 +269,7 @@ export const useLocationStore = defineStore('location', () => {
       return Math.abs(curr.value - seconds) < Math.abs(prev.value - seconds) ? curr : prev
     })
     intervalSeconds.value = closest.value
-    await getPlatform().storage.set(INTERVAL_KEY, String(closest.value))
+    await getBridge().appData.location.setIntervalSeconds(closest.value)
     // 如果正在上报，重启服务以应用新间隔
     if (enabled.value && isReporting.value) {
       await stopReporting()
@@ -292,7 +282,7 @@ export const useLocationStore = defineStore('location', () => {
     if (index < 0 || index >= INTERVAL_OPTIONS.length) return
     const option = INTERVAL_OPTIONS[index]
     intervalSeconds.value = option.value
-    await getPlatform().storage.set(INTERVAL_KEY, String(option.value))
+    await getBridge().appData.location.setIntervalSeconds(option.value)
     // 如果正在上报，重启服务以应用新间隔
     if (enabled.value && isReporting.value) {
       await stopReporting()
@@ -308,8 +298,10 @@ export const useLocationStore = defineStore('location', () => {
 
   /** 格式化间隔时间为友好显示 */
   function formatInterval(seconds: number): string {
-    const option = INTERVAL_OPTIONS.find((opt) => opt.value === seconds)
-    return option ? option.label : `${seconds}秒`
+    if (seconds < 60) {
+      return t('runtime.location.secondsUnit', { count: seconds })
+    }
+    return t('runtime.location.minutesUnit', { count: Math.round(seconds / 60) })
   }
 
   /**

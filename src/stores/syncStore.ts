@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { t } from '@/i18n'
 import {
   queryAvailableFromCallsigns,
   getPooledFmoClient,
@@ -268,9 +269,9 @@ export const useSyncStore = defineStore('sync', () => {
           wasEmpty,
           newCallsigns.length,
           newCallsigns.length > 0
-            ? `同步到和 ${newCallsigns.join(', ')} 的通联${skippedCount > 0 ? `，跳过异常数据 ${skippedCount} 条` : ''}`
+            ? `${t('runtime.sync.autoSyncedCallsigns', { callsigns: newCallsigns.join(', ') })}${skippedCount > 0 ? t('runtime.sync.autoSyncedSkipped', { count: skippedCount }) : ''}`
             : skippedCount > 0
-              ? `同步完成，跳过异常数据 ${skippedCount} 条`
+              ? t('runtime.sync.autoDoneSkipped', { count: skippedCount })
               : null
         )
       }
@@ -314,9 +315,9 @@ export const useSyncStore = defineStore('sync', () => {
           wasEmpty,
           totalSynced,
           totalSynced > 0
-            ? `每小时同步完成，共更新 ${totalSynced} 条记录${skippedCount > 0 ? `，跳过异常数据 ${skippedCount} 条` : ''}`
+            ? `${t('runtime.sync.hourlyDone', { count: totalSynced })}${skippedCount > 0 ? t('runtime.sync.autoSyncedSkipped', { count: skippedCount }) : ''}`
             : skippedCount > 0
-              ? `每小时同步完成，跳过异常数据 ${skippedCount} 条`
+              ? t('runtime.sync.hourlyDoneSkipped', { count: skippedCount })
               : null
         )
       }
@@ -387,7 +388,7 @@ export const useSyncStore = defineStore('sync', () => {
     if (!fmoAddress || syncing.value || isAborted) return
 
     syncing.value = true
-    syncStatus.value = '连接 FMO...'
+    syncStatus.value = t('runtime.sync.connecting')
     syncFailedRecords.value = []
     syncSkippedRecords.value = []
 
@@ -407,12 +408,12 @@ export const useSyncStore = defineStore('sync', () => {
       const failedCount = syncFailedRecords.value.length
       const skippedCount = syncSkippedRecords.value.length
       syncStatus.value = [
-        `同步完成，共更新 ${totalSynced} 条记录`,
-        skippedCount > 0 ? `跳过异常数据 ${skippedCount} 条` : '',
-        failedCount > 0 ? `${failedCount} 条失败` : ''
+        t('runtime.sync.todayDone', { count: totalSynced }),
+        skippedCount > 0 ? t('runtime.sync.skippedCount', { count: skippedCount }) : '',
+        failedCount > 0 ? t('runtime.sync.failedCount', { count: failedCount }) : ''
       ]
         .filter(Boolean)
-        .join('，')
+        .join(', ')
       if (failedCount > 0) console.warn('同步失败的记录:', syncFailedRecords.value)
       if (skippedCount > 0) console.warn('同步跳过的异常记录:', syncSkippedRecords.value)
 
@@ -439,7 +440,7 @@ export const useSyncStore = defineStore('sync', () => {
     if (!fmoAddress || syncing.value || isAborted) return
 
     syncing.value = true
-    syncStatus.value = '连接 FMO...'
+    syncStatus.value = t('runtime.sync.connecting')
     syncFailedRecords.value = []
     syncSkippedRecords.value = []
 
@@ -458,13 +459,13 @@ export const useSyncStore = defineStore('sync', () => {
       const failedCount = syncFailedRecords.value.length
       const skippedCount = syncSkippedRecords.value.length
       syncStatus.value = [
-        `增量同步完成，共处理 ${totalProcessed} 条记录`,
-        `新增 ${totalSynced} 条`,
-        skippedCount > 0 ? `跳过异常数据 ${skippedCount} 条` : '',
-        failedCount > 0 ? `${failedCount} 条失败` : ''
+        t('runtime.sync.incrementalDone', { processed: totalProcessed }),
+        t('runtime.sync.addedCount', { count: totalSynced }),
+        skippedCount > 0 ? t('runtime.sync.skippedCount', { count: skippedCount }) : '',
+        failedCount > 0 ? t('runtime.sync.failedCount', { count: failedCount }) : ''
       ]
         .filter(Boolean)
-        .join('，')
+        .join(', ')
       if (failedCount > 0) console.warn('同步失败的记录:', syncFailedRecords.value)
       if (skippedCount > 0) console.warn('同步跳过的异常记录:', syncSkippedRecords.value)
 
@@ -475,7 +476,7 @@ export const useSyncStore = defineStore('sync', () => {
         // v2: 已通过 onSyncComplete 刷新数据，不再整页 reload
       }
     } catch (err: any) {
-      syncStatus.value = `增量同步失败: ${err?.message || String(err)}`
+      syncStatus.value = t('runtime.sync.incrementalFailed', { error: err?.message || String(err) })
       console.error('增量同步失败:', err)
     } finally {
       syncing.value = false
@@ -494,7 +495,7 @@ export const useSyncStore = defineStore('sync', () => {
     if (!fmoAddress || syncing.value || isAborted) return
 
     syncing.value = true
-    syncStatus.value = '连接 FMO...'
+    syncStatus.value = t('runtime.sync.connecting')
     syncFailedRecords.value = []
     syncSkippedRecords.value = []
 
@@ -513,13 +514,13 @@ export const useSyncStore = defineStore('sync', () => {
       const failedCount = syncFailedRecords.value.length
       const skippedCount = syncSkippedRecords.value.length
       syncStatus.value = [
-        `全量同步完成，共处理 ${totalProcessed} 条记录`,
-        `已同步 ${totalSynced} 条`,
-        skippedCount > 0 ? `跳过异常数据 ${skippedCount} 条` : '',
-        failedCount > 0 ? `${failedCount} 条失败` : ''
+        t('runtime.sync.fullDone', { processed: totalProcessed }),
+        t('runtime.sync.syncedCount', { count: totalSynced }),
+        skippedCount > 0 ? t('runtime.sync.skippedCount', { count: skippedCount }) : '',
+        failedCount > 0 ? t('runtime.sync.failedCount', { count: failedCount }) : ''
       ]
         .filter(Boolean)
-        .join('，')
+        .join(', ')
       if (failedCount > 0) console.warn('同步失败的记录:', syncFailedRecords.value)
       if (skippedCount > 0) console.warn('同步跳过的异常记录:', syncSkippedRecords.value)
 
@@ -530,7 +531,7 @@ export const useSyncStore = defineStore('sync', () => {
         // v2: 已通过 onSyncComplete 刷新数据，不再整页 reload
       }
     } catch (err: any) {
-      syncStatus.value = `全量同步失败: ${err?.message || String(err)}`
+      syncStatus.value = t('runtime.sync.fullFailed', { error: err?.message || String(err) })
       console.error('全量同步失败:', err)
     } finally {
       syncing.value = false
@@ -582,7 +583,7 @@ export const useSyncStore = defineStore('sync', () => {
         const skippedBefore = syncSkippedRecords.value.length
 
         try {
-          syncStatus.value = `正在同步 ${address.name || address.host}...`
+          syncStatus.value = t('runtime.sync.multiSyncing', { name: address.name || address.host })
 
           const label = address.name || address.host
           const expectedCallsign = await refreshAddressCallsign(
@@ -593,7 +594,7 @@ export const useSyncStore = defineStore('sync', () => {
             false
           )
           if (!expectedCallsign) {
-            throw new Error('服务器未提供可用呼号')
+            throw new Error(t('runtime.sync.noCallsignFromServer'))
           }
           const innerCtx = buildSyncContext({
             currentFromCallsign: expectedCallsign,
@@ -642,13 +643,13 @@ export const useSyncStore = defineStore('sync', () => {
       const failedCount = syncFailedRecords.value.length
       const skippedCount = syncSkippedRecords.value.length
       syncStatus.value = [
-        `多地址同步完成，共 ${addresses.length} 个地址`,
-        `新增 ${totalSynced} 条记录`,
-        skippedCount > 0 ? `跳过异常数据 ${skippedCount} 条` : '',
-        failedCount > 0 ? `${failedCount} 条失败` : ''
+        t('runtime.sync.multiDone', { count: addresses.length }),
+        t('runtime.sync.multiAddedRecords', { count: totalSynced }),
+        skippedCount > 0 ? t('runtime.sync.skippedCount', { count: skippedCount }) : '',
+        failedCount > 0 ? t('runtime.sync.failedCount', { count: failedCount }) : ''
       ]
         .filter(Boolean)
-        .join('，')
+        .join(', ')
       if (failedCount > 0) console.warn('同步失败的记录:', syncFailedRecords.value)
       if (skippedCount > 0) console.warn('同步跳过的异常记录:', syncSkippedRecords.value)
 
@@ -663,7 +664,7 @@ export const useSyncStore = defineStore('sync', () => {
         // v2: 已通过 onSyncComplete 刷新数据，不再整页 reload
       }
     } catch (err: any) {
-      syncStatus.value = `多地址同步失败: ${err?.message || String(err)}`
+      syncStatus.value = t('runtime.sync.multiFailed', { error: err?.message || String(err) })
       console.error('多地址同步失败:', err)
     } finally {
       syncing.value = false

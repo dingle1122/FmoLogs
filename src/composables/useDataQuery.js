@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue'
+import { t } from '@/i18n'
 import {
   queryTop20Stats,
   queryOldFriends,
@@ -106,7 +107,7 @@ export function useDataQuery() {
       todayLogs.value = stats.todayCount
       uniqueCallsigns.value = stats.uniqueCallsigns
     } catch (err) {
-      error.value = `查询失败: ${err.message}`
+      error.value = t('runtime.db.queryFailed', { error: err.message })
       queryResult.value = null
       top20Result.value = null
       oldFriendsResult.value = null

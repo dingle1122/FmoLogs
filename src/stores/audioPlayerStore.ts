@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getPooledFmoClient } from '@/bridge'
+import { t } from '@/i18n'
 import { getPlatform } from '../platform'
 import type { AudioStatus } from '../platform/types/audio'
 
@@ -10,17 +11,17 @@ const hasNativeAudio = getPlatform().capabilities.hasNativeAudio
 function statusToText(s: AudioStatus): string {
   switch (s) {
     case 'connecting':
-      return '音频连接中...'
+      return t('runtime.audio.connecting')
     case 'connected':
-      return '音频已连接'
+      return t('runtime.audio.connected')
     case 'playing':
-      return '播放中'
+      return t('runtime.audio.playing')
     case 'reconnecting':
-      return '音频重连中...'
+      return t('runtime.audio.reconnecting')
     case 'error':
-      return '音频连接错误'
+      return t('runtime.audio.error')
     case 'disconnected':
-      return '音频未连接'
+      return t('runtime.audio.disconnected')
     default:
       return ''
   }
@@ -115,7 +116,7 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
     } catch (e) {
       awaitingStartStatus = false
       console.warn('[Audio] start failed', e)
-      audioStatus.value = '音频连接错误'
+      audioStatus.value = t('runtime.audio.error')
       isPlaying.value = false
       isMuted.value = false
       try {
