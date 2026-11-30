@@ -85,6 +85,22 @@ async function ensureBridge() {
   return bridge
 }
 
+function resolveSourceUid(
+  bridge: ReturnType<typeof getBridge>,
+  sourceAddressId?: string,
+  explicitUid?: string
+): string | undefined {
+  if (explicitUid && explicitUid.trim()) return explicitUid.trim()
+  if (!sourceAddressId) return undefined
+  const src = bridge.sources.value.find((s) => s.id === sourceAddressId)
+  if (src?.uid) return String(src.uid)
+  const userUid = (src?.config?.userInfo as { uid?: string | number | null } | undefined)?.uid
+  if (userUid !== undefined && userUid !== null && String(userUid).trim()) {
+    return String(userUid).trim()
+  }
+  return undefined
+}
+
 // ==================== FMO 数据源配置（FmoLogsV2.sources + ViewScope） ====================
 
 export async function saveFmoSourceList(storage: Partial<FmoAddressStorage>): Promise<void> {
@@ -229,8 +245,14 @@ export async function importFmoBackupPayload(
     typeof options?.sourceAddressId === 'string' && options.sourceAddressId
       ? options.sourceAddressId
       : undefined
+  const sourceUid = resolveSourceUid(
+    bridge,
+    sourceAddressId,
+    typeof options?.sourceUid === 'string' ? options.sourceUid : undefined
+  )
   const res = await bridge.engine.importData('fmo-backup', bytes, {
     sourceAddressId,
+    sourceUid,
     importerOptions: {
       fileName,
       ...(options || {})
@@ -510,6 +532,7 @@ export async function ingestSingleFmoQso(
 ): Promise<boolean> {
   const bridge = await ensureBridge()
   const freqHz = convertLegacyFmoFreqToHz(record?.freqHz)
+  const sourceUid = resolveSourceUid(bridge, options?.sourceAddressId, options?.sourceUid)
   const res = await bridge.engine.ingest(
     [
       {
@@ -530,7 +553,7 @@ export async function ingestSingleFmoQso(
       sourceType: 'fmo',
       dedupPolicy: 'daily-per-device',
       sourceAddressId: options?.sourceAddressId,
-      sourceUid: options?.sourceUid
+      sourceUid
     }
   )
   return res.inserted + res.updated + res.upgraded > 0
