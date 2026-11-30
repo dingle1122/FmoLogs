@@ -2,13 +2,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { MemoryKeyValueStorage } from '@fmologs/app-data'
 import type { EngineHostHooks, LegacyDbReader } from '@fmologs/qso-core'
-import {
-  createBridgeContext,
-  getUtcDateRangePreset,
-  useQsoLogs,
-  useQsoStats,
-  useRealtimeSpeaking
-} from './index'
+import { createBridgeContext } from './index'
 
 const testHooks: EngineHostHooks = {
   httpFetch: fetch,
@@ -93,32 +87,47 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
       expect(bridge.viewScope.state.primarySourceId).toBe('addr-1')
       expect(bridge.viewScope.activeQueryCallsigns.value).toEqual(['BG5ABC'])
 
-      const logs = useQsoLogs(bridge)
-      const stats = useQsoStats(bridge)
-      await logs.refresh()
-      await stats.refresh(fixedNowSeconds)
-      expect(logs.result.value.total).toBe(1)
-      expect(logs.result.value.items[0]?.toCallsign).toBe('BD4AAA')
-      expect(logs.result.value.items[0]?.freqHz).toBe(145450000)
-      expect(stats.stats.value?.totalCount).toBe(1)
+      const page1 = await bridge.engine.queryPage({
+        fromCallsigns: bridge.viewScope.activeQueryCallsigns.value,
+        page: 1,
+        pageSize: 50
+      })
+      const stats1 = await bridge.engine.getStats(
+        { fromCallsigns: bridge.viewScope.activeQueryCallsigns.value },
+        fixedNowSeconds
+      )
+      expect(page1.total).toBe(1)
+      expect(page1.items[0]?.toCallsign).toBe('BD4AAA')
+      expect(page1.items[0]?.freqHz).toBe(145450000)
+      expect(stats1.totalCount).toBe(1)
 
       // 切换到多地址聚合视图（无任何 reload）
       await bridge.viewScope.setMultiSelectMode(true)
       await bridge.viewScope.setSelectedSources(['addr-1', 'addr-2'])
-      await logs.refresh()
-      await stats.refresh(fixedNowSeconds)
-      expect(logs.result.value.total).toBe(2)
-      expect(stats.stats.value?.totalCount).toBe(2)
+      const pageMulti = await bridge.engine.queryPage({
+        fromCallsigns: bridge.viewScope.activeQueryCallsigns.value,
+        page: 1,
+        pageSize: 50
+      })
+      const statsMulti = await bridge.engine.getStats(
+        { fromCallsigns: bridge.viewScope.activeQueryCallsigns.value },
+        fixedNowSeconds
+      )
+      expect(pageMulti.total).toBe(2)
+      expect(statsMulti.totalCount).toBe(2)
 
       // 切换主设备至 addr-2（单选模式）
       await bridge.viewScope.setMultiSelectMode(false)
       await bridge.viewScope.setPrimarySource('addr-2')
-      await logs.refresh()
-      expect(logs.result.value.total).toBe(1)
-      expect(logs.result.value.items[0]?.toCallsign).toBe('BD4BBB')
+      const page2 = await bridge.engine.queryPage({
+        fromCallsigns: bridge.viewScope.activeQueryCallsigns.value,
+        page: 1,
+        pageSize: 50
+      })
+      expect(page2.total).toBe(1)
+      expect(page2.items[0]?.toCallsign).toBe('BD4BBB')
 
       // 实时发言事件响应式更新并自动持久化到 appData.speakingHistory
-      const speaking = useRealtimeSpeaking(bridge)
       const nowMs = Date.now()
       bridge.engine.events.emit('realtime:speaking', {
         sourceId: 'addr-2',
@@ -127,9 +136,8 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
         grid: 'OM89BB',
         timestamp: nowMs
       })
-      expect(speaking.currentPrimarySpeaking.value?.callsign).toBe('BD4BBB')
-      expect(speaking.primaryHistory.value.length).toBe(1)
-      speaking.dispose()
+      expect(bridge.engine.speaking.getCurrent('addr-2')?.callsign).toBe('BD4BBB')
+      expect(bridge.engine.speaking.getHistory('addr-2', nowMs).length).toBe(1)
 
       // 等待异步持久化完成后，验证持久化写入及新实例启动水合
       await Promise.resolve()
@@ -163,27 +171,6 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
         await (bridge.engine.storage as any).db.delete().catch(() => {})
       }
     }
-  })
-
-  it('UTC 快捷筛选修正：UTC+8 凌晨 02:00（UTC 前一日 18:00）仍准确按 UTC 日期筛选', () => {
-    // 2025-10-08 18:00:00 UTC（在 UTC+8 是 2025-10-09 02:00:00）
-    const utcEvening = Math.floor(Date.UTC(2025, 9, 8, 18, 0, 0) / 1000)
-    expect(getUtcDateRangePreset('today', utcEvening)).toEqual({
-      startUtcDate: '2025-10-08',
-      endUtcDate: '2025-10-08'
-    })
-    expect(getUtcDateRangePreset('yesterday', utcEvening)).toEqual({
-      startUtcDate: '2025-10-07',
-      endUtcDate: '2025-10-07'
-    })
-    expect(getUtcDateRangePreset('last7days', utcEvening)).toEqual({
-      startUtcDate: '2025-10-02',
-      endUtcDate: '2025-10-08'
-    })
-    expect(getUtcDateRangePreset('thisMonth', utcEvening)).toEqual({
-      startUtcDate: '2025-10-01',
-      endUtcDate: '2025-10-08'
-    })
   })
 
   it('回归测试：修改数据源配置重建客户端后，实时事件持续送达不断流', async () => {
@@ -261,8 +248,7 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
 
       expect(received).toContain('BG5REWIRE')
 
-      // 验证仅收到独立 qso:history 帧（含 FMO 原生秒级 utcTime）时 primaryHistory 立即响应式更新并换算毫秒
-      const speaking = useRealtimeSpeaking(bridge)
+      // 验证仅收到独立 qso:history 帧（含 FMO 原生秒级 utcTime）时 speaking 历史立即更新并换算毫秒
       const utcSec = Math.floor(Date.now() / 1000) - 30
       latestEventsWs.onmessage?.({
         data: JSON.stringify({
@@ -271,7 +257,9 @@ describe('src/bridge 桥接层（迁移、多地址无缝切换、UTC 筛选、�
           data: [{ callsign: 'BD4HIST', utcTime: utcSec }]
         })
       })
-      const histItem = speaking.primaryHistory.value.find((i) => i.callsign === 'BD4HIST')
+      const histItem = bridge.engine.speaking
+        .getHistory('fmo-r1')
+        .find((i) => i.callsign === 'BD4HIST')
       expect(histItem).toBeDefined()
       expect(histItem?.startedAt).toBe(utcSec * 1000)
       expect(histItem?.lastSeenAt).toBe(utcSec * 1000)
