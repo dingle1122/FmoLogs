@@ -153,10 +153,12 @@ export class AudioStreamPlayer {
       this.audioCtx.resume()
     }
 
-    this.ws = new WebSocket(this.url)
-    this.ws.binaryType = 'arraybuffer'
+    const socket = new WebSocket(this.url)
+    socket.binaryType = 'arraybuffer'
+    this.ws = socket
 
-    this.ws.onopen = () => {
+    socket.onopen = () => {
+      if (this.ws !== socket) return
       this.connected = true
       this.setStatus('音频已连接')
       // 清除重连定时器
@@ -165,7 +167,8 @@ export class AudioStreamPlayer {
       if (this.audioCtx?.state === 'suspended') this.audioCtx.resume()
     }
 
-    this.ws.onclose = () => {
+    socket.onclose = () => {
+      if (this.ws !== socket) return
       this.connected = false
       if (!this._manualDisconnect && this.autoReconnect) {
         this.setStatus('音频重连中...')
@@ -175,7 +178,8 @@ export class AudioStreamPlayer {
       }
     }
 
-    this.ws.onerror = () => {
+    socket.onerror = () => {
+      if (this.ws !== socket) return
       // 自动重连模式下不发出终态错误（由紧随其后的 onclose 统一发出“音频重连中...”），
       // 避免上层误将 isPlaying 置为 false 导致后台幽灵播放
       if (this._manualDisconnect || !this.autoReconnect) {
@@ -183,7 +187,8 @@ export class AudioStreamPlayer {
       }
     }
 
-    this.ws.onmessage = (evt) => {
+    socket.onmessage = (evt) => {
+      if (this.ws !== socket) return
       const buf = evt.data // ArrayBuffer
       if (!(buf instanceof ArrayBuffer)) return
       this._ingestPCM16(buf)
@@ -200,12 +205,17 @@ export class AudioStreamPlayer {
     this._clearReconnect()
 
     if (this.ws) {
+      const sock = this.ws
+      this.ws = null
       try {
-        this.ws.close()
+        sock.onopen = null
+        sock.onmessage = null
+        sock.onerror = null
+        sock.onclose = null
+        sock.close()
       } catch {
         // 忽略关闭错误
       }
-      this.ws = null
     }
     this.connected = false
     // 停止调度并清空缓冲
