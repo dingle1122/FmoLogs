@@ -478,7 +478,6 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     }
 
     primaryAddressId.value = resolvedId
-    primaryConnected.value = statusMap.get(resolvedId) === 'connected'
     connectionConfigs.set(resolvedId, { host, protocol, isPrimary: true })
     if (!speakingHistoryMap.has(resolvedId)) {
       speakingHistoryMap.set(resolvedId, [])
@@ -487,6 +486,19 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     if (!historyEventsMap.has(resolvedId)) {
       historyEventsMap.set(resolvedId, [])
     }
+
+    const existingClient = getBridge().engine.connections.getClient(resolvedId)
+    if (existingClient) {
+      const mapped = mapConnectionStatus(existingClient.getState().status)
+      statusMap.set(resolvedId, mapped)
+      primaryConnected.value = mapped === 'connected'
+      if (mapped === 'connected') {
+        startHistoryCleanup(resolvedId)
+      }
+    } else {
+      primaryConnected.value = statusMap.get(resolvedId) === 'connected'
+    }
+
     changeCounter.value++
 
     if (hasNativeEvents) {
@@ -552,6 +564,9 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       if (existingClient) {
         const mapped = mapConnectionStatus(existingClient.getState().status)
         statusMap.set(addr.id, mapped)
+        if (mapped === 'connected') {
+          startHistoryCleanup(addr.id)
+        }
         if (isPrimary) {
           primaryConnected.value = mapped === 'connected'
         }

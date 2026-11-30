@@ -70,9 +70,27 @@ export function postcssChrome51Compat() {
             )
             return
           }
+          if (prop === 'padding-inline') {
+            const parts = val.split(/\s+/)
+            const [start, end = start] = parts
+            decl.replaceWith(
+              new Declaration({ prop: 'padding-left', value: start }),
+              new Declaration({ prop: 'padding-right', value: end })
+            )
+            return
+          }
+          if (prop === 'padding-block') {
+            const parts = val.split(/\s+/)
+            const [start, end = start] = parts
+            decl.replaceWith(
+              new Declaration({ prop: 'padding-top', value: start }),
+              new Declaration({ prop: 'padding-bottom', value: end })
+            )
+            return
+          }
           // 为 Chrome 51 不支持的 dvh / min() / clamp() 自动插入前置静态兜底声明
-          if (/\bdvh\b/i.test(val) && !/\bmin\(/i.test(val)) {
-            decl.cloneBefore({ value: val.replace(/\bdvh\b/gi, 'vh') })
+          if (/\ddvh\b/i.test(val) && !/\bmin\(/i.test(val)) {
+            decl.cloneBefore({ value: val.replace(/(\d)dvh\b/gi, '$1vh') })
           } else if (/^min\(/i.test(val) && val.endsWith(')')) {
             const inner = val.slice(4, -1)
             let depth = 0
@@ -90,7 +108,7 @@ export function postcssChrome51Compat() {
               const secondArg = inner
                 .slice(splitIdx + 1)
                 .trim()
-                .replace(/\bdvh\b/gi, 'vh')
+                .replace(/(\d)dvh\b/gi, '$1vh')
               if (secondArg) {
                 decl.cloneBefore({ value: secondArg })
               }

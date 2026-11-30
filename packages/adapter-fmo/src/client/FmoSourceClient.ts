@@ -578,6 +578,8 @@ export class FmoSourceClient implements ISourceClient {
       const sock = this.rpcSocket
       this.rpcSocket = null
       try {
+        sock.onopen = null
+        sock.onmessage = null
         sock.onclose = null
         sock.onerror = null
         sock.close()

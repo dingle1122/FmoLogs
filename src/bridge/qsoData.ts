@@ -85,14 +85,16 @@ async function ensureBridge() {
   return bridge
 }
 
-function resolveSourceUid(
+async function resolveSourceUid(
   bridge: ReturnType<typeof getBridge>,
   sourceAddressId?: string,
   explicitUid?: string
-): string | undefined {
+): Promise<string | undefined> {
   if (explicitUid && explicitUid.trim()) return explicitUid.trim()
   if (!sourceAddressId) return undefined
-  const src = bridge.sources.value.find((s) => s.id === sourceAddressId)
+  const src =
+    bridge.sources.value.find((s) => s.id === sourceAddressId) ??
+    (await bridge.engine.storage.getSource(sourceAddressId))
   if (src?.uid) return String(src.uid)
   const userUid = (src?.config?.userInfo as { uid?: string | number | null } | undefined)?.uid
   if (userUid !== undefined && userUid !== null && String(userUid).trim()) {
@@ -245,7 +247,7 @@ export async function importFmoBackupPayload(
     typeof options?.sourceAddressId === 'string' && options.sourceAddressId
       ? options.sourceAddressId
       : undefined
-  const sourceUid = resolveSourceUid(
+  const sourceUid = await resolveSourceUid(
     bridge,
     sourceAddressId,
     typeof options?.sourceUid === 'string' ? options.sourceUid : undefined
@@ -518,7 +520,7 @@ export async function checkQsoExists(
   const toCs = normCallsign(toCallsign)
   if (!fromCs || !toCs || !timestamp) return false
   const bridge = await ensureBridge()
-  const sourceUid = resolveSourceUid(bridge, sourceAddressId)
+  const sourceUid = await resolveSourceUid(bridge, sourceAddressId)
   const utcDate = formatUtcDate(timestamp)
   const list = await bridge.engine.listByCallsign(toCs, {
     fromCallsigns: [fromCs],
@@ -542,7 +544,7 @@ export async function ingestSingleFmoQso(
 ): Promise<boolean> {
   const bridge = await ensureBridge()
   const freqHz = convertLegacyFmoFreqToHz(record?.freqHz)
-  const sourceUid = resolveSourceUid(bridge, options?.sourceAddressId, options?.sourceUid)
+  const sourceUid = await resolveSourceUid(bridge, options?.sourceAddressId, options?.sourceUid)
   const res = await bridge.engine.ingest(
     [
       {
