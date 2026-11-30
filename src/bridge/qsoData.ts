@@ -511,19 +511,29 @@ export async function queryMonthlyCalendarStats(
 export async function checkQsoExists(
   fromCallsign: string,
   timestamp: number,
-  toCallsign: string
+  toCallsign: string,
+  sourceAddressId?: string
 ): Promise<boolean> {
   const fromCs = normCallsign(fromCallsign)
   const toCs = normCallsign(toCallsign)
   if (!fromCs || !toCs || !timestamp) return false
   const bridge = await ensureBridge()
+  const sourceUid = resolveSourceUid(bridge, sourceAddressId)
   const utcDate = formatUtcDate(timestamp)
   const list = await bridge.engine.listByCallsign(toCs, {
     fromCallsigns: [fromCs],
     startUtcDate: utcDate,
     endUtcDate: utcDate
   })
-  return list.some((r) => r.toCallsign === toCs && r.utcDate === utcDate)
+  return list.some((r) => {
+    if (r.toCallsign !== toCs || r.utcDate !== utcDate) return false
+    // 若已知当前同步设备的 sourceUid，则按 daily-per-device 语义比对，
+    // 既避免多设备同日同呼号互相误判跳过，也允许增量同步将旧 noid 记录就地升级为 uid 记录
+    if (sourceUid) {
+      return r.sourceUid === sourceUid
+    }
+    return true
+  })
 }
 
 export async function ingestSingleFmoQso(

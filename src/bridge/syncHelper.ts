@@ -166,7 +166,12 @@ export async function processSingleQsoItem(
     let qso: any = null
 
     if (currentFromCallsign) {
-      const exists = await checkQsoExists(currentFromCallsign, item.timestamp, item.toCallsign)
+      const exists = await checkQsoExists(
+        currentFromCallsign,
+        item.timestamp,
+        item.toCallsign,
+        ctx.sourceAddressId
+      )
       if (!exists) {
         await new Promise((r) => setTimeout(r, 100))
         const detailResponse = await client.getQsoDetail(item.logId)
@@ -184,7 +189,8 @@ export async function processSingleQsoItem(
         const exists = await checkQsoExists(
           normalizeCallsign(qso.fromCallsign),
           qso.timestamp,
-          qso.toCallsign
+          qso.toCallsign,
+          ctx.sourceAddressId
         )
         if (exists) qso = null
       }
@@ -303,7 +309,8 @@ export async function syncIncrementalForAddress(
           exists = await checkQsoExists(
             itemCtx.currentFromCallsign,
             item.timestamp,
-            item.toCallsign
+            item.toCallsign,
+            ctx.sourceAddressId
           )
           if (!exists) {
             await new Promise((r) => setTimeout(r, 100))
@@ -319,7 +326,12 @@ export async function syncIncrementalForAddress(
           qso = detailResponse?.log ?? detailResponse
           if (qso && !validateDetailRecord(item, qso, nowSeconds, itemCtx)) qso = null
           if (qso) {
-            exists = await checkQsoExists(qso.fromCallsign, qso.timestamp, qso.toCallsign)
+            exists = await checkQsoExists(
+              qso.fromCallsign,
+              qso.timestamp,
+              qso.toCallsign,
+              ctx.sourceAddressId
+            )
           }
         }
 
