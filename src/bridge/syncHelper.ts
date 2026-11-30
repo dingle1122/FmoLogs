@@ -5,7 +5,7 @@ import {
 } from '@fmologs/qso-core'
 import { getEffectivePlatform } from '@/platform/runtime'
 import { t } from '@/i18n'
-import { buildHttpUrl } from '@/utils/urlUtils'
+import { buildHttpUrl, normalizeWebSocketEndpoint } from '@/utils/urlUtils'
 import { downloadFmoBackupBinary } from './fmoRpcPool'
 import { checkQsoExists, importFmoBackupPayload, ingestSingleFmoQso } from './qsoData'
 
@@ -103,11 +103,7 @@ function validateDetailRecord(
 }
 
 function parseBaseUrl(baseUrl: string): { host: string; protocol: string } {
-  const url = new URL(baseUrl)
-  return {
-    host: url.host,
-    protocol: url.protocol.replace(/:$/, '')
-  }
+  return normalizeWebSocketEndpoint(baseUrl)
 }
 
 function isSameOriginUrl(targetUrl: string): boolean {

@@ -40,6 +40,12 @@ function join(chunks: Float32Array[], length: number): Float32Array {
   return output
 }
 
+const postWorkerMessage = (message: unknown, transfer?: Transferable[]) => {
+  ;(
+    self as unknown as { postMessage(msg: unknown, transferList?: Transferable[]): void }
+  ).postMessage(message, transfer)
+}
+
 function finish(interrupted: boolean): Float32Array {
   const current = session
   if (!current) return new Float32Array(0)
@@ -61,7 +67,7 @@ function finish(interrupted: boolean): Float32Array {
     if (current.inferredStart !== undefined)
       result.warnings.push('未接收到图像头部，模式由行同步推测；缺失的顶部行数未知')
     if (interrupted) result.warnings.push('音频流中断，图像可能不完整')
-    self.postMessage({ type: 'result', result }, { transfer: [result.pixels.buffer] })
+    postWorkerMessage({ type: 'result', result }, [result.pixels.buffer])
   } catch (err) {
     self.postMessage({
       type: 'notice',
@@ -138,10 +144,7 @@ function process(samples: Float32Array) {
           )
           if (session.inferredStart !== undefined)
             preview.warnings.push('未接收到图像头部，模式由行同步推测；缺失的顶部行数未知')
-          self.postMessage(
-            { type: 'preview', result: preview },
-            { transfer: [preview.pixels.buffer] }
-          )
+          postWorkerMessage({ type: 'preview', result: preview }, [preview.pixels.buffer])
         } catch {
           // A complete image line may not have arrived yet.
         }

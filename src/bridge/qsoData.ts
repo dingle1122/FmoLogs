@@ -8,6 +8,7 @@ import {
   type StandardQsoRecord
 } from '@fmologs/qso-core'
 import { getBridge } from './engineInstance'
+import { readBlobAsArrayBuffer, readBlobAsText } from '@/utils/blobReader'
 
 export interface QsoViewRow {
   id: string
@@ -177,7 +178,7 @@ export async function readBinaryDbFiles(
   for (const file of files) {
     const name = file.name.toLowerCase()
     if (name.endsWith('.db') || name.endsWith('.sqlite') || name.endsWith('.zip')) {
-      const buf = await file.arrayBuffer()
+      const buf = await readBlobAsArrayBuffer(file)
       result.push({ name: file.name, data: new Uint8Array(buf) })
     }
   }
@@ -199,7 +200,7 @@ export async function importFmoBackupFiles(
     const bytes =
       'data' in file && file.data instanceof Uint8Array
         ? file.data
-        : new Uint8Array(await (file as File).arrayBuffer())
+        : new Uint8Array(await readBlobAsArrayBuffer(file as File))
     const res = await bridge.engine.importData('fmo-backup', bytes, {
       importerOptions: { fileName: file.name }
     })
@@ -221,7 +222,7 @@ export async function importFmoBackupPayload(
       ? backupFile
       : 'data' in backupFile && backupFile.data instanceof Uint8Array
         ? backupFile.data
-        : new Uint8Array(await (backupFile as File).arrayBuffer())
+        : new Uint8Array(await readBlobAsArrayBuffer(backupFile as File))
   const fileName = backupFile instanceof Uint8Array ? 'backup.zip' : backupFile.name || 'backup.zip'
   if (onProgress) onProgress({ callsign: fileName, current: 1, total: 1 })
   const sourceAddressId =
@@ -253,7 +254,7 @@ export async function importAdifFiles(
   for (let i = 0; i < total; i++) {
     const file = adifFiles[i]
     if (onProgress) onProgress({ current: i + 1, total })
-    const text = typeof file === 'string' ? file : await file.text()
+    const text = typeof file === 'string' ? file : await readBlobAsText(file)
     const res = await bridge.engine.importData('adif', text, {
       importerOptions: { fileName: typeof file === 'string' ? 'import.adi' : file.name }
     })

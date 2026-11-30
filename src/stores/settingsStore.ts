@@ -13,7 +13,7 @@ import {
   type BackupProgressState
 } from '@/bridge'
 // @ts-ignore - legacy JS
-import { normalizeHost, normalizeWebSocketEndpoint } from '../utils/urlUtils'
+import { buildHttpUrl, normalizeHost, normalizeWebSocketEndpoint } from '../utils/urlUtils'
 import {
   DEFAULT_THEME_ID,
   applyThemeCss,
@@ -188,8 +188,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   const remoteControlUrl = computed(() => {
     if (!fmoAddress.value) return '#'
-    const host = normalizeHost(fmoAddress.value)
-    return `http://${host}/remote.html`
+    return buildHttpUrl(fmoAddress.value, '/remote.html', protocol.value)
   })
 
   const themeList = computed(() => [

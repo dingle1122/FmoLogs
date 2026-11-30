@@ -269,9 +269,15 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
   })
 
   // Web 端将 1h 发言历史同步持久化到 @fmologs/app-data（按 sourceId 隔离）
+  // 当 speakingStore 已托管实时连接（activeRealtimeSources !== null）时，由 speakingStore 统一落盘含 serverUid/serverName/endTime 的完整记录，避免双写竞态
   engine.events.on('realtime:speaking', (ev) => {
     speakingVersion.value++
-    if (!hooks.nativeEventsBridge?.isNativeManaged && ev.isSpeaking && ev.callsign) {
+    if (
+      activeRealtimeSources === null &&
+      !hooks.nativeEventsBridge?.isNativeManaged &&
+      ev.isSpeaking &&
+      ev.callsign
+    ) {
       const items = engine.speaking.getHistory(ev.sourceId, ev.timestamp)
       void appData.speakingHistory.save(ev.sourceId, items, ev.timestamp).catch(() => {})
     }
@@ -315,12 +321,14 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
     const list = await engine.listSources()
     sources.value = list
     if (activeRealtimeSources !== null) {
-      // 保留 speakingStore 正在托管的活跃列表，但同步最新 Dexie 中的 host/protocol 变更
+      // 保留 speakingStore 正在托管的活跃列表，过滤掉已从 Dexie 删除的源，并同步最新 host/protocol 变更
       const byId = new Map(list.map((src) => [src.id, src]))
-      const merged = activeRealtimeSources.map((active) => {
-        const latest = byId.get(active.id)
-        return latest ? { ...latest, enabled: active.enabled } : active
-      })
+      const merged = activeRealtimeSources
+        .filter((active) => byId.has(active.id))
+        .map((active) => {
+          const latest = byId.get(active.id)!
+          return { ...latest, enabled: active.enabled }
+        })
       await syncRealtimeSources(merged)
     } else {
       await realtimeSyncChain.catch(() => {})

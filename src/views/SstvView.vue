@@ -294,6 +294,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { t } from '@/i18n'
 import { decodeSstv, type DecodedImage } from '@/features/sstv/core/imageDecoder'
 import { readPcmWav } from '@/features/sstv/core/wavReader'
+import { readBlobAsArrayBuffer } from '@/utils/blobReader'
 import { SSTV_MODES } from '@/features/sstv/core/sstvModes'
 import type { SstvModeId } from '@/features/sstv/core/sstvTypes'
 import {
@@ -1086,7 +1087,7 @@ async function loadFile(event: Event) {
   result.value = null
   startInput.value = ''
   try {
-    const wav = readPcmWav(await file.arrayBuffer())
+    const wav = readPcmWav(await readBlobAsArrayBuffer(file))
     samples.value = wav.samples
     sampleRate.value = wav.sampleRate
     duration.value = wav.samples.length / wav.sampleRate

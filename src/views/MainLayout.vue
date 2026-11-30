@@ -269,6 +269,7 @@ import {
   exportQsoToFmoZip,
   exportQsoToAdif,
   getBridge,
+  getDefaultHomePath,
   getFmoStationControl
 } from '@/bridge'
 import { normalizeHost } from '../utils/urlUtils'
@@ -1181,12 +1182,40 @@ async function handleAddAddress({ name, host, protocol }) {
 }
 
 async function handleUpdateAddress({ id, name, host, protocol }) {
+  const prevAddr = settings.addressList.value.find((a) => a.id === id)
+  const prevHost = prevAddr?.host || ''
+  const prevProtocol = prevAddr?.protocol || ''
+
   const result = await settings.updateFmoAddress(id, name, host, protocol)
   if (!result.success) {
     toast.warning(result.message)
     return
   }
-  if (id === settings.activeAddressId.value) inferFromCallsign()
+
+  const updatedAddr = settings.addressList.value.find((a) => a.id === id)
+  const endpointChanged =
+    Boolean(updatedAddr) && (updatedAddr.host !== prevHost || updatedAddr.protocol !== prevProtocol)
+  const isActive = id === settings.activeAddressId.value
+  const isSelected =
+    settings.multiSelectMode.value && settings.selectedAddressIds.value.includes(id)
+
+  if (isActive) inferFromCallsign()
+
+  if (endpointChanged && (isActive || isSelected)) {
+    if (isActive && isAudioPlaying.value) {
+      stopAudio()
+    }
+    connectEventsWebSocket()
+    speakingStatus.setOnMessageCallback((data) => {
+      messageService.handleNewMessageSummary(data)
+    })
+    if (isActive && settings.fmoAddress.value) {
+      messageService.disconnect()
+      messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
+        console.error('消息服务连接失败:', err)
+      })
+    }
+  }
 }
 
 async function handleDeleteAddress(id) {
@@ -1234,6 +1263,9 @@ async function handleDeleteAddress(id) {
       })
     }
     // 定时同步不需要重启（因为用的是 getAddresses 函数，自动获取最新地址）
+  } else {
+    // 非当前主地址被删除时，同步断开其在 speakingStore 中可能仍活跃的 /events 连接
+    speakingStatus.disconnectEventWs(id)
   }
 }
 
@@ -1312,7 +1344,12 @@ async function handleRefreshUserInfo(id, onDone) {
 
 async function handleSyncDays(days = 1) {
   try {
-    await fmoSync.syncToday(settings.fmoAddress.value, settings.protocol.value, days)
+    await fmoSync.syncToday(
+      settings.fmoAddress.value,
+      settings.protocol.value,
+      days,
+      settings.activeAddressId.value || undefined
+    )
   } catch (err) {
     dataQuery.error.value = t('common.app.syncFailed', { reason: err.message })
   }
@@ -1320,7 +1357,11 @@ async function handleSyncDays(days = 1) {
 
 async function handleSyncIncremental() {
   try {
-    await fmoSync.syncIncremental(settings.fmoAddress.value, settings.protocol.value)
+    await fmoSync.syncIncremental(
+      settings.fmoAddress.value,
+      settings.protocol.value,
+      settings.activeAddressId.value || undefined
+    )
   } catch (err) {
     dataQuery.error.value = t('common.app.syncIncrementalFailed', { reason: err.message })
   }
@@ -1328,7 +1369,11 @@ async function handleSyncIncremental() {
 
 async function handleSyncFull() {
   try {
-    await fmoSync.syncFull(settings.fmoAddress.value, settings.protocol.value)
+    await fmoSync.syncFull(
+      settings.fmoAddress.value,
+      settings.protocol.value,
+      settings.activeAddressId.value || undefined
+    )
   } catch (err) {
     dataQuery.error.value = t('common.app.syncFullFailed', { reason: err.message })
   }
@@ -1375,15 +1420,19 @@ async function handleValidateAndSelect({ id, host, protocol }) {
 
     if (isConnected) {
       inferFromCallsign()
-      // 连接成功，选中该地址
-      settings.toggleAddressSelection(id)
+      // 连接成功，先完成选中持久化再同步连接，避免与 refreshSources 竞态
+      await settings.toggleAddressSelection(id)
 
-      // 选中后重建 events 连接（因为选中地址列表变了）
-      speakingStatus.disconnectAllEventWs()
       const selectedAddresses = settings.addressList.value
         .filter((a) => settings.selectedAddressIds.value.includes(a.id) || a.id === id)
         .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
-      speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
+      const activeInSelected = selectedAddresses.some(
+        (a) => a.id === settings.activeAddressId.value
+      )
+      const primaryId = activeInSelected
+        ? settings.activeAddressId.value
+        : selectedAddresses[0]?.id || ''
+      speakingStatus.connectMultipleEventWs(selectedAddresses, primaryId)
     } else {
       // 连接失败，显示提示
       toast.error(t('common.app.connectFailedHost', { host }))
@@ -1713,8 +1762,8 @@ async function handleHardwareBack({ canGoBack }) {
     return
   }
 
-  // 2) 在通联日志首页时，忽略历史记录栈，直接询问退出（防止退回到之前的页面）
-  if (route.path === '/logs') {
+  // 2) 在默认首页时，忽略历史记录栈，直接询问退出（防止退回到之前的页面）
+  if (route.path === getDefaultHomePath()) {
     if (exitConfirming) return
     exitConfirming = true
     try {

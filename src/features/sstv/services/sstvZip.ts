@@ -1,3 +1,5 @@
+import { readBlobAsArrayBuffer } from '@/utils/blobReader'
+
 interface ZipImage {
   name: string
   image: Blob
@@ -63,7 +65,7 @@ export async function createSstvZip(images: ZipImage[]): Promise<Blob> {
     for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} (${n}).png`
     names.add(name.toLowerCase())
     const filename = encoder.encode(name)
-    const data = new Uint8Array(await image.image.arrayBuffer())
+    const data = new Uint8Array(await readBlobAsArrayBuffer(image.image))
     const checksum = crc32(data)
     const date = new Date(image.createdAt)
     const year = Math.min(2107, Math.max(1980, date.getFullYear() || 1980))

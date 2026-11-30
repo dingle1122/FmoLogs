@@ -312,13 +312,17 @@ export class FmoSourceClient implements ISourceClient {
       this.detachNativeEventsProxy()
       await this.hooks.nativeEventsBridge?.disconnect(this.sourceId).catch(() => {})
     } else if (this.eventsSocket) {
+      const sock = this.eventsSocket
+      this.eventsSocket = null
       try {
-        this.eventsSocket.onclose = null
-        this.eventsSocket.close()
+        sock.onopen = null
+        sock.onmessage = null
+        sock.onerror = null
+        sock.onclose = null
+        sock.close()
       } catch {
         /* ignore */
       }
-      this.eventsSocket = null
     }
 
     this.closeRpcSocket(new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId }))
@@ -818,24 +822,26 @@ export class FmoSourceClient implements ISourceClient {
     this.eventsSocket = socket
 
     socket.onopen = () => {
+      if (this.eventsSocket !== socket || this.disposed || this.manualDisconnect) return
       this.eventsReconnectAttempt = 0
       this.setStatus('connected')
       this.startServerInfoPolling()
     }
 
     socket.onmessage = (ev) => {
+      if (this.eventsSocket !== socket || this.disposed || this.manualDisconnect) return
       this.handleEventsPayload(String(ev.data))
     }
 
     socket.onerror = () => {
+      if (this.eventsSocket !== socket || this.disposed || this.manualDisconnect) return
       this.setStatus('error', 'ERR_WS_DISCONNECTED')
     }
 
     socket.onclose = () => {
+      if (this.eventsSocket !== socket) return
       this.stopServerInfoPolling()
-      if (this.eventsSocket === socket) {
-        this.eventsSocket = null
-      }
+      this.eventsSocket = null
       if (this.manualDisconnect || this.disposed) {
         this.setStatus('disconnected')
       } else {

@@ -73,10 +73,27 @@ export function postcssChrome51Compat() {
           // 为 Chrome 51 不支持的 dvh / min() / clamp() 自动插入前置静态兜底声明
           if (/\bdvh\b/i.test(val) && !/\bmin\(/i.test(val)) {
             decl.cloneBefore({ value: val.replace(/\bdvh\b/gi, 'vh') })
-          } else if (/^min\(([^,]+),([^)]+)\)$/i.test(val)) {
-            const m = /^min\(([^,]+),([^)]+)\)$/i.exec(val)
-            if (m) {
-              decl.cloneBefore({ value: m[2].trim().replace(/\bdvh\b/gi, 'vh') })
+          } else if (/^min\(/i.test(val) && val.endsWith(')')) {
+            const inner = val.slice(4, -1)
+            let depth = 0
+            let splitIdx = -1
+            for (let i = 0; i < inner.length; i++) {
+              const ch = inner[i]
+              if (ch === '(') depth++
+              else if (ch === ')') depth--
+              else if (ch === ',' && depth === 0) {
+                splitIdx = i
+                break
+              }
+            }
+            if (splitIdx !== -1) {
+              const secondArg = inner
+                .slice(splitIdx + 1)
+                .trim()
+                .replace(/\bdvh\b/gi, 'vh')
+              if (secondArg) {
+                decl.cloneBefore({ value: secondArg })
+              }
             }
           } else if (/^clamp\(([^,]+),([^,]+),([^)]+)\)$/i.test(val)) {
             const m = /^clamp\(([^,]+),([^,]+),([^)]+)\)$/i.exec(val)

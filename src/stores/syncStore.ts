@@ -425,6 +425,11 @@ export const useSyncStore = defineStore('sync', () => {
       if (!isAborted) {
         // v2: 已通过 onSyncComplete 刷新数据，不再整页 reload
       }
+    } catch (err: any) {
+      syncStatus.value = t('runtime.sync.syncFailed', {
+        reason: err?.message || String(err)
+      })
+      throw err
     } finally {
       syncing.value = false
       // 手动同步完成后，延迟清空状态文本

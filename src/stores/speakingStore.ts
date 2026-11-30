@@ -270,7 +270,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
         }
 
         history.forEach((h) => {
-          if (!h.endTime) h.endTime = now
+          if (h.callsign !== ev.callsign && !h.endTime) h.endTime = now
         })
         currentSpeakerMap.set(addressId, ev.callsign)
         isHostSpeakingMap.set(addressId, isHost)
@@ -279,9 +279,12 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
         const existingIdx = history.findIndex((h) => h.callsign === ev.callsign)
         if (existingIdx >= 0) {
           const existing = history.splice(existingIdx, 1)[0]
-          existing.startTime = now
+          // 若同一呼号仍在持续发言中（如原生前台快照恢复），保留原有 startTime 避免时长归零
+          if (existing.endTime !== null) {
+            existing.startTime = now
+          }
           existing.endTime = null
-          existing.grid = grid
+          if (grid) existing.grid = grid
           if (sInfo) {
             existing.serverName = sInfo.name
             existing.serverUid = sInfo.uid
@@ -634,6 +637,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     }
     for (const addressId of Array.from(speakingHistoryMap.keys())) {
       speakingHistoryMap.set(addressId, [])
+      bridge.engine.speaking.clearSource(addressId)
       if (!hasNativeEvents) {
         void bridge.appData.speakingHistory.save(addressId, []).catch(() => {})
       }
