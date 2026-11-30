@@ -140,7 +140,7 @@
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { formatTimestamp, formatFreqHz, isTodayContact } from './constants'
-import { gridToAddress } from '../../services/gridService'
+import { gridToAddress } from '@/platform/gridService'
 import { t } from '@/i18n'
 
 const COLUMN_LABEL_KEYS = {

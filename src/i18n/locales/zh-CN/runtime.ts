@@ -56,7 +56,6 @@ export const runtime = {
     selectValidFiles: '所选文件中没有有效的 .db/.zip 或 .adi/.adif 文件',
     noValidDataFiles: '所选文件中没有有效的数据文件',
     loadFileFailed: '加载失败: {error}',
-    clearFailed: '清空数据失败: {error}',
     queryFailed: '查询失败: {error}'
   },
   settings: {

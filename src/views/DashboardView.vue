@@ -765,7 +765,7 @@ import { useAudioPlayerStore } from '../stores/audioPlayerStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatTimeAgo, formatDurationMmSs } from '../components/home/constants'
 import { queryQsoRecordsPage, getFmoDeviceConfig } from '@/bridge'
-import { gridToAddress } from '../services/gridService'
+import { gridToAddress } from '@/platform/gridService'
 import { normalizeHost } from '../utils/urlUtils'
 
 const props = defineProps({

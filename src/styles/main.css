@@ -1,5 +1,5 @@
-@import './styles/colors.css';
-@import './styles/theme-overrides.css';
+@import './colors.css';
+@import './theme-overrides.css';
 
 /* 中文字体 - MiSans VF */
 @font-face {

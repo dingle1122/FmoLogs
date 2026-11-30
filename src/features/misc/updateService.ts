@@ -1,9 +1,9 @@
 import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core'
 import { reactive } from 'vue'
-import packageInfo from '../../package.json'
-import confirmDialog from '../composables/useConfirm'
-import toast from '../composables/useToast'
-import { isAndroidNativeRuntimeAvailable } from '../platform/runtime'
+import packageInfo from '../../../package.json'
+import confirmDialog from '@/composables/useConfirm'
+import toast from '@/composables/useToast'
+import { isAndroidNativeRuntimeAvailable } from '@/platform/runtime'
 
 interface CurrentVersion {
   versionName: string

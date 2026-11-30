@@ -11,8 +11,8 @@ import { applyViewportCssVars } from './utils/viewport'
 import {
   checkAndroidUpdateOnStartup,
   installDownloadedAndroidUpdate
-} from './services/updateService'
-import './style.css'
+} from '@/features/misc/updateService'
+import './styles/main.css'
 
 applyViewportCssVars()
 

@@ -83,7 +83,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch, reactive, computed } from 'vue'
 import { formatTimestampMinute, isTodayContact } from './constants'
-import { gridToAddress } from '../../services/gridService'
+import { gridToAddress } from '@/platform/gridService'
 import { t } from '@/i18n'
 
 const props = defineProps({

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, reactive } from 'vue'
 import type { SourceConfig } from '@fmologs/qso-core'
 import { getBridge } from '@/bridge'
-import { gridToAddress } from '../services/gridService'
+import { gridToAddress } from '@/platform/gridService'
 import { getPlatform } from '../platform'
 import type { ServerInfo, EventsStatus } from '../platform/types/speaking'
 

@@ -92,12 +92,12 @@
 <script setup>
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { t } from '@/i18n'
-import { parseFmoStationPacket } from '../../../utils/fmoStationPacket'
+import { parseFmoStationPacket } from '@/features/misc/fmoStationPacket'
 import {
   getFmoMapDeviceQueryPath,
   isFmoMapQueryAbort,
   queryFmoMapStationPackets
-} from '@/features/realtime/fmoMapApi'
+} from '@/features/misc/fmoMapApi'
 
 const props = defineProps({
   visible: {

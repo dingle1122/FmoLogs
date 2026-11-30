@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MemoryKeyValueStorage } from '@fmologs/app-data'
 import type { EngineHostHooks } from '@fmologs/qso-core'
 import { createBridgeContext, useLocale } from '@/bridge'
-import { resolveGridAddress } from '@/services/gridService'
+import { resolveGridAddress } from '@/platform/gridService'
 import { formatFreqMhz, formatRelativeTime } from './format'
 import { resolveLocale, setLocalePreference, t } from './index'
 

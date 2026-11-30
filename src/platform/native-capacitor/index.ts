@@ -6,9 +6,7 @@ import { NativeAudioService } from './AudioService.native'
 import { NativeBackgroundService } from './BackgroundService.native'
 import { NativeEventsService } from './EventsService.native'
 import { NativeLocationService } from './LocationService.native'
-import { NativeMicrophoneService } from './MicrophoneService.native'
 import { NativeStorageService } from './StorageService.native'
-import { NativeUpdateService } from './UpdateService.native'
 
 export function createNativePlatform(): Platform {
   return {
@@ -19,8 +17,6 @@ export function createNativePlatform(): Platform {
     background: new NativeBackgroundService(),
     location: new NativeLocationService(),
     storage: new NativeStorageService(),
-    microphone: new NativeMicrophoneService(),
-    updater: new NativeUpdateService(),
     capabilities: nativeCapabilities
   }
 }

@@ -99,7 +99,7 @@
 import { ref, onMounted, onUnmounted, computed, watch, reactive } from 'vue'
 import { t } from '@/i18n'
 import { formatTimeAgo, formatDurationMmSs } from '../constants'
-import { gridToAddress } from '../../../services/gridService'
+import { gridToAddress } from '@/platform/gridService'
 import StationControl from '../StationControl.vue'
 
 const now = ref(Date.now())

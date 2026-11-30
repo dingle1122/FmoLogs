@@ -518,7 +518,7 @@ import { ref, computed, onUnmounted } from 'vue'
 import packageInfo from '../../package.json'
 import { normalizeHost } from '../utils/urlUtils'
 import confirmDialog from '../composables/useConfirm'
-import { clearGridCache } from '../services/gridService'
+import { clearGridCache } from '@/platform/gridService'
 import { useLocale, useNavigation, ensureFmoRpcConnected } from '@/bridge'
 import SvgIcon from '../components/common/SvgIcon.vue'
 
@@ -538,7 +538,7 @@ import {
   installDownloadedAndroidUpdate,
   resetUpdateState,
   updateState
-} from '../services/updateService'
+} from '@/features/misc/updateService'
 
 const props = defineProps({
   dbLoaded: {

@@ -99,7 +99,7 @@
 
 <script setup>
 import { watch, reactive } from 'vue'
-import { gridToAddress } from '../../services/gridService'
+import { gridToAddress } from '@/platform/gridService'
 import { t } from '@/i18n'
 
 const props = defineProps({

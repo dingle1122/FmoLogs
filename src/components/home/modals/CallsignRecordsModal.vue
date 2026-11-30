@@ -71,7 +71,7 @@
 import { ref, watch, nextTick, reactive } from 'vue'
 import { t } from '@/i18n'
 import { formatTimestamp, formatFreqHz, isTodayContact } from '../constants'
-import { gridToAddress } from '../../../services/gridService'
+import { gridToAddress } from '@/platform/gridService'
 
 const props = defineProps({
   visible: {

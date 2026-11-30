@@ -56,7 +56,6 @@ export const runtime = {
     selectValidFiles: 'No valid .db/.zip or .adi/.adif files selected',
     noValidDataFiles: 'No valid data files selected',
     loadFileFailed: 'Load failed: {error}',
-    clearFailed: 'Failed to clear data: {error}',
     queryFailed: 'Query failed: {error}'
   },
   settings: {
