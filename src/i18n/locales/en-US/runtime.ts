@@ -62,6 +62,7 @@ export const runtime = {
     defaultTheme: 'Default Theme',
     themeNameRequired: 'Please enter a theme name',
     themeCssEmpty: 'CSS content cannot be empty',
+    themeCssInvalid: 'Invalid theme CSS syntax; check braces or remove forbidden script tags',
     themeTooLarge: 'Theme file too large (max 200KB)',
     themeUpdated: 'Updated & applied theme: {name}',
     themeImported: 'Imported & applied theme: {name}',

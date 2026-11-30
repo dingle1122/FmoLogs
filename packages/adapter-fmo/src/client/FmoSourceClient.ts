@@ -743,7 +743,10 @@ export class FmoSourceClient implements ISourceClient {
       url: this.endpoints.eventsUrl,
       apiUrl: this.endpoints.wsUrl
     })
-    if (this.disposed || this.manualDisconnect) return
+    if (this.disposed || this.manualDisconnect) {
+      void bridge.disconnect(this.sourceId).catch(() => {})
+      return
+    }
 
     const initialSnap = await bridge.getSnapshot(this.sourceId).catch(() => null)
     if (this.disposed || this.manualDisconnect) return

@@ -529,7 +529,13 @@ export const useSettingsStore = defineStore('settings', () => {
 
     const cssCheck = validateThemeCss(normalizedCss)
     if (!cssCheck.valid) {
-      return { success: false, message: t('runtime.settings.themeCssEmpty') }
+      if (cssCheck.errorCode === 'CSS_EMPTY') {
+        return { success: false, message: t('runtime.settings.themeCssEmpty') }
+      }
+      if (cssCheck.errorCode === 'CSS_TOO_LARGE') {
+        return { success: false, message: t('runtime.settings.themeTooLarge') }
+      }
+      return { success: false, message: t('runtime.settings.themeCssInvalid') }
     }
 
     const now = Date.now()

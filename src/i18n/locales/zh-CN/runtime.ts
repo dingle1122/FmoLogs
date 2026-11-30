@@ -62,6 +62,7 @@ export const runtime = {
     defaultTheme: '默认主题',
     themeNameRequired: '请输入主题名称',
     themeCssEmpty: 'CSS 内容不能为空',
+    themeCssInvalid: '主题 CSS 语法不合法，请检查花括号或移除非法脚本标签',
     themeTooLarge: '主题文件过大，请控制在 200KB 内',
     themeUpdated: '已更新并启用主题：{name}',
     themeImported: '已导入并启用主题：{name}',

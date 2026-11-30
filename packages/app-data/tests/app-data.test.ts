@@ -89,6 +89,7 @@ describe('@fmologs/app-data 私有业务数据层', () => {
     expect(validateThemeCss(':root { --brand-primary: #f00;').valid).toBe(false)
     expect(validateThemeCss('<script>alert(1)</script>').valid).toBe(false)
     expect(validateThemeCss(':root { --brand-primary: #1a73e8; }').valid).toBe(true)
+    expect(validateThemeCss('/* 示例 { 注释 */ .badge::after { content: "}"; }').valid).toBe(true)
 
     await appData.theme.upsertTheme({
       id: 'dark-blue',

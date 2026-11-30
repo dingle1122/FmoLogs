@@ -335,8 +335,15 @@ describe('DexieQsoStorage、去重策略、统计与 AutoMigrator', () => {
         { callsign: 'BG5XYZ', uid: 9527, wlanIP: '192.168.1.99' },
         {}
       )
+      const sharedMeta = { tag: 'shared' }
       const reactiveConfig = new Proxy(
-        { host: '192.168.1.99', protocol: 'ws', userInfo: reactiveUserInfo },
+        {
+          host: '192.168.1.99',
+          protocol: 'ws',
+          userInfo: reactiveUserInfo,
+          metaA: sharedMeta,
+          metaB: sharedMeta
+        },
         {}
       )
       await storage.putSource({
@@ -357,6 +364,8 @@ describe('DexieQsoStorage、去重策略、统计与 AutoMigrator', () => {
         uid: 9527,
         wlanIP: '192.168.1.99'
       })
+      expect(loaded[0]?.config?.metaA).toEqual({ tag: 'shared' })
+      expect(loaded[0]?.config?.metaB).toEqual({ tag: 'shared' })
     } finally {
       await storage.close()
       await storage.db.delete()

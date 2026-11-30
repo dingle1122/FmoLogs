@@ -48,10 +48,40 @@ export function validateThemeCss(cssText: string): CssValidationResult {
       error: 'CSS_FORBIDDEN_SCRIPT'
     }
   }
-  // 校验花括号平衡
+  // 校验花括号平衡（跳过 CSS 注释 /* ... */ 与单/双引号字符串字面量）
   let depth = 0
+  let inComment = false
+  let quoteChar: '"' | "'" | null = null
+  let escaped = false
   for (let i = 0; i < normalizedCss.length; i++) {
     const ch = normalizedCss[i]
+    const next = normalizedCss[i + 1]
+    if (inComment) {
+      if (ch === '*' && next === '/') {
+        inComment = false
+        i++
+      }
+      continue
+    }
+    if (quoteChar) {
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === quoteChar) {
+        quoteChar = null
+      }
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      inComment = true
+      i++
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quoteChar = ch
+      continue
+    }
     if (ch === '{') depth++
     else if (ch === '}') {
       depth--

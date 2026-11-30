@@ -58,15 +58,19 @@ function toPlainData<T>(value: T, seen = new WeakSet<object>()): T {
   const obj = value as unknown as object
   if (seen.has(obj)) return '[Circular]' as unknown as T
   seen.add(obj)
-  if (Array.isArray(value)) return value.map((item) => toPlainData(item, seen)) as unknown as T
-  const out: Record<string, unknown> = {}
-  for (const key of Object.keys(value as Record<string, unknown>)) {
-    const v = (value as Record<string, unknown>)[key]
-    if (v !== undefined) {
-      out[key] = toPlainData(v, seen)
+  try {
+    if (Array.isArray(value)) return value.map((item) => toPlainData(item, seen)) as unknown as T
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value as Record<string, unknown>)) {
+      const v = (value as Record<string, unknown>)[key]
+      if (v !== undefined) {
+        out[key] = toPlainData(v, seen)
+      }
     }
+    return out as T
+  } finally {
+    seen.delete(obj)
   }
-  return out as T
 }
 
 export class DexieQsoStorage implements IQsoStorage {
