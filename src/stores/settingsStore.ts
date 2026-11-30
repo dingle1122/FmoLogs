@@ -501,6 +501,17 @@ export const useSettingsStore = defineStore('settings', () => {
     await persistThemeStorage()
   }
 
+  async function fetchThemeCssFromUrl(
+    url: string
+  ): Promise<{ ok: boolean; status: number; cssText: string }> {
+    const response = await getBridge().engine.hooks.httpFetch(url, { cache: 'no-store' })
+    if (!response.ok) {
+      return { ok: false, status: response.status, cssText: '' }
+    }
+    const cssText = await response.text()
+    return { ok: true, status: response.status, cssText }
+  }
+
   async function importCustomTheme(name: string, cssText: string): Promise<ThemeActionResult> {
     const normalizedCss = normalizeThemeCss(cssText)
     const trimmedName = name.trim()
@@ -1038,6 +1049,7 @@ export const useSettingsStore = defineStore('settings', () => {
     setAudioVolume,
     setAudioPlaying,
     setPrioritizeToday,
+    fetchThemeCssFromUrl,
     importCustomTheme,
     setActiveTheme,
     deleteCustomTheme,

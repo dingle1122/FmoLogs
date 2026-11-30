@@ -273,7 +273,6 @@ import {
   getFmoStationControl
 } from '@/bridge'
 import { normalizeHost } from '../utils/urlUtils'
-import { getPlatform } from '../platform'
 import { t } from '@/i18n'
 import { useNavigation } from '@/bridge'
 import { useMessageStore } from '../stores/messageStore'
@@ -429,16 +428,13 @@ const stationList = ref([])
 const stationListLoading = ref(false)
 const stationListFetchedAt = ref(null)
 
-// 从跨端存储异步恢复缓存的服务器列表
-void getPlatform()
-  .storage.get('stationListCache')
+// 从 @fmologs/app-data 异步恢复缓存的服务器列表
+void getBridge()
+  .appData.cache.getStationListCache()
   .then((cached) => {
     if (!cached || stationList.value.length > 0) return
-    const parsed = JSON.parse(cached)
-    if (Array.isArray(parsed.list)) {
-      stationList.value = parsed.list
-      stationListFetchedAt.value = parsed.fetchedAt || null
-    }
+    stationList.value = cached.list
+    stationListFetchedAt.value = cached.fetchedAt
   })
   .catch((e) => {
     console.error('读取服务器列表缓存失败:', e)
@@ -758,12 +754,12 @@ async function fetchAllStations() {
 
     stationList.value = mergedList
     stationListFetchedAt.value = Date.now()
-    // 写入跨端存储缓存
+    // 写入 @fmologs/app-data 缓存
     try {
-      await getPlatform().storage.set(
-        'stationListCache',
-        JSON.stringify({ list: stationList.value, fetchedAt: stationListFetchedAt.value })
-      )
+      await getBridge().appData.cache.setStationListCache({
+        list: stationList.value,
+        fetchedAt: stationListFetchedAt.value
+      })
     } catch (e) {
       console.error('保存服务器列表缓存失败:', e)
     }

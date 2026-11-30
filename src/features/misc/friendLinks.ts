@@ -1,25 +1,32 @@
 /**
- * 友情链接配置
- * 支持从 RSS 订阅获取数据，失败时降级到静态配置
+ * 友情链接服务（归属 features/misc）
+ * - 网络请求经 bridge.engine.hooks.httpFetch（统一 Web 与 Android 原生 HTTP）
+ * - 缓存经 @fmologs/app-data CacheRepository
  */
-import { CapacitorHttp } from '@capacitor/core'
-import { getPlatform } from '../../../platform'
-import { getEffectivePlatform } from '../../../platform/runtime'
-import { parseRssXml, extractCategory, extractDisplayUrl } from '../../../utils/rssParser'
+import { getBridge } from '@/bridge'
+// @ts-ignore - legacy JS
+import { parseRssXml, extractCategory, extractDisplayUrl } from '@/utils/rssParser'
+
+export interface FriendLinkItem {
+  id: string
+  name: string
+  url: string
+  displayUrl: string
+  description?: string
+  icon: { type: 'emoji' | 'url' | 'svg'; content: string }
+  tag?: string | null
+  tagType?: string
+}
 
 const RSS_URL = import.meta.env.VITE_RSS_URL || 'http://localhost:4321/rss.xml'
-const CACHE_KEY = 'fmo-rss-cache'
 const CACHE_TTL = 30 * 60 * 1000 // 30 分钟缓存
 let rssChannelLink = ''
 
-export function getRssSourceUrl() {
+export function getRssSourceUrl(): string {
   return rssChannelLink || RSS_URL.replace(/\/[^/]*$/, '')
 }
 
-/**
- * 静态降级数据（原有链接）
- */
-const staticLinks = [
+const staticLinks: FriendLinkItem[] = [
   {
     id: 'fmo-map',
     name: 'FMO 地图',
@@ -71,42 +78,25 @@ const staticLinks = [
   }
 ]
 
-/**
- * 从 RSS 获取友链数据
- * @returns {Promise<Array>} 友链数组
- */
-export async function fetchFriendLinks() {
-  // 检查缓存（经跨端 platform.storage）
-  const cached = await getPlatform().storage.get(CACHE_KEY)
-  if (cached) {
-    try {
-      const { data, timestamp, channelLink: cachedLink } = JSON.parse(cached)
-      if (Date.now() - timestamp < CACHE_TTL) {
-        if (cachedLink) rssChannelLink = cachedLink
-        return { links: data, fromRss: true }
-      }
-    } catch {
-      // 缓存解析失败，继续请求
-    }
+export async function fetchFriendLinks(): Promise<{ links: FriendLinkItem[]; fromRss: boolean }> {
+  const bridge = getBridge()
+
+  const cached = await bridge.appData.cache.getFriendLinksCache<FriendLinkItem>()
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+    if (cached.channelLink) rssChannelLink = cached.channelLink
+    return { links: cached.data, fromRss: true }
   }
 
   try {
-    let xml
-    if (getEffectivePlatform() === 'android') {
-      const response = await CapacitorHttp.request({
-        url: RSS_URL,
-        method: 'GET',
-        responseType: 'text'
-      })
-      xml = response.data
-    } else {
-      const response = await fetch(RSS_URL)
-      xml = await response.text()
+    const response = await bridge.engine.hooks.httpFetch(RSS_URL, { method: 'GET' })
+    const xml = await response.text()
+    const { channelLink, items } = parseRssXml(xml) as unknown as {
+      channelLink?: string
+      items: any[]
     }
-    const { channelLink, items } = parseRssXml(xml)
     if (channelLink) rssChannelLink = channelLink
 
-    const links = items.map((item) => {
+    const links: FriendLinkItem[] = items.map((item: any) => {
       const { category, name } = extractCategory(item.title)
       return {
         id: item.link,
@@ -122,20 +112,15 @@ export async function fetchFriendLinks() {
       }
     })
 
-    // 缓存（经跨端 platform.storage）
-    await getPlatform().storage.set(
-      CACHE_KEY,
-      JSON.stringify({
-        data: links,
-        timestamp: Date.now(),
-        channelLink: rssChannelLink
-      })
-    )
+    await bridge.appData.cache.setFriendLinksCache({
+      data: links,
+      timestamp: Date.now(),
+      channelLink: rssChannelLink
+    })
 
     return { links, fromRss: true }
   } catch (error) {
     console.error('Failed to fetch RSS:', error)
-    // 降级到静态数据
     return { links: staticLinks, fromRss: false }
   }
 }

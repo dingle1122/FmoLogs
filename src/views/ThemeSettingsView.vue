@@ -602,13 +602,16 @@ async function handleImportThemeUrl() {
 
   isImportingThemeUrl.value = true
   try {
-    const response = await fetch(url.toString(), { cache: 'no-store' })
-    if (!response.ok) {
-      showThemeStatus(t('settings.theme.downloadHttpFailed', { status: response.status }), 'error')
+    const downloaded = await settingsStore.fetchThemeCssFromUrl(url.toString())
+    if (!downloaded.ok) {
+      showThemeStatus(
+        t('settings.theme.downloadHttpFailed', { status: downloaded.status }),
+        'error'
+      )
       return
     }
 
-    const cssText = await response.text()
+    const cssText = downloaded.cssText
     const themeName = themeUrlName.value || themeUrlToName(url.toString())
     const result = await settingsStore.importCustomTheme(themeName, cssText)
     showThemeStatus(result.message, result.success ? 'success' : 'error')

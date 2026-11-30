@@ -1,4 +1,5 @@
 import { AprsRepository } from './aprs'
+import { CacheRepository } from './cache'
 import { DashboardRepository } from './dashboard'
 import { LocationRepository } from './location'
 import { NavigationRepository } from './navigation'
@@ -17,6 +18,7 @@ export * from './theme'
 export * from './dashboard'
 export * from './aprs'
 export * from './location'
+export * from './cache'
 
 export interface AppDataStore {
   preferences: PreferencesRepository
@@ -26,6 +28,7 @@ export interface AppDataStore {
   dashboard: DashboardRepository
   aprs: AprsRepository
   location: LocationRepository
+  cache: CacheRepository
 }
 
 export function createAppDataStore(storage: IKeyValueStorage): AppDataStore {
@@ -36,6 +39,7 @@ export function createAppDataStore(storage: IKeyValueStorage): AppDataStore {
     theme: new ThemeRepository(storage),
     dashboard: new DashboardRepository(storage),
     aprs: new AprsRepository(storage),
-    location: new LocationRepository(storage)
+    location: new LocationRepository(storage),
+    cache: new CacheRepository(storage)
   }
 }

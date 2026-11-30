@@ -58,7 +58,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { t } from '@/i18n'
-import { fetchFriendLinks, getRssSourceUrl } from '../components/home/modals/friendLinks'
+import { fetchFriendLinks, getRssSourceUrl } from '@/features/misc/friendLinks'
 
 const friendLinksList = ref([])
 const loading = ref(true)
