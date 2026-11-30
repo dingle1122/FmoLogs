@@ -7,7 +7,7 @@ export function normalizeHost(address) {
   if (!address) return ''
   return address
     .trim()
-    .replace(/^(https?|wss?):?\/\//, '')
+    .replace(/^(https?|wss?):?\/\//i, '')
     .replace(/\/+$/, '')
 }
 

@@ -118,7 +118,9 @@ export async function ensureFmoRpcConnected(
       await client.connect()
     }
     return true
-  } catch {
+  } catch (err) {
+    console.warn('[fmoRpcPool] ensureFmoRpcConnected failed:', addressOrUrl, fallbackProtocol, err)
+    disposePooledFmoClient(addressOrUrl, fallbackProtocol)
     return false
   }
 }

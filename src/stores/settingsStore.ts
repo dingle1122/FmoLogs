@@ -707,16 +707,29 @@ export const useSettingsStore = defineStore('settings', () => {
 
   function isValidHostAddress(address: string): boolean {
     let host = normalizeHost(address).replace(/\/.*$/, '')
-    const portMatch = address.match(/^(.+):(\d+)$/)
+    if (!host) return false
+
+    // 处理 IPv6（如 [::1] 或 [::1]:8080）
+    const ipv6Match = host.match(/^\[([0-9a-fA-F:]+)\](?::(\d+))?$/)
+    if (ipv6Match) {
+      if (ipv6Match[2]) {
+        const port = parseInt(ipv6Match[2], 10)
+        if (port < 1 || port > 65535) return false
+      }
+      return true
+    }
+
+    const portMatch = host.match(/^(.+):(\d+)$/)
     if (portMatch) {
       host = portMatch[1]
       const port = parseInt(portMatch[2], 10)
       if (port < 1 || port > 65535) return false
     }
+
     const ipv4Regex =
       /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/
     const domainRegex =
-      /^[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9](\.[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9])*$/
+      /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/
     return ipv4Regex.test(host) || domainRegex.test(host)
   }
 
