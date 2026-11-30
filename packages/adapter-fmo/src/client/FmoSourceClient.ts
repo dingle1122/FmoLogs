@@ -498,6 +498,10 @@ export class FmoSourceClient implements ISourceClient {
       this.rpcSocket = socket
       const timer = setTimeout(() => {
         try {
+          socket.onopen = null
+          socket.onmessage = null
+          socket.onerror = null
+          socket.onclose = null
           socket.close()
         } catch {
           /* ignore */
@@ -509,17 +513,21 @@ export class FmoSourceClient implements ISourceClient {
       }, this.connectTimeoutMs)
 
       socket.onopen = () => {
+        if (this.rpcSocket !== socket || this.disposed) return
         settleResolve()
       }
 
       socket.onmessage = (ev) => {
+        if (this.rpcSocket !== socket || this.disposed) return
         this.handleRpcMessage(String(ev.data))
       }
 
       socket.onerror = () => {
         const err = new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId })
         settleReject(err)
-        this.rejectAllRpc(err)
+        if (this.rpcSocket === socket) {
+          this.rejectAllRpc(err)
+        }
       }
 
       socket.onclose = () => {
@@ -527,8 +535,8 @@ export class FmoSourceClient implements ISourceClient {
         settleReject(err)
         if (this.rpcSocket === socket) {
           this.rpcSocket = null
+          this.rejectAllRpc(err)
         }
-        this.rejectAllRpc(err)
       }
     })
 
@@ -735,8 +743,10 @@ export class FmoSourceClient implements ISourceClient {
       url: this.endpoints.eventsUrl,
       apiUrl: this.endpoints.wsUrl
     })
+    if (this.disposed || this.manualDisconnect) return
 
     const initialSnap = await bridge.getSnapshot(this.sourceId).catch(() => null)
+    if (this.disposed || this.manualDisconnect) return
     if (initialSnap) {
       this.applyNativeSnapshot(initialSnap)
     }

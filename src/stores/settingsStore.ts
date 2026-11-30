@@ -1,11 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { validateThemeCss } from '@fmologs/app-data'
 import { t } from '@/i18n'
 import {
   getBridge,
   saveFmoSourceList,
   loadFmoSourceList,
-  queryQsoRecordsPage,
   queryContactCounts,
   ensureFmoRpcConnected,
   getFmoDeviceConfig,
@@ -527,6 +527,11 @@ export const useSettingsStore = defineStore('settings', () => {
       return { success: false, message: t('runtime.settings.themeTooLarge') }
     }
 
+    const cssCheck = validateThemeCss(normalizedCss)
+    if (!cssCheck.valid) {
+      return { success: false, message: t('runtime.settings.themeCssEmpty') }
+    }
+
     const now = Date.now()
     const existing = customThemes.value.find((theme) => theme.name === trimmedName)
 
@@ -975,20 +980,21 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     try {
-      const allRecords = await queryQsoRecordsPage(1, 999999, '', selectedFromCallsign)
+      const todayUtc = new Date().toISOString().slice(0, 10)
+      const bridge = getBridge()
+      await bridge.init()
+      const fromList = Array.isArray(selectedFromCallsign)
+        ? selectedFromCallsign
+        : [selectedFromCallsign]
+      const todayRecords = await bridge.engine.storage.queryAllForExport({
+        fromCallsigns: fromList.map((c) => normalizeCallsign(c)).filter(Boolean),
+        startUtcDate: todayUtc,
+        endUtcDate: todayUtc
+      })
       const callsigns = new Set<string>()
-      const today = new Date()
-
-      for (const record of allRecords.data) {
-        if (record.timestamp) {
-          const contactDate = new Date(record.timestamp * 1000)
-          const isToday =
-            contactDate.getUTCFullYear() === today.getUTCFullYear() &&
-            contactDate.getUTCMonth() === today.getUTCMonth() &&
-            contactDate.getUTCDate() === today.getUTCDate()
-          if (isToday && record.toCallsign) {
-            callsigns.add(record.toCallsign)
-          }
+      for (const record of todayRecords) {
+        if (record.toCallsign) {
+          callsigns.add(record.toCallsign)
         }
       }
 

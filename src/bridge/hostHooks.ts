@@ -35,10 +35,16 @@ function loadSqlJsAsmScript(): Promise<any> {
         if (typeof win.initSqlJs === 'function') {
           resolve(win.initSqlJs)
         } else {
+          sqlJsAsmLoader = null
+          script.remove()
           reject(new Error('initSqlJs not found after loading sql-asm.js'))
         }
       }
-      script.onerror = () => reject(new Error('Failed to load sql-asm.js'))
+      script.onerror = () => {
+        sqlJsAsmLoader = null
+        script.remove()
+        reject(new Error('Failed to load sql-asm.js'))
+      }
       document.head.appendChild(script)
     })
   }

@@ -74,7 +74,7 @@ export function splitStickyJsonFrames(rawText: string): string[] {
     if (ch === '{') {
       if (depth === 0) start = i
       depth++
-    } else if (ch === '}') {
+    } else if (ch === '}' && depth > 0) {
       depth--
       if (depth === 0 && start !== -1) {
         frames.push(trimmed.slice(start, i + 1))

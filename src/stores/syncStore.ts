@@ -432,12 +432,7 @@ export const useSyncStore = defineStore('sync', () => {
       throw err
     } finally {
       syncing.value = false
-      // 手动同步完成后，延迟清空状态文本
-      setTimeout(() => {
-        if (!syncing.value) {
-          syncStatus.value = ''
-        }
-      }, 3000)
+      scheduleStatusClear()
       client.close()
       activeClients.delete(client)
     }
@@ -487,12 +482,7 @@ export const useSyncStore = defineStore('sync', () => {
       console.error('增量同步失败:', err)
     } finally {
       syncing.value = false
-      // 手动同步完成后，延迟清空状态文本
-      setTimeout(() => {
-        if (!syncing.value) {
-          syncStatus.value = ''
-        }
-      }, 3000)
+      scheduleStatusClear()
       client.close()
       activeClients.delete(client)
     }
@@ -542,12 +532,7 @@ export const useSyncStore = defineStore('sync', () => {
       console.error('全量同步失败:', err)
     } finally {
       syncing.value = false
-      // 手动同步完成后，延迟清空状态文本
-      setTimeout(() => {
-        if (!syncing.value) {
-          syncStatus.value = ''
-        }
-      }, 3000)
+      scheduleStatusClear()
       client.close()
       activeClients.delete(client)
     }
@@ -676,19 +661,33 @@ export const useSyncStore = defineStore('sync', () => {
       console.error('多地址同步失败:', err)
     } finally {
       syncing.value = false
-      // 3秒后自动清空状态文本，避免一直显示
-      setTimeout(() => {
-        if (!syncing.value) {
-          syncStatus.value = ''
-        }
-      }, 3000)
+      scheduleStatusClear()
     }
+  }
+
+  let statusClearTimer: ReturnType<typeof setTimeout> | null = null
+
+  function scheduleStatusClear() {
+    if (statusClearTimer) {
+      clearTimeout(statusClearTimer)
+      statusClearTimer = null
+    }
+    statusClearTimer = setTimeout(() => {
+      statusClearTimer = null
+      if (!syncing.value) {
+        syncStatus.value = ''
+      }
+    }, 3000)
   }
 
   /** 组件卸载时调用，清理 timer 与活跃 client */
   function teardown() {
     isAborted = true
     stopAutoSyncTask()
+    if (statusClearTimer) {
+      clearTimeout(statusClearTimer)
+      statusClearTimer = null
+    }
     if (autoSyncMessageTimer) {
       clearTimeout(autoSyncMessageTimer)
       autoSyncMessageTimer = null

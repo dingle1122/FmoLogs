@@ -12,7 +12,7 @@ export function formatFreqHz(freqHz) {
   if (!freqHz || !Number.isFinite(Number(freqHz))) return ''
   const num = Number(freqHz)
   if (num <= 0) return ''
-  return num >= 10_000_000 ? (num / 1_000_000).toFixed(4) : (num / 10_000).toFixed(4)
+  return (num / 1_000_000).toFixed(4)
 }
 
 export function formatTimestamp(timestamp) {

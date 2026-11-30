@@ -197,6 +197,9 @@ export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[
   const entries: ZipEntry[] = []
 
   for (let i = 0; i < entryCount; i++) {
+    if (centralOffset + 46 > zipBytes.length) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
     if (view.getUint32(centralOffset, true) !== ZIP_CENTRAL_DIR_SIGNATURE) {
       throw new CoreError('ERR_ZIP_INVALID')
     }
@@ -207,6 +210,9 @@ export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[
     const commentLen = view.getUint16(centralOffset + 32, true)
     const localHeaderOffset = view.getUint32(centralOffset + 42, true)
 
+    if (centralOffset + 46 + nameLen + extraLen + commentLen > zipBytes.length) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
     const name = decoder.decode(zipBytes.subarray(centralOffset + 46, centralOffset + 46 + nameLen))
     centralOffset += 46 + nameLen + extraLen + commentLen
 
@@ -215,12 +221,18 @@ export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[
       throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method, name })
     }
 
+    if (localHeaderOffset + 30 > zipBytes.length) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
     if (view.getUint32(localHeaderOffset, true) !== ZIP_LOCAL_FILE_SIGNATURE) {
       throw new CoreError('ERR_ZIP_INVALID')
     }
     const localNameLen = view.getUint16(localHeaderOffset + 26, true)
     const localExtraLen = view.getUint16(localHeaderOffset + 28, true)
     const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen
+    if (dataStart + compressedSize > zipBytes.length) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
     const rawSlice = zipBytes.slice(dataStart, dataStart + compressedSize)
     const data = method === ZIP_DEFLATE_METHOD ? await inflateRawBytes(rawSlice) : rawSlice
 
@@ -255,6 +267,9 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
   const entries: ZipEntry[] = []
 
   for (let i = 0; i < entryCount; i++) {
+    if (centralOffset + 46 > zipBytes.length) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
     if (view.getUint32(centralOffset, true) !== ZIP_CENTRAL_DIR_SIGNATURE) {
       throw new CoreError('ERR_ZIP_INVALID')
     }
@@ -265,6 +280,9 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
     const commentLen = view.getUint16(centralOffset + 32, true)
     const localHeaderOffset = view.getUint32(centralOffset + 42, true)
 
+    if (centralOffset + 46 + nameLen + extraLen + commentLen > zipBytes.length) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
     const name = decoder.decode(zipBytes.subarray(centralOffset + 46, centralOffset + 46 + nameLen))
     centralOffset += 46 + nameLen + extraLen + commentLen
 
@@ -273,12 +291,18 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
       throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method, name })
     }
 
+    if (localHeaderOffset + 30 > zipBytes.length) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
     if (view.getUint32(localHeaderOffset, true) !== ZIP_LOCAL_FILE_SIGNATURE) {
       throw new CoreError('ERR_ZIP_INVALID')
     }
     const localNameLen = view.getUint16(localHeaderOffset + 26, true)
     const localExtraLen = view.getUint16(localHeaderOffset + 28, true)
     const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen
+    if (dataStart + compressedSize > zipBytes.length) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
     const data = zipBytes.slice(dataStart, dataStart + compressedSize)
 
     entries.push({ name, data })

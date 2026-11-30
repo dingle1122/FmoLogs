@@ -48,16 +48,22 @@ function matchesCommonFilter(rec: StandardQsoRecord, filter: QsoExportFilter): b
   return true
 }
 
-function toPlainData<T>(value: T): T {
+function toPlainData<T>(value: T, seen = new WeakSet<object>()): T {
   if (value === null || typeof value !== 'object') return value
   if (value instanceof Date) return new Date(value.getTime()) as unknown as T
   if (value instanceof Uint8Array) return new Uint8Array(value) as unknown as T
-  if (Array.isArray(value)) return value.map((item) => toPlainData(item)) as unknown as T
+  if (value instanceof ArrayBuffer) return value.slice(0) as unknown as T
+  if (value instanceof RegExp) return new RegExp(value.source, value.flags) as unknown as T
+  if (typeof Blob !== 'undefined' && value instanceof Blob) return value
+  const obj = value as unknown as object
+  if (seen.has(obj)) return '[Circular]' as unknown as T
+  seen.add(obj)
+  if (Array.isArray(value)) return value.map((item) => toPlainData(item, seen)) as unknown as T
   const out: Record<string, unknown> = {}
   for (const key of Object.keys(value as Record<string, unknown>)) {
     const v = (value as Record<string, unknown>)[key]
     if (v !== undefined) {
-      out[key] = toPlainData(v)
+      out[key] = toPlainData(v, seen)
     }
   }
   return out as T

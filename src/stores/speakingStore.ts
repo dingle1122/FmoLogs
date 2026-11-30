@@ -262,9 +262,26 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       if (ev.isSpeaking && ev.callsign) {
         const grid = ev.grid || ''
         if (grid) {
+          const expectedCallsign = ev.callsign
           gridToAddress(grid)
-            .then((r: any) => speakerAddressMap.set(addressId, formatAddr(r)))
-            .catch(() => speakerAddressMap.set(addressId, ''))
+            .then((r: any) => {
+              if (
+                !connectionConfigs.has(addressId) ||
+                currentSpeakerMap.get(addressId) !== expectedCallsign
+              ) {
+                return
+              }
+              speakerAddressMap.set(addressId, formatAddr(r))
+            })
+            .catch(() => {
+              if (
+                !connectionConfigs.has(addressId) ||
+                currentSpeakerMap.get(addressId) !== expectedCallsign
+              ) {
+                return
+              }
+              speakerAddressMap.set(addressId, '')
+            })
         } else {
           speakerAddressMap.set(addressId, '')
         }

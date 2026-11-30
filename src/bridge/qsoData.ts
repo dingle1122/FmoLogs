@@ -293,22 +293,15 @@ export async function importAdifFiles(
 
 async function fetchScopeRows(fromCallsign?: string | string[] | null): Promise<QsoViewRow[]> {
   const bridge = await ensureBridge()
-  const page = await bridge.engine.queryPage({
-    fromCallsigns: toCallsignList(fromCallsign),
-    page: 1,
-    pageSize: 100000
+  const items = await bridge.engine.storage.queryAllForExport({
+    fromCallsigns: toCallsignList(fromCallsign)
   })
-  return page.items.map(toViewRow)
+  return items.map(toViewRow)
 }
 
 export async function queryAvailableFromCallsigns(): Promise<string[]> {
   const bridge = await ensureBridge()
-  const page = await bridge.engine.queryPage({ page: 1, pageSize: 100000 })
-  const set = new Set<string>()
-  for (const r of page.items) {
-    if (r.fromCallsign) set.add(r.fromCallsign)
-  }
-  return Array.from(set).sort()
+  return bridge.engine.storage.getDistinctFromCallsigns()
 }
 
 export async function queryTop20Stats(fromCallsign?: string | string[] | null) {
@@ -375,9 +368,12 @@ export async function queryContactCounts(
   const countsMap = new Map<string, number>()
   if (!fromCallsign) return countsMap
   const bridge = await ensureBridge()
-  const stats = await bridge.engine.getStats({ fromCallsigns: toCallsignList(fromCallsign) })
-  for (const f of stats.oldFriends) {
-    countsMap.set(f.callsign, f.count)
+  const items = await bridge.engine.storage.queryAllForExport({
+    fromCallsigns: toCallsignList(fromCallsign)
+  })
+  for (const r of items) {
+    if (!r.toCallsign) continue
+    countsMap.set(r.toCallsign, (countsMap.get(r.toCallsign) || 0) + 1)
   }
   return countsMap
 }
@@ -477,12 +473,10 @@ export async function queryMonthlyCalendarStats(
   const endUtcDate =
     visibleRange?.endDate && visibleRange.endDate > yearEnd ? visibleRange.endDate : yearEnd
 
-  const res = await bridge.engine.queryPage({
+  const items = await bridge.engine.storage.queryAllForExport({
     fromCallsigns: toCallsignList(fromCallsign),
     startUtcDate,
-    endUtcDate,
-    page: 1,
-    pageSize: 100000
+    endUtcDate
   })
 
   const yearPrefix = `${year}-`
@@ -491,7 +485,7 @@ export async function queryMonthlyCalendarStats(
   let monthTotal = 0
   let yearTotal = 0
 
-  for (const r of res.items) {
+  for (const r of items) {
     const utcDate = r.utcDate
     if (!utcDate) continue
     if (utcDate.startsWith(yearPrefix)) {
