@@ -150,6 +150,7 @@ export const useLocationStore = defineStore('location', () => {
 
   /** 从持久化存储恢复状态，并自动处理权限与GPS */
   async function init() {
+    isTearingDown = false
     if (!_initCalled) {
       _initCalled = true
 
@@ -431,7 +432,11 @@ export const useLocationStore = defineStore('location', () => {
 
         // 阶段 3：等 FMO 回执（不阻塞 reportLocation 返回，但更新 UI 状态）
         reportingPhase.value = 'awaiting'
-        window.setTimeout(() => {
+        if (awaitingTimer !== null) {
+          window.clearTimeout(awaitingTimer)
+        }
+        awaitingTimer = window.setTimeout(() => {
+          awaitingTimer = null
           if (!isTearingDown) {
             fetchFmoCoordinate()
           }
@@ -537,10 +542,18 @@ export const useLocationStore = defineStore('location', () => {
     }
   }
 
+  let awaitingTimer: number | null = null
+
   /** 组件卸载时清理 */
   function teardown() {
     isTearingDown = true
-    isTearingDown = false
+    if (awaitingTimer !== null) {
+      window.clearTimeout(awaitingTimer)
+      awaitingTimer = null
+    }
+    if (reportingPhase.value === 'awaiting') {
+      reportingPhase.value = ''
+    }
   }
 
   return {

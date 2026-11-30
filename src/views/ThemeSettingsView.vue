@@ -151,6 +151,7 @@
               class="theme-preview"
               :srcdoc="buildThemePreviewSrcdoc(theme)"
               :title="t('settings.theme.previewTitle')"
+              sandbox=""
               tabindex="-1"
               aria-hidden="true"
             ></iframe>

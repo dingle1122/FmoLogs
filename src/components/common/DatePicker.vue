@@ -55,7 +55,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { t } from '@/i18n'
 import { queryMonthlyCalendarStats } from '@/bridge'
-import { useModalBackHandler } from '../../composables/useModalBackHandler'
+import { useModalBackHandler, registerModal } from '../../composables/useModalBackHandler'
 
 const props = defineProps({
   modelValue: {
@@ -75,7 +75,8 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 const showCalendar = ref(false)
-useModalBackHandler(
+useModalBackHandler([showCalendar])
+const _unregCalendar = registerModal(
   () => showCalendar.value,
   () => {
     showCalendar.value = false
@@ -291,6 +292,7 @@ onMounted(() => {
 onUnmounted(() => {
   statsRequestId++
   document.removeEventListener('keydown', handleKeydown)
+  _unregCalendar()
 })
 </script>
 

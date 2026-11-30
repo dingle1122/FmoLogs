@@ -435,10 +435,13 @@ onMounted(async () => {
     parseCallsignsFromStorage()
   }
 
-  // 测试当前选择的服务器连接
-  setTimeout(() => {
-    selectServer(activeServerId.value)
-  }, 100)
+  // Web 模式下测试当前选择的服务器连接（Android 原生直连 APRS-IS 无需中转 WS）
+  if (!isNativeAprs) {
+    initTestTimer = setTimeout(() => {
+      initTestTimer = null
+      selectServer(activeServerId.value)
+    }, 100)
+  }
 })
 
 // 从保存的 mycall/tocall 解析界面状态
@@ -666,8 +669,14 @@ function formatMessage(message) {
     .replace(/REBOOT/g, t('aprs.softReboot'))
 }
 
+let initTestTimer = null
+
 // 组件卸载时断开连接
 onUnmounted(() => {
+  if (initTestTimer) {
+    clearTimeout(initTestTimer)
+    initTestTimer = null
+  }
   disconnectWebSocket()
   _unregServerDialog()
 })

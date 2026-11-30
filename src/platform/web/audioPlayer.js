@@ -213,6 +213,31 @@ export class AudioStreamPlayer {
   }
 
   /**
+   * 销毁播放器并释放底层 AudioContext（避免 Chrome 51 等环境耗尽硬件上下文上限）
+   */
+  dispose() {
+    this.disconnect()
+    if (this.gainNode) {
+      try {
+        this.gainNode.disconnect()
+      } catch {
+        // 忽略断开错误
+      }
+      this.gainNode = null
+    }
+    if (this.audioCtx) {
+      try {
+        if (this.audioCtx.state !== 'closed' && typeof this.audioCtx.close === 'function') {
+          this.audioCtx.close().catch(() => {})
+        }
+      } catch {
+        // 忽略关闭错误
+      }
+      this.audioCtx = null
+    }
+  }
+
+  /**
    * 调度自动重连
    * @private
    */

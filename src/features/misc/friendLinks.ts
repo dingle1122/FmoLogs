@@ -89,10 +89,16 @@ export async function fetchFriendLinks(): Promise<{ links: FriendLinkItem[]; fro
 
   try {
     const response = await bridge.engine.hooks.httpFetch(RSS_URL, { method: 'GET' })
+    if (!response.ok) {
+      throw new Error(`RSS HTTP ${response.status}`)
+    }
     const xml = await response.text()
     const { channelLink, items } = parseRssXml(xml) as unknown as {
       channelLink?: string
       items: any[]
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error('RSS returned empty items')
     }
     if (channelLink) rssChannelLink = channelLink
 

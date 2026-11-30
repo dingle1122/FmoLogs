@@ -50,11 +50,19 @@ interface AprsParams {
   tocall: string
 }
 
+const RAW_PARAMS_PREFIX = 'raw1:'
+
 // ========== 本地存储辅助（经 @fmologs/app-data AprsRepository 统一管理） ==========
 async function saveParams(p: AprsParams) {
   const packed = serializeParams(p)
-  const encoded = bytesToBase64(await compressGzip(packed))
-  await getBridge().appData.aprs.setRawParams(`${PARAMS_PREFIX}${encoded}`)
+  if (typeof CompressionStream === 'function') {
+    const encoded = bytesToBase64(await compressGzip(packed))
+    await getBridge().appData.aprs.setRawParams(`${PARAMS_PREFIX}${encoded}`)
+  } else {
+    // Chrome 51–79 不支持 CompressionStream，回退无压缩 base64 编码
+    const encoded = bytesToBase64(packed)
+    await getBridge().appData.aprs.setRawParams(`${RAW_PARAMS_PREFIX}${encoded}`)
+  }
 }
 async function loadParams(): Promise<AprsParams | null> {
   const data = await getBridge().appData.aprs.getRawParams()
@@ -63,6 +71,9 @@ async function loadParams(): Promise<AprsParams | null> {
     if (data.startsWith(PARAMS_PREFIX)) {
       const bytes = await decompressGzip(base64ToBytes(data.slice(PARAMS_PREFIX.length)))
       return deserializeParams(bytes)
+    }
+    if (data.startsWith(RAW_PARAMS_PREFIX)) {
+      return deserializeParams(base64ToBytes(data.slice(RAW_PARAMS_PREFIX.length)))
     }
   } catch {
     return null
@@ -361,9 +372,14 @@ export const useAprsStore = defineStore('aprs', () => {
       }
       ws.value.onclose = () => {
         wsConnecting.value = false
+        wsConnected.value = false
         clearAutoDisconnectTimer()
-        if (!testOnly && statusType.value !== 'success') {
-          wsConnected.value = false
+        clearSendTimeoutTimer()
+        if (sending.value) {
+          sending.value = false
+          statusMessage.value = t('runtime.aprs.connectionClosed')
+          statusType.value = 'info'
+        } else if (!testOnly && statusType.value !== 'success') {
           statusMessage.value = t('runtime.aprs.connectionClosed')
           statusType.value = 'info'
         }
@@ -371,7 +387,9 @@ export const useAprsStore = defineStore('aprs', () => {
       ws.value.onerror = () => {
         wsConnecting.value = false
         wsConnected.value = false
+        sending.value = false
         clearAutoDisconnectTimer()
+        clearSendTimeoutTimer()
         statusMessage.value = t('runtime.aprs.connectionError')
         statusType.value = 'info'
         reject(new Error(t('runtime.aprs.connectionError')))
@@ -387,17 +405,29 @@ export const useAprsStore = defineStore('aprs', () => {
     })
   }
 
+  let sendTimeoutTimer: ReturnType<typeof setTimeout> | null = null
+
+  function clearSendTimeoutTimer() {
+    if (sendTimeoutTimer) {
+      clearTimeout(sendTimeoutTimer)
+      sendTimeoutTimer = null
+    }
+  }
+
   function disconnectWebSocket() {
     clearAutoDisconnectTimer()
+    clearSendTimeoutTimer()
     if (ws.value) {
       ws.value.close()
       ws.value = null
     }
     wsConnected.value = false
     wsConnecting.value = false
+    sending.value = false
   }
 
   function handleServerResponse(result: any) {
+    clearSendTimeoutTimer()
     sending.value = false
     const { success, type, message, raw, timestamp } = result || {}
     const safeSuccess = typeof success === 'boolean' ? success : null
@@ -521,10 +551,20 @@ export const useAprsStore = defineStore('aprs', () => {
         waitAck: 20
       }
       ws.value.send(JSON.stringify(request))
+      clearSendTimeoutTimer()
+      sendTimeoutTimer = setTimeout(() => {
+        sendTimeoutTimer = null
+        if (sending.value) {
+          sending.value = false
+          statusMessage.value = t('runtime.aprs.connectionError')
+          statusType.value = 'info'
+        }
+      }, 25000)
       statusMessage.value = t('runtime.aprs.sendingCommand', { action })
       statusType.value = 'info'
       resetAutoDisconnectTimer()
     } catch (err: any) {
+      clearSendTimeoutTimer()
       sending.value = false
       statusMessage.value = t('runtime.aprs.errorPrefix', { error: err.message })
       statusType.value = 'info'
@@ -597,9 +637,11 @@ export const useAprsStore = defineStore('aprs', () => {
 
   function updateCallsign(newCallsign: string) {
     if (newCallsign && typeof newCallsign === 'string') {
-      mycall.value = newCallsign.toUpperCase()
-      if (!tocall.value || tocall.value === mycall.value) {
-        tocall.value = newCallsign.toUpperCase()
+      const prev = mycall.value
+      const next = newCallsign.toUpperCase()
+      mycall.value = next
+      if (!tocall.value || tocall.value === prev) {
+        tocall.value = next
       }
     }
   }

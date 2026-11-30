@@ -904,18 +904,17 @@ async function handleSelectAddress(id) {
 
     connectingId.value = id
 
-    try {
-      // 调用父组件验证并选中
-      await emit('validate-and-select', {
-        id,
-        host: addr.host,
-        protocol: addr.protocol
-      })
-    } catch {
-      // 验证失败
-    } finally {
-      connectingId.value = null
-    }
+    // 调用父组件验证并选中，由父组件 finally 回调清理连接态
+    emit('validate-and-select', {
+      id,
+      host: addr.host,
+      protocol: addr.protocol,
+      onDone: () => {
+        if (connectingId.value === id) {
+          connectingId.value = null
+        }
+      }
+    })
     return
   }
 

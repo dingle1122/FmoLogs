@@ -86,7 +86,7 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
   }
 
   // ========== 公共 actions ==========
-  async function startAudio(host: string, protocol: string, muted = false) {
+  async function startAudio(host: string, protocol: string, muted = false, volumePercent = 100) {
     if (!host) return
     installListeners()
 
@@ -101,7 +101,8 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
       return
     }
 
-    currentVolumePercent = 100
+    const safeVolume = Math.max(0, Math.min(200, Number(volumePercent) || 100))
+    currentVolumePercent = safeVolume
     isPlaying.value = true
     isMuted.value = muted
 
@@ -112,7 +113,7 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
       /* ignore */
     }
     try {
-      await getPlatform().audio.start({ url, volumePercent: 100, muted })
+      await getPlatform().audio.start({ url, volumePercent: safeVolume, muted })
     } catch (e) {
       awaitingStartStatus = false
       console.warn('[Audio] start failed', e)
@@ -144,11 +145,11 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
     }
   }
 
-  async function toggleAudio(host: string, protocol: string) {
+  async function toggleAudio(host: string, protocol: string, volumePercent = 100) {
     if (isPlaying.value) {
       await stopAudio()
     } else {
-      await startAudio(host, protocol)
+      await startAudio(host, protocol, false, volumePercent)
     }
   }
 

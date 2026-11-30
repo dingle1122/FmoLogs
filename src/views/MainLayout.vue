@@ -1413,7 +1413,7 @@ async function handleSyncMultiple({ syncType, days }) {
 }
 
 // 多选模式下验证并选中地址
-async function handleValidateAndSelect({ id, host, protocol }) {
+async function handleValidateAndSelect({ id, host, protocol, onDone }) {
   try {
     // 测试连接
     const isConnected = await settings.validateConnection(host, protocol)
@@ -1440,7 +1440,7 @@ async function handleValidateAndSelect({ id, host, protocol }) {
   } catch (err) {
     toast.error(t('common.app.connectValidateFailed', { reason: err.message }))
   } finally {
-    // connecting 状态由页面自行管理
+    onDone?.()
   }
 }
 
@@ -1591,20 +1591,24 @@ watch(
 )
 
 // 音频控制
-function handleToggleAudio() {
-  toggleAudio(settings.fmoAddress.value, settings.protocol.value)
+async function handleToggleAudio() {
+  await toggleAudio(settings.fmoAddress.value, settings.protocol.value, settings.audioVolume.value)
   // 同步播放状态到缓存
   settings.setAudioPlaying(isAudioPlaying.value)
-  // 如果刚开始播放，应用用户设定的音量
+  // 如果刚开始播放，确保应用用户设定的音量
   if (isAudioPlaying.value && !isAudioMuted.value) {
     setAudioVolumePlayer(settings.audioVolume.value)
   }
 }
 
 // 恢复音频播放状态（页面加载时调用）
-function restoreAudioPlayback() {
+async function restoreAudioPlayback() {
   if (settings.audioPlaying.value && settings.fmoAddress.value) {
-    toggleAudio(settings.fmoAddress.value, settings.protocol.value)
+    await toggleAudio(
+      settings.fmoAddress.value,
+      settings.protocol.value,
+      settings.audioVolume.value
+    )
     if (isAudioPlaying.value && !isAudioMuted.value) {
       setAudioVolumePlayer(settings.audioVolume.value)
     }

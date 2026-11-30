@@ -102,7 +102,11 @@ export class WebAudioService implements IAudioService {
     if (!this.player) return
     try {
       this.player.onStatus = null
-      this.player.disconnect()
+      if (typeof this.player.dispose === 'function') {
+        this.player.dispose()
+      } else {
+        this.player.disconnect()
+      }
     } catch {
       /* ignore */
     }
