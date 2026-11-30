@@ -3,7 +3,7 @@ export const settings = {
   sections: {
     sources: '数据源管理',
     fmoAddress: 'FMO地址',
-    navigation: '菜单排序与显隐',
+    navigation: '自定义导航栏',
     language: '界面语言',
     audio: '播放设置',
     update: '应用更新',

@@ -5,7 +5,7 @@ export const settings: MessageSchema['settings'] = {
   sections: {
     sources: 'Data Sources',
     fmoAddress: 'FMO Servers',
-    navigation: 'Menu Order & Visibility',
+    navigation: 'Customize Navigation',
     language: 'Language',
     audio: 'Audio Settings',
     update: 'App Update',

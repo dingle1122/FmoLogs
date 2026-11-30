@@ -258,7 +258,7 @@
           </div>
         </div>
 
-        <!-- 自定义菜单排序与显隐 -->
+        <!-- 自定义导航栏 -->
         <div class="setting-group-audio">
           <div class="setting-item">
             <span class="setting-group-title setting-group-title-inline">{{
