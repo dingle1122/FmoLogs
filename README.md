@@ -55,9 +55,11 @@ FMO 日志查看器是一款专业的 **FMO 日志管理与分析工具**，提�
 
 ### 🛠️ 实用工具
 
-- **FMO 地址配置**：支持 IP 或 `fmo.local` 域名（自动处理 mDNS）
+- **FMO 地址配置**：支持 IP、`fmo.local` 域名（自动处理 mDNS）、自定义端口及反向代理子路径，支持多设备管理
+- **自定义导航栏**：固定 3 个主菜单空位（第 1 项自动作为默认主页）+ 右侧 2 个图标空位 + 更多，支持随时互换与替换
+- **中英文界面**：内置简体中文与 English，支持跟随系统或手动切换
 - **友情链接**：内置 FMO 地图、实践分享等常用资源链接
-- **暗色模式**：自动跟随系统主题，提供舒适的夜间使用体验
+- **暗色模式**：自动跟随系统主题，支持自定义 CSS 主题导入与切换
 - **回到顶部**：移动端长列表滚动时，右下角自动浮现回到顶部按钮
 
 ### 📻 SSTV 图像解析
@@ -116,35 +118,39 @@ npm run dev -- --host
 # 代码格式化
 npm run format
 
-# 代码检查并自动修复
+# 代码检查
 npm run lint
 
-# 类型检查
+# 类型检查（全部 workspaces + vue-tsc）
 npm run typecheck
 
-# 执行测试脚本
-node tests/audio-mute-start.test.mjs
-node tests/sstv.test.mjs
-node tests/sstv-zip.test.mjs
-node tests/sstv-realtime.test.mjs
+# 执行全部测试（Vitest + 存量 Node 测试）
+npm test
+
+# 构建生产版本并校验 Chrome 51 兼容产物
+npm run build
+npm run check:chrome51
 ```
 
 ## 📝 技术栈
 
-- **核心框架**：Vue 3 (Composition API) + Vite 7
+- **核心框架**：Vue 3 (Composition API) + TypeScript + Vite 7（npm workspaces 模块化架构）
 - **状态管理**：Pinia
-- **数据存储**：sql.js（SQLite）+ IndexedDB
-- **通信协议**：WebSocket (实时事件) + HTTP/HTTPS
-- **跨平台能力**：Capacitor Android、Tauri 桌面端和 Web 运行时
-- **路由管理**：Vue Router
+- **数据存储**：Dexie（IndexedDB）+ sql.js（SQLite 兼容导入导出）+ Zod 数据校验
+- **通信协议**：WebSocket（持久化 RPC 与实时事件连接池）+ HTTP/HTTPS
+- **跨平台能力**：Capacitor Android、Tauri 桌面端和 Web 运行时（兼容 Chrome 51+）
+- **路由与国际化**：Vue Router + 自研轻量双语 i18n（zh-CN / en-US）
 - **加密算法**：crypto-js (HMAC-SHA1)
-- **代码规范**：ESLint + Prettier
+- **测试与规范**：Vitest + ESLint + Prettier
 
 ## 📦 构建部署
 
 ```bash
 # 构建生产版本
 npm run build
+
+# 校验 Chrome 51 产物兼容性
+npm run check:chrome51
 
 # 本地预览构建产物
 npm run preview
@@ -155,39 +161,35 @@ npm run preview
 ## 📂 项目结构
 
 ```
+packages/
+├── core/                  # @fmologs/qso-core：平台无关 QSO 内核（引擎、Dexie 存储、去重迁移、ADIF、插件注册）
+├── adapter-fmo/           # @fmologs/adapter-fmo：FMO 协议适配器（RPC/Events 连接池、能力类、备份编解码）
+└── app-data/              # @fmologs/app-data：私有应用数据层（导航布局、主题、仪表盘、APRS、定位、偏好缓存）
+
+spec/                      # 跨端共享规范测试向量
+tests/                     # 存量 Node 自动化测试
+
 src/
-├── adif/                  # ADIF 解析器
-├── components/            # 可复用 Vue 组件
-│   ├── common/            # 通用控件、提示和弹窗
-│   └── home/              # 日志、排行榜、老朋友及业务弹窗
-├── composables/           # 页面级组合式逻辑
-├── core/                  # 与平台无关的协议和业务逻辑
-│   ├── aprsCodec.ts       # APRS 编解码
-│   ├── aprsPasscode.ts    # APRS Passcode 计算
-│   ├── sstv/              # SSTV 解码、模式识别和音频分析
-│   └── sync/              # 日志同步引擎
-├── platform/              # Web / Capacitor 平台能力抽象
-│   ├── interfaces/        # 平台能力接口
-│   ├── native-capacitor/  # Capacitor 原生实现
-│   ├── types/             # 平台共享类型
-│   └── web/               # Web / Tauri 兼容实现
-├── router/                # Vue Router 路由配置
-├── services/              # 数据库、FMO API、音频、SSTV、消息和更新服务
-├── stores/                # Pinia 全局状态
+├── bridge/                # Vue/Pinia 与 @fmologs/* 内核桥接层（连接池、QSO 数据、同步助手、导航/语言组合式）
+├── components/            # 可复用 Vue 组件（common、home、settings、sstv）
+├── composables/           # 页面级组合式逻辑（查询、数据库管理、弹窗返回栈、Toast/Confirm）
+├── features/              # 领域功能模块（aprs、sstv、misc）
+├── i18n/                  # 中英文双语词典与运行时文案
+├── platform/              # Web / Capacitor / Tauri 平台能力抽象与实现
+├── router/                # Vue Router 路由配置与导航注册表
+├── stores/                # Pinia 全局状态（设置、同步、发言、消息、音频、APRS、定位）
 ├── styles/                # 全局样式和主题变量
-├── utils/                 # URL、导出、视口和主题工具
+├── utils/                 # URL、Blob 读取、导出、视口和主题工具
 └── views/                 # 页面视图和主布局
 ```
 
-平台相关原生代码位于 `android/`，桌面端 Tauri 配置和 Rust 入口位于 `src-tauri/`。构建脚本和发布辅助脚本位于 `scripts/`，项目说明和设计文档位于 `doc/`。
+平台相关原生代码位于 `android/`，桌面端 Tauri 配置和 Rust 入口位于 `src-tauri/`。构建脚本、Chrome 51 兼容插件和发布辅助脚本位于 `scripts/`，项目说明和协议文档位于 `doc/`。
 
 ## 📚 相关文档
 
 - [FMO 接口文档](doc/fmo-interface.md)
-- [平台抽象重构记录](doc/platform-abstraction-refactor.md)
 - [SSTV 实时音频设计](doc/sstv-realtime-design.md)
 - [主题开发指南](doc/theme-development.md)
-- [项目分析报告（2026-06-18）](doc/project-analysis-2026-06-18.md)
 
 ## 🎨 自定义主题开发
 
