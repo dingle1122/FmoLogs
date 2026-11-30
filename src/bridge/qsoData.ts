@@ -105,18 +105,25 @@ export async function saveFmoSourceList(storage: Partial<FmoAddressStorage>): Pr
   const now = Date.now()
   for (const item of list) {
     const prev = existing.find((s) => s.id === item.id)
+    const plainUserInfo = item.userInfo
+      ? {
+          callsign: String(item.userInfo.callsign || ''),
+          uid: item.userInfo.uid ?? null,
+          wlanIP: String(item.userInfo.wlanIP || '')
+        }
+      : undefined
     await bridge.engine.upsertSource({
       id: item.id,
       type: 'fmo',
       name: item.name || item.host || 'FMO',
       enabled: true,
-      uid: item.userInfo?.uid != null ? String(item.userInfo.uid) : prev?.uid,
+      uid: plainUserInfo?.uid != null ? String(plainUserInfo.uid) : prev?.uid,
       config: {
         host: item.host || '',
         protocol: item.protocol || 'ws',
         numId: item.numId,
-        userInfo: item.userInfo,
-        callsign: item.userInfo?.callsign || prev?.config?.callsign
+        userInfo: plainUserInfo,
+        callsign: plainUserInfo?.callsign || prev?.config?.callsign
       },
       createdAt: prev?.createdAt ?? now,
       updatedAt: now
@@ -125,7 +132,7 @@ export async function saveFmoSourceList(storage: Partial<FmoAddressStorage>): Pr
 
   await bridge.appData.preferences.setViewScope({
     primarySourceId: storage?.activeId || null,
-    selectedSourceIds: Array.isArray(storage?.selectedIds) ? storage.selectedIds : [],
+    selectedSourceIds: Array.isArray(storage?.selectedIds) ? [...storage.selectedIds] : [],
     multiSelectMode: Boolean(storage?.multiSelectMode)
   })
   await bridge.refreshSources()

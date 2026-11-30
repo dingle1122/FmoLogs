@@ -325,4 +325,41 @@ describe('DexieQsoStorage、去重策略、统计与 AutoMigrator', () => {
       await storage.db.delete()
     }
   })
+
+  it('DexieQsoStorage 写入包含嵌套 Proxy（模拟 Vue reactive）的数据源不会触发 DataCloneError', async () => {
+    const storage = new DexieQsoStorage(
+      `test-proxy-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    )
+    try {
+      const reactiveUserInfo = new Proxy(
+        { callsign: 'BG5XYZ', uid: 9527, wlanIP: '192.168.1.99' },
+        {}
+      )
+      const reactiveConfig = new Proxy(
+        { host: '192.168.1.99', protocol: 'ws', userInfo: reactiveUserInfo },
+        {}
+      )
+      await storage.putSource({
+        id: 'addr-proxy-1',
+        type: 'fmo',
+        name: '客厅 FMO',
+        enabled: true,
+        uid: '9527',
+        config: reactiveConfig,
+        createdAt: 1000,
+        updatedAt: 2000
+      })
+
+      const loaded = await storage.listSources()
+      expect(loaded.length).toBe(1)
+      expect(loaded[0]?.config?.userInfo).toEqual({
+        callsign: 'BG5XYZ',
+        uid: 9527,
+        wlanIP: '192.168.1.99'
+      })
+    } finally {
+      await storage.close()
+      await storage.db.delete()
+    }
+  })
 })

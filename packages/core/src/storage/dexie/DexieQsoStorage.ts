@@ -48,6 +48,21 @@ function matchesCommonFilter(rec: StandardQsoRecord, filter: QsoExportFilter): b
   return true
 }
 
+function toPlainData<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value
+  if (value instanceof Date) return new Date(value.getTime()) as unknown as T
+  if (value instanceof Uint8Array) return new Uint8Array(value) as unknown as T
+  if (Array.isArray(value)) return value.map((item) => toPlainData(item)) as unknown as T
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    const v = (value as Record<string, unknown>)[key]
+    if (v !== undefined) {
+      out[key] = toPlainData(v)
+    }
+  }
+  return out as T
+}
+
 export class DexieQsoStorage implements IQsoStorage {
   readonly db: FmoLogsV2Db
 
@@ -66,11 +81,11 @@ export class DexieQsoStorage implements IQsoStorage {
   }
 
   async putRecord(record: StandardQsoRecord): Promise<void> {
-    await this.db.qso_logs.put(record)
+    await this.db.qso_logs.put(toPlainData(record))
   }
 
   async addQuarantine(item: Omit<QuarantineRecord, 'id'>): Promise<void> {
-    await this.db.quarantine_logs.add(item as QuarantineRecord)
+    await this.db.quarantine_logs.add(toPlainData(item) as QuarantineRecord)
   }
 
   // === qso_logs ===
@@ -261,7 +276,7 @@ export class DexieQsoStorage implements IQsoStorage {
   }
 
   async putSource(source: SourceConfig): Promise<void> {
-    await this.db.sources.put(source)
+    await this.db.sources.put(toPlainData(source))
   }
 
   async deleteSource(id: string): Promise<void> {
@@ -275,7 +290,7 @@ export class DexieQsoStorage implements IQsoStorage {
   }
 
   async putSyncCursor(cursor: SyncCursor): Promise<void> {
-    await this.db.sync_cursors.put(cursor)
+    await this.db.sync_cursors.put(toPlainData(cursor))
   }
 
   async deleteSyncCursor(sourceId: string): Promise<void> {
@@ -304,7 +319,7 @@ export class DexieQsoStorage implements IQsoStorage {
   }
 
   async setMeta<T = unknown>(key: string, value: T): Promise<void> {
-    await this.db.meta.put({ key, value })
+    await this.db.meta.put({ key, value: toPlainData(value) })
   }
 
   async deleteMeta(key: string): Promise<void> {
