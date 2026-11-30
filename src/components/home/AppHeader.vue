@@ -138,7 +138,8 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 
 .header-title {
   flex: 0 0 auto;
-  margin: 0;
+  margin-top: 0;
+  margin-bottom: 0;
   font-size: 1.1rem;
   cursor: pointer;
   transition: color 0.2s;

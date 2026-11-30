@@ -119,6 +119,14 @@ export function postcssChrome51Compat() {
         }
 
         const isZero = (v) => !v || /^0(?:px|rem|em|%)?$/.test(v)
+        const halfCssLength = (v) => {
+          const m = /^(\d*\.?\d+)(px|rem|em|%)$/i.exec(v)
+          if (m) {
+            const half = Number((parseFloat(m[1]) / 2).toFixed(4))
+            return `${half}${m[2]}`
+          }
+          return `calc(${v} / 2)`
+        }
         const isColumn = flexDirection === 'column' || flexDirection === 'column-reverse'
         const isWrap = flexWrap === 'wrap' || flexWrap === 'wrap-reverse'
         const isGrid = display === 'grid' || display === 'inline-grid'
@@ -144,7 +152,14 @@ export function postcssChrome51Compat() {
             childRule.append(new Declaration({ prop: 'margin-right', value: colGap }))
           }
           if (!isZero(rowGap)) {
-            childRule.append(new Declaration({ prop: 'margin-bottom', value: rowGap }))
+            if (isWrap && !isGrid) {
+              // 对 flex-wrap 使用上下对称半间距，避免 align-items: center 时子项整体偏上
+              const halfRow = halfCssLength(rowGap)
+              childRule.append(new Declaration({ prop: 'margin-top', value: halfRow }))
+              childRule.append(new Declaration({ prop: 'margin-bottom', value: halfRow }))
+            } else {
+              childRule.append(new Declaration({ prop: 'margin-bottom', value: rowGap }))
+            }
           }
           if (childRule.nodes.length > 0) {
             rule.after(childRule)
