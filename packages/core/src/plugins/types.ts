@@ -106,6 +106,7 @@ export type SourceRealtimeEvent =
       sourceId: string
       items: unknown[]
       timestamp: number
+      isSnapshot?: boolean
     }
   | {
       kind: 'messageSummary'

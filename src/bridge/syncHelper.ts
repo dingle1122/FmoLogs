@@ -486,7 +486,10 @@ async function syncFullViaDbBackupForAddress(
         })
       )
     },
-    currentFromCallsign ? { fromCallsign: currentFromCallsign } : {}
+    {
+      ...(currentFromCallsign ? { fromCallsign: currentFromCallsign } : {}),
+      ...(ctx.sourceAddressId ? { sourceAddressId: ctx.sourceAddressId } : {})
+    }
   )
 
   return {

@@ -399,19 +399,25 @@ export const useAprsStore = defineStore('aprs', () => {
 
   function handleServerResponse(result: any) {
     sending.value = false
-    const { success, type, message, raw, timestamp } = result
+    const { success, type, message, raw, timestamp } = result || {}
+    const safeSuccess = typeof success === 'boolean' ? success : null
+    const safeMessage = String(message ?? '')
     void saveHistoryRecord({
-      operationType: success ? 'success' : 'fail',
-      success,
-      type,
-      message,
-      raw: raw || '',
-      timestamp: timestamp || new Date().toISOString()
-    }).then((nextHistory) => {
-      history.value = nextHistory
+      operationType: safeSuccess ? 'success' : 'fail',
+      success: safeSuccess,
+      type: String(type ?? 'response'),
+      message: safeMessage,
+      raw: raw ? String(raw) : '',
+      timestamp: typeof timestamp === 'string' && timestamp ? timestamp : new Date().toISOString()
     })
-    statusMessage.value = success ? `✅ ${message}` : `❌ ${message}`
-    statusType.value = success ? 'success' : 'info'
+      .then((nextHistory) => {
+        history.value = nextHistory
+      })
+      .catch((err) => {
+        console.warn('[APRS] saveHistoryRecord failed:', err)
+      })
+    statusMessage.value = safeSuccess ? `✅ ${safeMessage}` : `❌ ${safeMessage}`
+    statusType.value = safeSuccess ? 'success' : 'info'
   }
 
   // ========== 发送指令（Android 走 platform.aprs；Web 走 WS 中转） ==========

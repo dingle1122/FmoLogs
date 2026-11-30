@@ -386,7 +386,7 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  async function syncToday(fmoAddress: string, protocol: string, days = 1) {
+  async function syncToday(fmoAddress: string, protocol: string, days = 1, addressId?: string) {
     if (!fmoAddress || syncing.value || isAborted) return
 
     syncing.value = true
@@ -400,11 +400,11 @@ export const useSyncStore = defineStore('sync', () => {
 
     try {
       if (isAborted) return
-      const expectedCallsign = await refreshAddressCallsign(client, undefined, '', true, false)
+      const expectedCallsign = await refreshAddressCallsign(client, addressId, '', true, false)
       const totalSynced = await syncRecentData(
         client,
         days,
-        buildSyncContext({ currentFromCallsign: expectedCallsign })
+        buildSyncContext({ currentFromCallsign: expectedCallsign, sourceAddressId: addressId })
       )
 
       const failedCount = syncFailedRecords.value.length
@@ -438,7 +438,7 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  async function syncIncremental(fmoAddress: string, protocol: string) {
+  async function syncIncremental(fmoAddress: string, protocol: string, addressId?: string) {
     if (!fmoAddress || syncing.value || isAborted) return
 
     syncing.value = true
@@ -452,10 +452,10 @@ export const useSyncStore = defineStore('sync', () => {
 
     try {
       if (isAborted) return
-      const expectedCallsign = await refreshAddressCallsign(client, undefined, '', true, false)
+      const expectedCallsign = await refreshAddressCallsign(client, addressId, '', true, false)
       const { totalSynced, totalProcessed } = await syncIncrementalForAddress(
         client,
-        buildSyncContext({ currentFromCallsign: expectedCallsign })
+        buildSyncContext({ currentFromCallsign: expectedCallsign, sourceAddressId: addressId })
       )
 
       const failedCount = syncFailedRecords.value.length
@@ -493,7 +493,7 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  async function syncFull(fmoAddress: string, protocol: string) {
+  async function syncFull(fmoAddress: string, protocol: string, addressId?: string) {
     if (!fmoAddress || syncing.value || isAborted) return
 
     syncing.value = true
@@ -507,10 +507,10 @@ export const useSyncStore = defineStore('sync', () => {
 
     try {
       if (isAborted) return
-      const expectedCallsign = await refreshAddressCallsign(client, undefined, '', true, false)
+      const expectedCallsign = await refreshAddressCallsign(client, addressId, '', true, false)
       const { totalSynced, totalProcessed } = await syncFullForAddress(
         client,
-        buildSyncContext({ currentFromCallsign: expectedCallsign })
+        buildSyncContext({ currentFromCallsign: expectedCallsign, sourceAddressId: addressId })
       )
 
       const failedCount = syncFailedRecords.value.length

@@ -56,6 +56,13 @@ export interface RealtimeHistoryEvent {
   sourceId: string
   items: Array<{ callsign: string; utcTime: number }>
   timestamp: number
+  isSnapshot?: boolean
+  records?: Array<{
+    callsign: string
+    grid?: string
+    startTime: number
+    endTime: number | null
+  }>
 }
 
 export interface RealtimeStationImportEvent {

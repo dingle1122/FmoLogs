@@ -69,6 +69,7 @@ export type FmoRealtimeEvent =
       sourceId: string
       items: unknown[]
       timestamp: number
+      isSnapshot?: boolean
     }
   | {
       kind: 'messageSummary'
@@ -767,7 +768,8 @@ export class FmoSourceClient implements ISourceClient {
           kind: 'history',
           sourceId: this.sourceId,
           items: entry.history,
-          timestamp: now
+          timestamp: now,
+          isSnapshot: true
         })
       }
 

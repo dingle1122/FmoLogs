@@ -217,7 +217,12 @@ export async function importFmoBackupPayload(
         : new Uint8Array(await (backupFile as File).arrayBuffer())
   const fileName = backupFile instanceof Uint8Array ? 'backup.zip' : backupFile.name || 'backup.zip'
   if (onProgress) onProgress({ callsign: fileName, current: 1, total: 1 })
+  const sourceAddressId =
+    typeof options?.sourceAddressId === 'string' && options.sourceAddressId
+      ? options.sourceAddressId
+      : undefined
   const res = await bridge.engine.importData('fmo-backup', bytes, {
+    sourceAddressId,
     importerOptions: {
       fileName,
       ...(options || {})

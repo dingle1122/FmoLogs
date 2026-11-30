@@ -217,8 +217,10 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       }
 
       const now = ev.timestamp || Date.now()
-      const rawData = (ev.raw as Record<string, any> | undefined)?.data ?? ev.raw
-      const isHost = Boolean((rawData as Record<string, any> | undefined)?.isHost)
+      const rawData = ((ev.raw as Record<string, any> | undefined)?.data ?? ev.raw) as
+        | Record<string, any>
+        | undefined
+      const isHost = Boolean(rawData?.isHost ?? rawData?.currentIsHost)
 
       if (ev.isSpeaking && ev.callsign) {
         const grid = ev.grid || ''
@@ -276,6 +278,36 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     bridge.engine.events.on('realtime:history', (ev) => {
       const addressId = ev.sourceId
       if (!connectionConfigs.has(addressId)) return
+      if (ev.isSnapshot && Array.isArray(ev.records)) {
+        const oneHourAgo = Date.now() - 60 * 60 * 1000
+        const sInfo = serverInfoMap.get(addressId)
+        const existing = speakingHistoryMap.get(addressId) || []
+        const merged = new Map<string, SpeakingRecord>()
+        for (const h of existing) {
+          const t = h.endTime || h.startTime
+          if (t < oneHourAgo) continue
+          merged.set(h.callsign, h)
+        }
+        for (const item of ev.records) {
+          const t = item.endTime ?? item.startTime
+          if (t < oneHourAgo) continue
+          const rec: SpeakingRecord = {
+            callsign: item.callsign,
+            grid: item.grid || '',
+            startTime: item.startTime,
+            endTime: item.endTime
+          }
+          if (sInfo) {
+            rec.serverName = sInfo.name
+            rec.serverUid = sInfo.uid
+          }
+          merged.set(item.callsign, rec)
+        }
+        const list = Array.from(merged.values()).sort((a, b) => b.startTime - a.startTime)
+        speakingHistoryMap.set(addressId, list)
+        changeCounter.value++
+        return
+      }
       const newEvents: HistoryEvent[] = ev.items.map((item) => ({
         callsign: item.callsign,
         utcTime: item.utcTime,
@@ -366,12 +398,24 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   }
 
   // ========== 公共 actions ==========
+  function clearAddressState(addressId: string) {
+    stopHistoryCleanup(addressId)
+    currentSpeakerMap.delete(addressId)
+    speakingHistoryMap.delete(addressId)
+    speakerAddressMap.delete(addressId)
+    isHostSpeakingMap.delete(addressId)
+    serverInfoMap.delete(addressId)
+    statusMap.delete(addressId)
+    historyEventsMap.delete(addressId)
+  }
+
   function connectEventWs(host: string, protocol: string) {
     if (!host) return
     installListeners()
     const addressId = 'single'
     const existingCfg = connectionConfigs.get(addressId)
     if (
+      connectionConfigs.size === 1 &&
       existingCfg &&
       existingCfg.host === host &&
       existingCfg.protocol === protocol &&
@@ -380,7 +424,19 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       return
     }
 
+    // 清理可能残留的多选或旧端点状态
+    for (const oldId of Array.from(connectionConfigs.keys())) {
+      if (oldId !== addressId) {
+        connectionConfigs.delete(oldId)
+        clearAddressState(oldId)
+      }
+    }
+    if (existingCfg && (existingCfg.host !== host || existingCfg.protocol !== protocol)) {
+      clearAddressState(addressId)
+    }
+
     primaryAddressId.value = addressId
+    primaryConnected.value = statusMap.get(addressId) === 'connected'
     connectionConfigs.set(addressId, { host, protocol, isPrimary: true })
     if (!speakingHistoryMap.has(addressId)) {
       speakingHistoryMap.set(addressId, [])
@@ -401,15 +457,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
 
   function disconnectEventWs(addressId: string) {
     connectionConfigs.delete(addressId)
-    stopHistoryCleanup(addressId)
-
-    currentSpeakerMap.delete(addressId)
-    speakingHistoryMap.delete(addressId)
-    speakerAddressMap.delete(addressId)
-    isHostSpeakingMap.delete(addressId)
-    serverInfoMap.delete(addressId)
-    statusMap.delete(addressId)
-    historyEventsMap.delete(addressId)
+    clearAddressState(addressId)
 
     if (addressId === primaryAddressId.value) {
       primaryConnected.value = false
@@ -427,23 +475,17 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     if (!addresses || addresses.length === 0) return
     installListeners()
 
-    // 保留仍在列表中的历史，移除不再需要的连接
+    // 保留仍在列表且端点未变的历史，移除不再需要或端点变更的旧连接状态
     const nextIds = new Set(addresses.map((a) => a.id))
     for (const oldId of Array.from(connectionConfigs.keys())) {
       if (!nextIds.has(oldId)) {
-        stopHistoryCleanup(oldId)
         connectionConfigs.delete(oldId)
-        currentSpeakerMap.delete(oldId)
-        speakingHistoryMap.delete(oldId)
-        speakerAddressMap.delete(oldId)
-        isHostSpeakingMap.delete(oldId)
-        serverInfoMap.delete(oldId)
-        statusMap.delete(oldId)
-        historyEventsMap.delete(oldId)
+        clearAddressState(oldId)
       }
     }
 
     primaryAddressId.value = primaryId
+    primaryConnected.value = false
 
     if (hasNativeEvents) {
       pushCachedServerNameIfAny(primaryId)
@@ -452,6 +494,10 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
 
     for (const addr of addresses) {
       const isPrimary = addr.id === primaryId
+      const prevCfg = connectionConfigs.get(addr.id)
+      if (prevCfg && (prevCfg.host !== addr.host || prevCfg.protocol !== addr.protocol)) {
+        clearAddressState(addr.id)
+      }
       connectionConfigs.set(addr.id, { host: addr.host, protocol: addr.protocol, isPrimary })
       if (!speakingHistoryMap.has(addr.id)) {
         speakingHistoryMap.set(addr.id, [])

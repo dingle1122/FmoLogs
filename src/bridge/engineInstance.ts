@@ -144,28 +144,60 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
               void appData.speakingHistory.save(ev.sourceId, items, ev.timestamp).catch(() => {})
             }
           }
-          const rawHistoryItems = ev.items
-            .filter(
-              (item: any) => item && typeof item.callsign === 'string' && item.callsign.trim()
-            )
-            .map((item: any) => {
-              const rawTs = Number(item.utcTime ?? item.startTime ?? item.endTime ?? 0)
-              const utcSec =
-                Number.isFinite(rawTs) && rawTs > 0
-                  ? rawTs >= 1e12
-                    ? Math.floor(rawTs / 1000)
-                    : Math.floor(rawTs)
-                  : Math.floor(ev.timestamp / 1000)
-              return {
-                callsign: item.callsign.trim().toUpperCase(),
-                utcTime: utcSec
-              }
+          if (ev.isSnapshot) {
+            const snapshotRecords = ev.items
+              .filter(
+                (item: any) => item && typeof item.callsign === 'string' && item.callsign.trim()
+              )
+              .map((item: any) => {
+                const startMs = pickPositiveMs(
+                  ev.timestamp,
+                  item.startTime,
+                  item.startedAt,
+                  item.utcTime
+                )
+                const endMs =
+                  item.endTime === null || item.endTime === undefined
+                    ? null
+                    : pickPositiveMs(startMs, item.endTime, item.lastSeenAt)
+                return {
+                  callsign: item.callsign.trim().toUpperCase(),
+                  grid: typeof item.grid === 'string' ? item.grid : '',
+                  startTime: startMs,
+                  endTime: endMs
+                }
+              })
+            engine.events.emit('realtime:history', {
+              sourceId: ev.sourceId,
+              items: [],
+              timestamp: ev.timestamp,
+              isSnapshot: true,
+              records: snapshotRecords
             })
-          engine.events.emit('realtime:history', {
-            sourceId: ev.sourceId,
-            items: rawHistoryItems,
-            timestamp: ev.timestamp
-          })
+          } else {
+            const rawHistoryItems = ev.items
+              .filter(
+                (item: any) => item && typeof item.callsign === 'string' && item.callsign.trim()
+              )
+              .map((item: any) => {
+                const rawTs = Number(item.utcTime ?? item.startTime ?? item.endTime ?? 0)
+                const utcSec =
+                  Number.isFinite(rawTs) && rawTs > 0
+                    ? rawTs >= 1e12
+                      ? Math.floor(rawTs / 1000)
+                      : Math.floor(rawTs)
+                    : Math.floor(ev.timestamp / 1000)
+                return {
+                  callsign: item.callsign.trim().toUpperCase(),
+                  utcTime: utcSec
+                }
+              })
+            engine.events.emit('realtime:history', {
+              sourceId: ev.sourceId,
+              items: rawHistoryItems,
+              timestamp: ev.timestamp
+            })
+          }
         } else if (ev.kind === 'station') {
           engine.events.emit('realtime:station', {
             sourceId: ev.sourceId,
@@ -244,31 +276,45 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
       : () => {}
 
   let activeRealtimeSources: SourceConfig[] | null = null
+  let realtimeSyncChain: Promise<void> = Promise.resolve()
 
-  async function syncRealtimeSources(list: SourceConfig[]): Promise<void> {
-    activeRealtimeSources = list
-    await engine.connections.syncSources(list)
-    wireFmoRealtimeClients()
-    for (const src of list) {
-      if (!src.enabled) continue
-      const client = engine.connections.getClient(src.id)
-      if (!client) continue
-      const status = client.getState().status
-      if (status === 'idle' || status === 'disconnected') {
-        void client.connect().catch((err) => {
-          console.warn(`[Bridge] connect realtime source "${src.id}" failed:`, err)
-        })
-      }
-    }
+  function syncRealtimeSources(list: SourceConfig[]): Promise<void> {
+    const snapshot = list.map((src) => ({ ...src, config: { ...src.config } }))
+    activeRealtimeSources = snapshot
+    const run = realtimeSyncChain
+      .catch(() => {})
+      .then(async () => {
+        await engine.connections.syncSources(snapshot)
+        wireFmoRealtimeClients()
+        for (const src of snapshot) {
+          if (!src.enabled) continue
+          const client = engine.connections.getClient(src.id)
+          if (!client) continue
+          const status = client.getState().status
+          if (status === 'idle' || status === 'disconnected') {
+            void client.connect().catch((err) => {
+              console.warn(`[Bridge] connect realtime source "${src.id}" failed:`, err)
+            })
+          }
+        }
+      })
+    realtimeSyncChain = run
+    return run
   }
 
   async function refreshSources(): Promise<SourceConfig[]> {
     const list = await engine.listSources()
     sources.value = list
     if (activeRealtimeSources !== null) {
-      // 保留 speakingStore 正在托管的实时连接列表（如 single 或多选集合），避免刷新配置时误销毁连接
-      await syncRealtimeSources(activeRealtimeSources)
+      // 保留 speakingStore 正在托管的活跃列表，但同步最新 Dexie 中的 host/protocol 变更
+      const byId = new Map(list.map((src) => [src.id, src]))
+      const merged = activeRealtimeSources.map((active) => {
+        const latest = byId.get(active.id)
+        return latest ? { ...latest, enabled: active.enabled } : active
+      })
+      await syncRealtimeSources(merged)
     } else {
+      await realtimeSyncChain.catch(() => {})
       await engine.connections.syncSources(list)
       wireFmoRealtimeClients()
     }

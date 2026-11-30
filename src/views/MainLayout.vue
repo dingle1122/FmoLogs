@@ -849,6 +849,7 @@ function createStationImportEventWaiter(addressId, timeout = 25000) {
     if (settled) return
     settled = true
     cleanup()
+    resolveReady()
     resolveResult(data)
   }
   const engineEvents = getBridge().engine.events
