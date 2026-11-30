@@ -409,47 +409,48 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     historyEventsMap.delete(addressId)
   }
 
-  function connectEventWs(host: string, protocol: string) {
+  function connectEventWs(host: string, protocol: string, addressId = 'single') {
     if (!host) return
     installListeners()
-    const addressId = 'single'
-    const existingCfg = connectionConfigs.get(addressId)
+    const resolvedId = addressId || 'single'
+    const existingCfg = connectionConfigs.get(resolvedId)
+    const currentStatus = statusMap.get(resolvedId)
     if (
       connectionConfigs.size === 1 &&
       existingCfg &&
       existingCfg.host === host &&
       existingCfg.protocol === protocol &&
-      statusMap.get(addressId) === 'connected'
+      currentStatus === 'connected'
     ) {
       return
     }
 
     // 清理可能残留的多选或旧端点状态
     for (const oldId of Array.from(connectionConfigs.keys())) {
-      if (oldId !== addressId) {
+      if (oldId !== resolvedId) {
         connectionConfigs.delete(oldId)
         clearAddressState(oldId)
       }
     }
     if (existingCfg && (existingCfg.host !== host || existingCfg.protocol !== protocol)) {
-      clearAddressState(addressId)
+      clearAddressState(resolvedId)
     }
 
-    primaryAddressId.value = addressId
-    primaryConnected.value = statusMap.get(addressId) === 'connected'
-    connectionConfigs.set(addressId, { host, protocol, isPrimary: true })
-    if (!speakingHistoryMap.has(addressId)) {
-      speakingHistoryMap.set(addressId, [])
-      hydrateFromAppData(addressId)
+    primaryAddressId.value = resolvedId
+    primaryConnected.value = statusMap.get(resolvedId) === 'connected'
+    connectionConfigs.set(resolvedId, { host, protocol, isPrimary: true })
+    if (!speakingHistoryMap.has(resolvedId)) {
+      speakingHistoryMap.set(resolvedId, [])
+      hydrateFromAppData(resolvedId)
     }
-    if (!historyEventsMap.has(addressId)) {
-      historyEventsMap.set(addressId, [])
+    if (!historyEventsMap.has(resolvedId)) {
+      historyEventsMap.set(resolvedId, [])
     }
     changeCounter.value++
 
     if (hasNativeEvents) {
-      pushCachedServerNameIfAny(addressId)
-      void getPlatform().events.setPrimary(addressId)
+      pushCachedServerNameIfAny(resolvedId)
+      void getPlatform().events.setPrimary(resolvedId)
     }
 
     syncConnectionsToEngine()

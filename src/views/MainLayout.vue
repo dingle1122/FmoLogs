@@ -1163,10 +1163,13 @@ async function handleAddAddress({ name, host, protocol }) {
   // 添加成功后重连到新地址
   if (result.reconnect) {
     inferFromCallsign()
-    speakingStatus.disconnectEventWs('single')
     fmoSync.stopAutoSyncTask()
     messageService.disconnect()
-    speakingStatus.connectEventWs(settings.fmoAddress.value, settings.protocol.value)
+    speakingStatus.connectEventWs(
+      settings.fmoAddress.value,
+      settings.protocol.value,
+      settings.activeAddressId.value || 'single'
+    )
     speakingStatus.setOnMessageCallback((data) => {
       messageService.handleNewMessageSummary(data)
     })
@@ -1211,8 +1214,11 @@ async function handleDeleteAddress(id) {
       speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
     } else if (settings.fmoAddress.value) {
       // 单选模式：连接到新的选中地址
-      speakingStatus.disconnectEventWs('single')
-      speakingStatus.connectEventWs(settings.fmoAddress.value, settings.protocol.value)
+      speakingStatus.connectEventWs(
+        settings.fmoAddress.value,
+        settings.protocol.value,
+        settings.activeAddressId.value || 'single'
+      )
     } else {
       // 没有地址了，断开所有连接
       speakingStatus.disconnectAllEventWs()
@@ -1251,9 +1257,12 @@ async function handleSelectAddress(id) {
           .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
         speakingStatus.connectMultipleEventWs(selectedAddresses, id)
       } else {
-        // 单选模式：保持现有逻辑
-        speakingStatus.disconnectEventWs('single')
-        speakingStatus.connectEventWs(settings.fmoAddress.value, settings.protocol.value)
+        // 单选模式：使用真实地址 ID，避免重建连接池已有连接
+        speakingStatus.connectEventWs(
+          settings.fmoAddress.value,
+          settings.protocol.value,
+          settings.activeAddressId.value || 'single'
+        )
       }
 
       speakingStatus.setOnMessageCallback((data) => {
@@ -1404,18 +1413,24 @@ async function handleSetMultiSelectMode(value) {
     inferFromCallsign()
     if (newMode) {
       // 从单选切到多选
-      speakingStatus.disconnectEventWs('single')
       if (settings.selectedAddressIds.value.length > 0) {
         const selectedAddresses = settings.addressList.value
           .filter((a) => settings.selectedAddressIds.value.includes(a.id))
           .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
         speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
+      } else {
+        speakingStatus.disconnectAllEventWs()
       }
     } else {
       // 从多选切到单选
-      speakingStatus.disconnectAllEventWs()
       if (settings.fmoAddress.value) {
-        speakingStatus.connectEventWs(settings.fmoAddress.value, settings.protocol.value)
+        speakingStatus.connectEventWs(
+          settings.fmoAddress.value,
+          settings.protocol.value,
+          settings.activeAddressId.value || 'single'
+        )
+      } else {
+        speakingStatus.disconnectAllEventWs()
       }
     }
 
@@ -1621,8 +1636,12 @@ function connectEventsWebSocket() {
       .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
     speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
   } else {
-    // 单选模式：保持原有单连接
-    speakingStatus.connectEventWs(settings.fmoAddress.value, settings.protocol.value)
+    // 单选模式：使用真实地址 ID，直接复用 engine 连接池里的已有客户端
+    speakingStatus.connectEventWs(
+      settings.fmoAddress.value,
+      settings.protocol.value,
+      settings.activeAddressId.value || 'single'
+    )
   }
 }
 
