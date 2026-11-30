@@ -8,8 +8,8 @@
 export function postcssChrome51Compat() {
   return {
     postcssPlugin: 'postcss-chrome51-compat',
-    Once(root, { Rule, Declaration }) {
-      // 1. 移除 @supports (... color-mix ...) 与冗余的 @supports not (gap: ...) 块
+    Once(root, { AtRule, Rule, Declaration }) {
+      // 1. 移除 @supports (... color-mix ...) 与旧手工 @supports not (gap: ...) 块（由下方统一生成）
       root.walkAtRules('supports', (atRule) => {
         if (/color-mix\(/i.test(atRule.params) || /\bnot\s*\(\s*gap\s*:/i.test(atRule.params)) {
           atRule.remove()
@@ -113,11 +113,7 @@ export function postcssChrome51Compat() {
           }
         }
 
-        // 移除不兼容的 gap 声明
-        for (const decl of gapDecls) {
-          decl.remove()
-        }
-
+        // 保留原生 gap 供现代浏览器精确渲染；仅为不支持 gap 的 Chrome 51 生成 @supports not (gap: 1px) 降级规则
         const isZero = (v) => !v || /^0(?:px|rem|em|%)?$/.test(v)
         const halfCssLength = (v) => {
           const m = /^(\d*\.?\d+)(px|rem|em|%)$/i.exec(v)
@@ -131,9 +127,10 @@ export function postcssChrome51Compat() {
         const isWrap = flexWrap === 'wrap' || flexWrap === 'wrap-reverse'
         const isGrid = display === 'grid' || display === 'inline-grid'
 
+        let childRule = null
         if (isColumn && !isWrap && !isGrid) {
           if (!isZero(rowGap)) {
-            const childRule = new Rule({
+            childRule = new Rule({
               selector: rule.selectors.map((s) => `${s} > * + *`).join(', ')
             })
             childRule.append(
@@ -142,10 +139,9 @@ export function postcssChrome51Compat() {
                 value: rowGap
               })
             )
-            rule.after(childRule)
           }
         } else if (isWrap || isGrid) {
-          const childRule = new Rule({
+          childRule = new Rule({
             selector: rule.selectors.map((s) => `${s} > *`).join(', ')
           })
           if (!isZero(colGap)) {
@@ -161,13 +157,10 @@ export function postcssChrome51Compat() {
               childRule.append(new Declaration({ prop: 'margin-bottom', value: rowGap }))
             }
           }
-          if (childRule.nodes.length > 0) {
-            rule.after(childRule)
-          }
         } else {
           // 默认水平 flex（row / row-reverse）
           if (!isZero(colGap)) {
-            const childRule = new Rule({
+            childRule = new Rule({
               selector: rule.selectors.map((s) => `${s} > * + *`).join(', ')
             })
             childRule.append(
@@ -176,8 +169,16 @@ export function postcssChrome51Compat() {
                 value: colGap
               })
             )
-            rule.after(childRule)
           }
+        }
+
+        if (childRule && childRule.nodes.length > 0) {
+          const supportsGuard = new AtRule({
+            name: 'supports',
+            params: 'not (gap: 1px)'
+          })
+          supportsGuard.append(childRule)
+          rule.after(supportsGuard)
         }
       }
     }

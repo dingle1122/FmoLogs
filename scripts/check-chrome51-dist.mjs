@@ -38,12 +38,11 @@ const forbiddenCssPatterns = [
   { name: ':is() selector', regex: /:is\(/g },
   { name: 'color-mix()', regex: /color-mix\(/g },
   { name: 'oklch()/oklab()', regex: /\b(?:oklch|oklab)\(/g },
-  { name: '@layer rule', regex: /@layer\b/g },
-  {
-    name: 'Flex/CSS gap property (unsupported in Chrome 51 flex)',
-    regex: /(?<![a-z-])(?:row-|column-)?gap\s*:/g
-  }
+  { name: '@layer rule', regex: /@layer\b/g }
 ]
+
+const nonZeroGapRegex = /(?<![a-z-])(?:row-|column-)?gap\s*:\s*(?!0(?:px|rem|em|%)?[;}])/g
+const supportsNotGapRegex = /@supports\s+not\s*\(\s*gap\s*:\s*1px\s*\)/
 
 for (const file of cssFiles) {
   const fullPath = path.join(assetsDir, file)
@@ -55,6 +54,10 @@ for (const file of cssFiles) {
       const snippet = content.slice(Math.max(0, match.index - 20), match.index + 60)
       errors.push(`[CSS] ${file} 命中 Chrome 51 不兼容语法 "${rule.name}": ${snippet}`)
     }
+  }
+  nonZeroGapRegex.lastIndex = 0
+  if (nonZeroGapRegex.test(content) && !supportsNotGapRegex.test(content)) {
+    errors.push(`[CSS] ${file} 存在非零 gap 声明但缺少 @supports not (gap: 1px) Chrome 51 降级规则`)
   }
 }
 

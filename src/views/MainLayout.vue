@@ -1617,9 +1617,15 @@ function getSyncAddresses() {
       .filter((a) => settings.selectedAddressIds.value.includes(a.id))
       .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
   }
-  // 单选模式
+  // 单选模式：使用真实地址 ID，与连接池和呼号缓存保持一致
   if (settings.fmoAddress.value) {
-    return [{ id: 'single', host: settings.fmoAddress.value, protocol: settings.protocol.value }]
+    return [
+      {
+        id: settings.activeAddressId.value || 'single',
+        host: settings.fmoAddress.value,
+        protocol: settings.protocol.value
+      }
+    ]
   }
   return []
 }
