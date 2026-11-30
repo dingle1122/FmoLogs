@@ -515,7 +515,6 @@
 
 <script setup>
 import { ref, computed, onUnmounted } from 'vue'
-import { Capacitor } from '@capacitor/core'
 import packageInfo from '../../package.json'
 import { normalizeHost } from '../utils/urlUtils'
 import confirmDialog from '../composables/useConfirm'
@@ -529,7 +528,7 @@ async function handleLocaleChange(val) {
   await setLocale(val)
 }
 import { useModalBackHandler, registerModal } from '../composables/useModalBackHandler'
-import { isAndroidNativeRuntimeAvailable } from '../platform/runtime'
+import { isLegacyAndroidWebView } from '../platform/runtime'
 import {
   cancelAndroidUpdate,
   checkForAndroidUpdate,
@@ -636,12 +635,7 @@ const connectingId = ref(null)
 const refreshingId = ref(null)
 const checkingUpdate = ref(false)
 const androidUpdateEnabled = isAndroidUpdateEnabled()
-const isLegacyAndroidRuntime = computed(
-  () =>
-    Capacitor.isNativePlatform() &&
-    Capacitor.getPlatform() === 'android' &&
-    !isAndroidNativeRuntimeAvailable()
-)
+const isLegacyAndroidRuntime = computed(() => isLegacyAndroidWebView())
 const updateButtonText = computed(() =>
   isUpdateDownloading()
     ? t('settings.update.stopUpdate')

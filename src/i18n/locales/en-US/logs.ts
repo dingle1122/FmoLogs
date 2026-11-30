@@ -28,6 +28,7 @@ export const logs: MessageSchema['logs'] = {
     dailyIndex: '#',
     utcTime: 'Date',
     fromCallsign: 'My Call',
+    fromGrid: 'My Grid',
     toCallsign: 'Callsign',
     freq: 'Freq (MHz)',
     mode: 'Mode',

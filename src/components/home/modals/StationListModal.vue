@@ -212,7 +212,15 @@ function scheduleRemoteQuery() {
 
   remoteQueryLoading.value = true
   remoteQueryTimer = setTimeout(async () => {
-    const controller = new AbortController()
+    const controller =
+      typeof AbortController !== 'undefined'
+        ? new AbortController()
+        : {
+            signal: { aborted: false },
+            abort() {
+              this.signal.aborted = true
+            }
+          }
     remoteQueryController = controller
     try {
       const packets = await queryFmoMapStationPackets(query, { signal: controller.signal })

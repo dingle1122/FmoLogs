@@ -186,20 +186,22 @@ function setupObserver() {
   scrollRoot = loadMoreRef.value.closest('.content-area')
   scrollRoot?.addEventListener('scroll', handleScrollLoad, { passive: true })
 
-  observer = new IntersectionObserver(
-    (entries) => {
-      const entry = entries[0]
-      if (entry.isIntersecting && !props.loadingMore && props.hasMore) {
-        emit('load-more')
+  if (typeof IntersectionObserver !== 'undefined') {
+    observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (entry.isIntersecting && !props.loadingMore && props.hasMore) {
+          emit('load-more')
+        }
+      },
+      {
+        root: scrollRoot || null,
+        rootMargin: '100px',
+        threshold: 0
       }
-    },
-    {
-      root: scrollRoot || null,
-      rootMargin: '100px',
-      threshold: 0
-    }
-  )
-  observer.observe(loadMoreRef.value)
+    )
+    observer.observe(loadMoreRef.value)
+  }
   setTimeout(handleScrollLoad, 0)
 }
 

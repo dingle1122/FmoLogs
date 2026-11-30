@@ -55,6 +55,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { t } from '@/i18n'
 import { queryMonthlyCalendarStats } from '@/bridge'
+import { useModalBackHandler } from '../../composables/useModalBackHandler'
 
 const props = defineProps({
   modelValue: {
@@ -74,6 +75,13 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 const showCalendar = ref(false)
+useModalBackHandler(
+  () => showCalendar.value,
+  () => {
+    showCalendar.value = false
+  },
+  50
+)
 const currentYear = ref(new Date().getUTCFullYear())
 const currentMonth = ref(new Date().getUTCMonth())
 
@@ -424,6 +432,26 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 4px;
+}
+
+@supports not (display: grid) {
+  .weekdays {
+    display: flex;
+  }
+
+  .weekdays span {
+    flex: 0 0 14.2857%;
+  }
+
+  .days-grid {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .day-cell {
+    width: 14.2857%;
+    box-sizing: border-box;
+  }
 }
 
 .day-cell {

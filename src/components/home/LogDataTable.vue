@@ -139,7 +139,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, watch } from 'vue'
-import { ColumnNames, formatTimestamp, formatFreqHz, isTodayContact } from './constants'
+import { formatTimestamp, formatFreqHz, isTodayContact } from './constants'
 import { gridToAddress } from '../../services/gridService'
 import { t } from '@/i18n'
 
@@ -147,6 +147,8 @@ const COLUMN_LABEL_KEYS = {
   dailyIndex: 'logs.columns.dailyIndex',
   timestamp: 'logs.columns.utcTime',
   freqHz: 'logs.columns.freq',
+  fromCallsign: 'logs.columns.fromCallsign',
+  fromGrid: 'logs.columns.fromGrid',
   toCallsign: 'logs.columns.toCallsign',
   toGrid: 'logs.columns.grid',
   toComment: 'logs.columns.comment',
@@ -156,7 +158,7 @@ const COLUMN_LABEL_KEYS = {
 }
 
 function getColumnLabel(col) {
-  return COLUMN_LABEL_KEYS[col] ? t(COLUMN_LABEL_KEYS[col]) : ColumnNames[col] || col
+  return COLUMN_LABEL_KEYS[col] ? t(COLUMN_LABEL_KEYS[col]) : col
 }
 
 const props = defineProps({
@@ -233,20 +235,22 @@ function setupObserver() {
   scrollRoot = loadMoreRef.value.closest('.content-area')
   scrollRoot?.addEventListener('scroll', handleScrollLoad, { passive: true })
 
-  observer = new IntersectionObserver(
-    (entries) => {
-      const entry = entries[0]
-      if (entry.isIntersecting && !props.loadingMore && props.hasMore) {
-        emit('load-more')
+  if (typeof IntersectionObserver !== 'undefined') {
+    observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (entry.isIntersecting && !props.loadingMore && props.hasMore) {
+          emit('load-more')
+        }
+      },
+      {
+        root: scrollRoot || null,
+        rootMargin: '100px',
+        threshold: 0
       }
-    },
-    {
-      root: scrollRoot || null,
-      rootMargin: '100px',
-      threshold: 0
-    }
-  )
-  observer.observe(loadMoreRef.value)
+    )
+    observer.observe(loadMoreRef.value)
+  }
   setTimeout(handleScrollLoad, 0)
 }
 

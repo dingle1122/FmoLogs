@@ -292,7 +292,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { t } from '@/i18n'
-import { Capacitor, registerPlugin } from '@capacitor/core'
 import { decodeSstv, type DecodedImage } from '@/features/sstv/core/imageDecoder'
 import { readPcmWav } from '@/features/sstv/core/wavReader'
 import { SSTV_MODES } from '@/features/sstv/core/sstvModes'
@@ -307,21 +306,14 @@ import { createSstvZip, historyImageName } from '@/features/sstv/services/sstvZi
 import type { SstvHistoryEntry } from '@/features/sstv/services/sstvHistory'
 import SstvHistoryPanel from '../components/sstv/SstvHistoryPanel.vue'
 import { getPlatform } from '../platform'
+import { getNativeMicrophonePlugin, isNativeMicrophoneAvailable } from '../platform/runtime'
 import { useAudioPlayerStore } from '../stores/audioPlayerStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import confirmDialog from '../composables/useConfirm'
 import { useModalBackHandler, registerModal } from '../composables/useModalBackHandler'
 import { exportFile } from '../utils/exportFile'
 
-const NativeMicrophone = registerPlugin<{
-  listDevices(): Promise<{ devices: Array<{ deviceId: string; label: string; type?: string }> }>
-  start(options: { deviceId?: string }): Promise<void>
-  stop(): Promise<void>
-  addListener(
-    event: 'pcm',
-    callback: (payload: { data: string; sampleRate: number; sampleOffset?: number }) => void
-  ): Promise<{ remove: () => Promise<void> }>
-}>('FmoMicrophone')
+const NativeMicrophone = getNativeMicrophonePlugin()
 
 const modeId = ref<SstvModeId | 'auto'>('auto')
 const inputSource = ref<'fmo' | 'microphone' | 'file'>('fmo')
@@ -393,7 +385,7 @@ const microphoneAvailable = computed(
   () =>
     !microphoneUnavailable.value &&
     typeof window !== 'undefined' &&
-    (Capacitor.isNativePlatform() ||
+    (isNativeMicrophoneAvailable() ||
       (window.isSecureContext && !!navigator.mediaDevices?.getUserMedia))
 )
 const allHistorySelected = computed(
@@ -414,7 +406,9 @@ const resultStatus = computed(() => {
 })
 const visibleWarnings = computed(() =>
   (result.value?.warnings || []).filter(
-    (warning) => !livePreview.value || !warning.startsWith('音频不足')
+    (warning) =>
+      !livePreview.value ||
+      (!warning.startsWith('音频不足') && !warning.toLowerCase().startsWith('insufficient audio'))
   )
 )
 
@@ -698,7 +692,7 @@ async function toggleLive() {
 }
 
 async function refreshMicrophones(requestPermission = false) {
-  if (Capacitor.isNativePlatform()) {
+  if (isNativeMicrophoneAvailable()) {
     try {
       const result = await NativeMicrophone.listDevices()
       microphoneDevices.value = result.devices || []
@@ -719,7 +713,7 @@ async function refreshMicrophones(requestPermission = false) {
     if (requestPermission && navigator.mediaDevices.getUserMedia) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       stream.getTracks().forEach((track) => track.stop())
-      if (Capacitor.isNativePlatform()) {
+      if (isNativeMicrophoneAvailable()) {
         try {
           const result = await NativeMicrophone.listDevices()
           microphoneDevices.value = result.devices || []

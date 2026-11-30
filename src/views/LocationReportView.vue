@@ -292,9 +292,15 @@ const manualReportLabel = computed(() => {
 const resultStatusClass = computed(() => {
   const msg = store.lastReportResult || ''
   if (!msg) return ''
-  if (/失败|超时|不足|异常|拒绝|未配置|疑似漂移/.test(msg)) return 'text-danger'
-  if (/未变化|静止|跳过/.test(msg)) return 'text-muted'
-  if (/成功/.test(msg)) return 'text-success'
+  if (
+    /失败|超时|不足|异常|拒绝|未配置|疑似漂移|failed|timeout|low gps|abnormal|denied|not granted|no fmo/i.test(
+      msg
+    )
+  ) {
+    return 'text-danger'
+  }
+  if (/未变化|静止|跳过|unchanged|skipping/i.test(msg)) return 'text-muted'
+  if (/成功|reported/i.test(msg)) return 'text-success'
   return ''
 })
 

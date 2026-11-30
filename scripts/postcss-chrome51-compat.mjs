@@ -70,6 +70,20 @@ export function postcssChrome51Compat() {
             )
             return
           }
+          // 为 Chrome 51 不支持的 dvh / min() / clamp() 自动插入前置静态兜底声明
+          if (/\bdvh\b/i.test(val) && !/\bmin\(/i.test(val)) {
+            decl.cloneBefore({ value: val.replace(/\bdvh\b/gi, 'vh') })
+          } else if (/^min\(([^,]+),([^)]+)\)$/i.test(val)) {
+            const m = /^min\(([^,]+),([^)]+)\)$/i.exec(val)
+            if (m) {
+              decl.cloneBefore({ value: m[2].trim().replace(/\bdvh\b/gi, 'vh') })
+            }
+          } else if (/^clamp\(([^,]+),([^,]+),([^)]+)\)$/i.test(val)) {
+            const m = /^clamp\(([^,]+),([^,]+),([^)]+)\)$/i.exec(val)
+            if (m) {
+              decl.cloneBefore({ value: m[3].trim() })
+            }
+          }
           if (prop === 'display') display = val.toLowerCase()
           else if (prop === 'flex-direction') flexDirection = val.toLowerCase()
           else if (prop === 'flex-wrap') flexWrap = val.toLowerCase()

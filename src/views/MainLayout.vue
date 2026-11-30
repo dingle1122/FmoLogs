@@ -250,7 +250,6 @@ import SvgIcon from '../components/common/SvgIcon.vue'
 
 // Composables
 import { storeToRefs } from 'pinia'
-import { App as CapacitorApp } from '@capacitor/app'
 import { useSpeakingStatusStore } from '../stores/speakingStore'
 import { useSyncStore } from '../stores/syncStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -276,7 +275,11 @@ import { normalizeHost } from '../utils/urlUtils'
 import { t } from '@/i18n'
 import { useNavigation } from '@/bridge'
 import { useMessageStore } from '../stores/messageStore'
-import { isAndroidNativeRuntimeAvailable } from '../platform/runtime'
+import {
+  addHardwareBackListener,
+  exitNativeApp,
+  isAndroidNativeRuntimeAvailable
+} from '../platform/runtime'
 
 // 路由
 const { primaryNavRoutes } = useNavigation()
@@ -1692,7 +1695,7 @@ async function handleHardwareBack({ canGoBack }) {
     try {
       const confirmed = await confirmDialog.show(t('common.app.confirmExit'))
       if (confirmed) {
-        await CapacitorApp.exitApp()
+        await exitNativeApp()
       }
     } finally {
       exitConfirming = false
@@ -1712,7 +1715,7 @@ async function handleHardwareBack({ canGoBack }) {
   try {
     const confirmed = await confirmDialog.show(t('common.app.confirmExit'))
     if (confirmed) {
-      await CapacitorApp.exitApp()
+      await exitNativeApp()
     }
   } finally {
     exitConfirming = false
@@ -1741,7 +1744,7 @@ onMounted(async () => {
   // 注册安卓硬件返回键监听（仅原生平台）
   if (isAndroidNativeRuntimeAvailable()) {
     try {
-      backButtonListener = await CapacitorApp.addListener('backButton', handleHardwareBack)
+      backButtonListener = await addHardwareBackListener(handleHardwareBack)
     } catch (err) {
       console.error('注册返回键监听失败:', err)
     }

@@ -26,6 +26,7 @@ export const logs = {
     dailyIndex: '序号',
     utcTime: '日期',
     fromCallsign: '本台呼号',
+    fromGrid: '发射网格',
     toCallsign: '对方呼号',
     freq: '频率(MHz)',
     mode: '模式',
