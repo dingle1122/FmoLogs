@@ -62,6 +62,9 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
       if (s === 'disconnected' || s === 'error') {
         isPlaying.value = false
         isMuted.value = false
+        getPlatform()
+          .background.disable()
+          .catch(() => {})
       }
     })
 

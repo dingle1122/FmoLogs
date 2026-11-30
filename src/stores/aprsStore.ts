@@ -291,11 +291,7 @@ export const useAprsStore = defineStore('aprs', () => {
     clearAutoDisconnectTimer()
     autoDisconnectTimer = setTimeout(() => {
       if (wsConnected.value && !sending.value) {
-        if (ws.value) {
-          ws.value.close()
-          ws.value = null
-        }
-        clearAutoDisconnectTimer()
+        disconnectWebSocket()
       }
     }, AUTO_DISCONNECT_DELAY)
   }

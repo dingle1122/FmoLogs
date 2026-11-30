@@ -366,7 +366,14 @@ async function selectMessage(msg) {
       currentDetail.value = result
       // 自动标记已读 (注意 isRead 可能是数字 0/1)
       if (!result.isRead || result.isRead === 0) {
-        await messageService.setRead(fmoAddress.value, protocol.value, msg.messageId)
+        const readRes = await messageService.setRead(
+          fmoAddress.value,
+          protocol.value,
+          msg.messageId
+        )
+        if (requestId === detailRequestId && readRes?.status === 'success' && currentDetail.value) {
+          currentDetail.value = { ...currentDetail.value, isRead: 1 }
+        }
       }
     } else {
       toast.error(t('messages.toast.detailFailed'))
@@ -479,7 +486,7 @@ async function handleDeleteItem(messageId) {
     if (result.status === 'success') {
       toast.success(t('messages.toast.deleteSuccess'))
       if (selectedMessageId.value === messageId) {
-        closeDetail()
+        closeDetail(true)
       }
     } else {
       toast.error(t('messages.toast.deleteFailed'))
@@ -505,7 +512,7 @@ async function handleDeleteAll() {
     const result = await messageService.deleteAll(fmoAddress.value, protocol.value)
     if (result.status === 'success') {
       toast.success(t('messages.toast.clearSuccess'))
-      closeDetail()
+      closeDetail(true)
     } else {
       toast.error(t('messages.toast.clearFailed'))
     }

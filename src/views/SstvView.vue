@@ -683,7 +683,6 @@ async function toggleLive() {
       await stopLive(t('sstv.status.notStarted'))
       error.value = err instanceof Error ? err.message : t('sstv.errors.subscribeFailed')
       if (inputSource.value === 'microphone') {
-        microphoneUnavailable.value = true
         inputSource.value = 'fmo'
       }
     }

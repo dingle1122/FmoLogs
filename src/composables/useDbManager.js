@@ -90,7 +90,12 @@ export function useDbManager() {
   }
 
   async function updateStats() {
-    if (!selectedFromCallsign.value) return
+    if (!selectedFromCallsign.value) {
+      totalLogs.value = 0
+      todayLogs.value = 0
+      uniqueCallsigns.value = 0
+      return
+    }
     const stats = await queryQsoSummaryCounts(selectedFromCallsign.value)
     totalLogs.value = stats.totalCount
     todayLogs.value = stats.todayCount

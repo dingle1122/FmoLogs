@@ -176,8 +176,11 @@ export class AudioStreamPlayer {
     }
 
     this.ws.onerror = () => {
-      // 错误时由 onclose 处理重连逻辑
-      this.setStatus('音频连接错误')
+      // 自动重连模式下不发出终态错误（由紧随其后的 onclose 统一发出“音频重连中...”），
+      // 避免上层误将 isPlaying 置为 false 导致后台幽灵播放
+      if (this._manualDisconnect || !this.autoReconnect) {
+        this.setStatus('音频连接错误')
+      }
     }
 
     this.ws.onmessage = (evt) => {
