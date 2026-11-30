@@ -155,7 +155,26 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     return all.sort((a, b) => b.utcTime - a.utcTime)
   })
 
-  // ========== 内部：从 @fmologs/app-data 预热历史 ==========
+  // ========== 内部：从 @fmologs/app-data 预热与持久化 1h 发言历史 ==========
+  function persistHistoryToAppData(addressId: string, nowMs = Date.now()) {
+    if (hasNativeEvents || !addressId) return
+    const hist = speakingHistoryMap.get(addressId) || []
+    const payload = hist
+      .filter((r) => Boolean(r.callsign))
+      .map((r) => ({
+        sourceId: addressId,
+        callsign: r.callsign,
+        grid: r.grid || undefined,
+        serverUid: r.serverUid || undefined,
+        serverName: r.serverName || undefined,
+        startedAt: Math.max(0, Math.floor(r.startTime || nowMs)),
+        lastSeenAt: Math.max(0, Math.floor(r.endTime ?? r.startTime ?? nowMs))
+      }))
+    void getBridge()
+      .appData.speakingHistory.save(addressId, payload, nowMs)
+      .catch(() => {})
+  }
+
   function hydrateFromAppData(addressId: string) {
     if (hasNativeEvents) return
     const bridge = getBridge()
@@ -163,19 +182,37 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       .load(addressId)
       .then((items) => {
         if (!connectionConfigs.has(addressId)) return
-        const existing = speakingHistoryMap.get(addressId) || []
-        if (existing.length > 0 || items.length === 0) return
+        if (items.length === 0) return
         const oneHourAgo = Date.now() - 60 * 60 * 1000
-        const mapped: SpeakingRecord[] = items
-          .filter((item) => (item.lastSeenAt || item.startedAt) > oneHourAgo)
-          .map((item) => ({
+        const existing = speakingHistoryMap.get(addressId) || []
+        const merged = new Map<string, SpeakingRecord>()
+        for (const item of items) {
+          const lastSeen = item.lastSeenAt || item.startedAt
+          if (lastSeen <= oneHourAgo) continue
+          const rec: SpeakingRecord = {
             callsign: item.callsign,
             grid: item.grid || '',
             startTime: item.startedAt,
-            endTime: item.lastSeenAt || item.startedAt
-          }))
-        if (mapped.length > 0) {
-          speakingHistoryMap.set(addressId, mapped)
+            endTime: lastSeen
+          }
+          if (item.serverUid) rec.serverUid = item.serverUid
+          if (item.serverName) rec.serverName = item.serverName
+          merged.set(item.callsign, rec)
+        }
+        // 内存中已有的实时记录优先级更高（保留正在发言状态与最新信息）
+        for (const cur of existing) {
+          const prev = merged.get(cur.callsign)
+          merged.set(cur.callsign, {
+            ...prev,
+            ...cur,
+            grid: cur.grid || prev?.grid || '',
+            serverUid: cur.serverUid || prev?.serverUid,
+            serverName: cur.serverName || prev?.serverName
+          })
+        }
+        const sorted = Array.from(merged.values()).sort((a, b) => b.startTime - a.startTime)
+        if (sorted.length > 0) {
+          speakingHistoryMap.set(addressId, sorted)
           changeCounter.value++
         }
       })
@@ -272,6 +309,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       }
 
       speakingHistoryMap.set(addressId, [...history])
+      persistHistoryToAppData(addressId, now)
       changeCounter.value++
     })
 

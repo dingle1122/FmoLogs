@@ -14,6 +14,8 @@ export const PersistedSpeakingItemSchema = z.object({
   callsign: z.string().min(1),
   grid: z.string().optional(),
   relayName: z.string().optional(),
+  serverUid: z.string().optional(),
+  serverName: z.string().optional(),
   startedAt: z.number().int().min(0),
   lastSeenAt: z.number().int().min(0)
 })

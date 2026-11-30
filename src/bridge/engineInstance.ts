@@ -137,12 +137,21 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
               }
             })
           if (normalized.length > 0) {
-            engine.speaking.hydrate(ev.sourceId, normalized)
+            const existingByCallsign = new Map(
+              engine.speaking.getHistory(ev.sourceId, ev.timestamp).map((h) => [h.callsign, h])
+            )
+            const merged = normalized.map((item) => {
+              const prev = existingByCallsign.get(item.callsign)
+              return prev
+                ? {
+                    ...item,
+                    grid: item.grid || prev.grid,
+                    relayName: item.relayName || prev.relayName
+                  }
+                : item
+            })
+            engine.speaking.hydrate(ev.sourceId, merged)
             speakingVersion.value++
-            if (!hooks.nativeEventsBridge?.isNativeManaged) {
-              const items = engine.speaking.getHistory(ev.sourceId, ev.timestamp)
-              void appData.speakingHistory.save(ev.sourceId, items, ev.timestamp).catch(() => {})
-            }
           }
           if (ev.isSnapshot) {
             const snapshotRecords = ev.items
