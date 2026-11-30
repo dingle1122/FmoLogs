@@ -1318,7 +1318,7 @@ async function downloadImage() {
   color: var(--color-primary);
   font-size: 0.7rem;
   line-height: 1;
-  background: color-mix(in srgb, var(--color-primary) 11%, transparent);
+  background: rgba(13, 110, 253, 0.11);
   border-radius: 999px;
 }
 
@@ -1337,7 +1337,7 @@ async function downloadImage() {
 }
 
 .advanced summary:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+  outline: 2px solid rgba(13, 110, 253, 0.35);
   outline-offset: 2px;
 }
 
@@ -1351,7 +1351,7 @@ async function downloadImage() {
   margin-top: 0.75rem;
   padding: 0.75rem;
   color: var(--text-secondary);
-  background: color-mix(in srgb, var(--bg-container) 72%, transparent);
+  background: var(--bg-container);
   border: 1px solid var(--border-light);
   border-radius: 6px;
 }
@@ -1433,7 +1433,7 @@ select.field {
 }
 
 .field:focus {
-  outline: 2px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+  outline: 2px solid rgba(13, 110, 253, 0.35);
   outline-offset: 1px;
   border-color: var(--color-primary);
 }
@@ -1536,8 +1536,8 @@ select.field {
   padding: 0.35rem 0.55rem;
   color: var(--text-secondary);
   font-size: 0.68rem;
-  background: color-mix(in srgb, var(--bg-card) 92%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border-light) 80%, transparent);
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
   border-radius: 5px;
   backdrop-filter: blur(8px);
 }
@@ -1562,22 +1562,25 @@ select.field {
 .mobile-history-overlay {
   position: fixed;
   z-index: 1050;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   box-sizing: border-box;
   padding-top: calc(0.5rem + var(--safe-inset-top, env(safe-area-inset-top, 0px)));
-  background: color-mix(in srgb, var(--bg-page) 42%, transparent);
+  background: rgba(0, 0, 0, 0.42);
 }
 
 .mobile-history-sheet {
   width: 100%;
-  height: calc(100dvh - var(--safe-inset-top, env(safe-area-inset-top, 0px)) - 0.5rem);
+  height: calc(100vh - var(--safe-inset-top, env(safe-area-inset-top, 0px)) - 0.5rem);
   overflow: hidden;
   background: var(--bg-card);
   border-radius: 16px 16px 0 0;
-  box-shadow: 0 -8px 30px color-mix(in srgb, var(--text-primary) 18%, transparent);
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.18);
 }
 
 .mobile-history-enter-active,

@@ -1776,16 +1776,19 @@ function handleVolumeChange(e) {
 
 .btn-backup-progress-fill {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: var(--backup-progress, 0%);
-  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  background: rgba(13, 110, 253, 0.22);
   transition: width 0.2s ease;
   pointer-events: none;
 }
 
 .btn-backup-progress.is-error .btn-backup-progress-fill {
   width: 100%;
-  background: color-mix(in srgb, var(--color-danger, #d14343) 18%, transparent);
+  background: rgba(209, 67, 67, 0.18);
 }
 
 .btn-backup-progress-label {

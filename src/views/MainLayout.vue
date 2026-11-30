@@ -2021,11 +2021,6 @@ provide('protocol', settings.protocol)
   padding: 1.75rem 1.5rem;
   border-radius: 10px;
   background: var(--bg-card);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--bg-card) 38%, transparent),
-    color-mix(in srgb, var(--bg-card) 22%, transparent)
-  );
   border: 1px solid var(--alpha-white-30);
   box-shadow:
     0 12px 32px var(--alpha-black-15),

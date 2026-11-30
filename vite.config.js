@@ -3,12 +3,18 @@ import vue from '@vitejs/plugin-vue'
 import legacy from '@vitejs/plugin-legacy'
 import { fileURLToPath, URL } from 'node:url'
 import { aboutConfigPlugin } from './scripts/about-data-plugin.mjs'
+import { postcssChrome51Compat } from './scripts/postcss-chrome51-compat.mjs'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd())
 
   return {
+    css: {
+      postcss: {
+        plugins: [postcssChrome51Compat()]
+      }
+    },
     plugins: [
       vue(),
       aboutConfigPlugin(env),

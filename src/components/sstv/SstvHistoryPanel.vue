@@ -442,7 +442,7 @@ function historyName(item: SstvHistoryEntry) {
   padding: 0.65rem 1rem;
   color: var(--color-danger);
   font-size: 0.78rem;
-  background: color-mix(in srgb, var(--color-danger) 7%, transparent);
+  background: rgba(209, 67, 67, 0.08);
 }
 
 .rename-form {
@@ -473,7 +473,7 @@ function historyName(item: SstvHistoryEntry) {
 }
 
 .history-name-input:focus {
-  outline: 2px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+  outline: 2px solid rgba(13, 110, 253, 0.35);
   outline-offset: 1px;
   border-color: var(--color-primary);
 }
@@ -535,8 +535,8 @@ function historyName(item: SstvHistoryEntry) {
 
 .history-row.is-active,
 .history-row.is-selected {
-  background: color-mix(in srgb, var(--color-primary) 8%, var(--bg-card));
-  border-color: color-mix(in srgb, var(--color-primary) 38%, transparent);
+  background: var(--bg-primary-light, rgba(13, 110, 253, 0.08));
+  border-color: rgba(13, 110, 253, 0.38);
 }
 
 .history-row:focus-visible {
