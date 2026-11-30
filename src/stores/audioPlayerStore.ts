@@ -101,7 +101,10 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
       return
     }
 
-    const safeVolume = Math.max(0, Math.min(200, Number(volumePercent) || 100))
+    const parsedVolume = Number(volumePercent)
+    const safeVolume = Number.isFinite(parsedVolume)
+      ? Math.max(0, Math.min(200, parsedVolume))
+      : 100
     currentVolumePercent = safeVolume
     isPlaying.value = true
     isMuted.value = muted

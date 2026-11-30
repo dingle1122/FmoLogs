@@ -411,7 +411,8 @@ async function doPullRefresh() {
       await _audioStore.startAudio(
         settings.fmoAddress.value,
         settings.protocol.value,
-        wasAudioMuted
+        wasAudioMuted,
+        settings.audioVolume.value
       )
       if (isAudioPlaying.value && !isAudioMuted.value) {
         await setAudioVolumePlayer(settings.audioVolume.value)

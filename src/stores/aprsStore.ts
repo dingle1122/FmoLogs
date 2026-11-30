@@ -341,8 +341,9 @@ export const useAprsStore = defineStore('aprs', () => {
     statusType.value = 'info'
 
     return new Promise((resolve, reject) => {
+      let socket: WebSocket
       try {
-        ws.value = new WebSocket(serverUrl)
+        socket = new WebSocket(serverUrl)
       } catch (err: any) {
         wsConnecting.value = false
         statusMessage.value = t('runtime.aprs.connectFailed', { error: err?.message || err })
@@ -350,16 +351,23 @@ export const useAprsStore = defineStore('aprs', () => {
         reject(err)
         return
       }
-      ws.value.onopen = () => {
+      ws.value = socket
+      socket.onopen = () => {
+        if (ws.value !== socket) return
         wsConnecting.value = false
         wsConnected.value = true
         if (testOnly) {
           statusMessage.value = t('runtime.aprs.testSuccess')
           statusType.value = 'success'
           setTimeout(() => {
-            if (ws.value) {
-              ws.value.close()
+            if (ws.value === socket) {
+              socket.onopen = null
+              socket.onmessage = null
+              socket.onerror = null
+              socket.onclose = null
+              socket.close()
               ws.value = null
+              wsConnected.value = false
             }
           }, 500)
           resolve()
@@ -370,7 +378,9 @@ export const useAprsStore = defineStore('aprs', () => {
           resolve()
         }
       }
-      ws.value.onclose = () => {
+      socket.onclose = () => {
+        if (ws.value !== socket) return
+        ws.value = null
         wsConnecting.value = false
         wsConnected.value = false
         clearAutoDisconnectTimer()
@@ -384,7 +394,8 @@ export const useAprsStore = defineStore('aprs', () => {
           statusType.value = 'info'
         }
       }
-      ws.value.onerror = () => {
+      socket.onerror = () => {
+        if (ws.value !== socket) return
         wsConnecting.value = false
         wsConnected.value = false
         sending.value = false
@@ -394,7 +405,8 @@ export const useAprsStore = defineStore('aprs', () => {
         statusType.value = 'info'
         reject(new Error(t('runtime.aprs.connectionError')))
       }
-      ws.value.onmessage = (event) => {
+      socket.onmessage = (event) => {
+        if (ws.value !== socket) return
         try {
           handleServerResponse(JSON.parse(event.data))
         } catch {
@@ -418,8 +430,13 @@ export const useAprsStore = defineStore('aprs', () => {
     clearAutoDisconnectTimer()
     clearSendTimeoutTimer()
     if (ws.value) {
-      ws.value.close()
+      const sock = ws.value
       ws.value = null
+      sock.onopen = null
+      sock.onmessage = null
+      sock.onerror = null
+      sock.onclose = null
+      sock.close()
     }
     wsConnected.value = false
     wsConnecting.value = false

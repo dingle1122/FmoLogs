@@ -1162,7 +1162,7 @@ function isLastStationInfoCard(id) {
 async function toggleDashboardAudio() {
   if (!fmoAddress.value) return
 
-  await audioStore.toggleAudio(fmoAddress.value, protocol.value)
+  await audioStore.toggleAudio(fmoAddress.value, protocol.value, settingsStore.audioVolume)
   await settingsStore.setAudioPlaying(isAudioPlaying.value)
 
   if (isAudioPlaying.value && !isAudioMuted.value) {
