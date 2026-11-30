@@ -132,6 +132,9 @@ export const NAV_REGISTRY: readonly NavRouteMeta[] = [
   }
 ]
 
+export const DEFAULT_PRIMARY_NAV_IDS: readonly string[] = ['logs', 'oldFriends', 'messages']
+export const DEFAULT_ACTION_NAV_IDS: readonly string[] = ['dashboard', 'settings']
+
 export function getAvailableNavRoutes(): NavRouteMeta[] {
   return NAV_REGISTRY.filter((item) => !item.visibleWhen || item.visibleWhen())
 }

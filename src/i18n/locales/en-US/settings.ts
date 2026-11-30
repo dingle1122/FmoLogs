@@ -19,11 +19,15 @@ export const settings: MessageSchema['settings'] = {
     enUS: 'English'
   },
   navigation: {
-    hint: 'Customize top/bottom bar items and order; hidden items remain accessible in More',
-    resetDefault: 'Reset Default Order',
+    hint: '3 primary menu slots (slot 1 is the default home page) + 2 right-side icon slots. Tap any slot to swap or replace from More.',
+    resetDefault: 'Reset',
     quickNavTitle: 'Navigation',
-    moveUp: 'Move up',
-    moveDown: 'Move down'
+    homeTag: 'Home',
+    defaultHomeLabel: 'Default home: {name}',
+    selectSlotTip: 'Selected "{name}": tap another slot to swap, or pick an item below',
+    selectMoreTip: 'Selected "{name}": tap any slot above to place it',
+    moreEmpty: 'No remaining unselected pages',
+    moreToggle: 'More'
   },
   audio: {
     volume: 'Playback Volume'

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DASHBOARD_KEYS,
   DEFAULT_THEME_ID,
+  NAV_CONFIG_KEY,
   MemoryKeyValueStorage,
   createAppDataStore,
   validateThemeCss
@@ -34,27 +35,50 @@ describe('@fmologs/app-data 私有业务数据层', () => {
     expect(await appData.preferences.getLocale()).toBe('en-US')
   })
 
-  it('navigation 自定义菜单排序、新增自动补齐、固定可见与一键恢复默认', async () => {
+  it('navigation 固定 3 主空位 + 2 图标空位、去重补齐、v1 迁移与一键恢复默认', async () => {
     const kv = new MemoryKeyValueStorage()
     const appData = createAppDataStore(kv)
-    const defaults = ['logs', 'dashboard', 'messages', 'settings']
+    const available = ['logs', 'oldFriends', 'messages', 'dashboard', 'settings', 'top20', 'about']
+    const defaultPrimary = ['logs', 'oldFriends', 'messages']
+    const defaultAction = ['dashboard', 'settings']
 
-    await appData.navigation.save([
-      { id: 'dashboard', visible: true },
-      { id: 'logs', visible: false },
-      { id: 'obsolete-item', visible: true }
-    ])
+    // 保存自定义布局（含失效项与重复项，验证自动过滤与补齐）
+    await appData.navigation.saveLayout({
+      primaryIds: ['dashboard', 'obsolete-item', 'logs'],
+      actionIds: ['dashboard', 'top20']
+    })
 
-    const loaded = await appData.navigation.load(defaults, ['logs'])
-    expect(loaded).toEqual([
-      { id: 'dashboard', visible: true },
-      { id: 'logs', visible: true }, // pinnedVisible 强制保持可见
-      { id: 'messages', visible: true }, // 新增菜单自动补齐
-      { id: 'settings', visible: true }
-    ])
+    const loaded = await appData.navigation.loadLayout(available, defaultPrimary, defaultAction)
+    expect(loaded).toEqual({
+      primaryIds: ['dashboard', 'logs', 'oldFriends'],
+      actionIds: ['top20', 'settings']
+    })
 
-    const reset = await appData.navigation.reset(defaults)
-    expect(reset.map((i) => i.id)).toEqual(defaults)
+    // 一键恢复默认
+    const reset = await appData.navigation.resetLayout(available, defaultPrimary, defaultAction)
+    expect(reset).toEqual({
+      primaryIds: defaultPrimary,
+      actionIds: defaultAction
+    })
+
+    // 兼容旧版 v1 配置自动迁移
+    await kv.setItem(
+      NAV_CONFIG_KEY,
+      JSON.stringify({
+        version: 1,
+        items: [
+          { id: 'messages', visible: true },
+          { id: 'top20', visible: true },
+          { id: 'logs', visible: false },
+          { id: 'oldFriends', visible: true }
+        ]
+      })
+    )
+    const migrated = await appData.navigation.loadLayout(available, defaultPrimary, defaultAction)
+    expect(migrated).toEqual({
+      primaryIds: ['messages', 'top20', 'oldFriends'],
+      actionIds: ['dashboard', 'settings']
+    })
   })
 
   it('theme 预设管理与 CSS 校验', async () => {

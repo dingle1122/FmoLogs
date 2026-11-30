@@ -17,11 +17,15 @@ export const settings = {
     enUS: 'English'
   },
   navigation: {
-    hint: '自定义顶部/底部导航栏的显示项与顺序，隐藏项仍可在“更多”中访问',
-    resetDefault: '恢复默认排序',
+    hint: '固定 3 个主菜单空位（第 1 项为默认主页）+ 右侧 2 个图标空位，点击空位即可互换或从“更多”替换',
+    resetDefault: '恢复默认',
     quickNavTitle: '页面导航',
-    moveUp: '上移',
-    moveDown: '下移'
+    homeTag: '主页',
+    defaultHomeLabel: '默认主页：{name}',
+    selectSlotTip: '已选「{name}」：点击另一空位互换，或点下方未选项替换',
+    selectMoreTip: '已选「{name}」：点击上方任意空位放入',
+    moreEmpty: '暂无其他未选中页面',
+    moreToggle: '更多'
   },
   audio: {
     volume: '播放音量'

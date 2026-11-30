@@ -1,5 +1,6 @@
 import { watch } from 'vue'
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
+import { ensureNavConfigLoaded, getDefaultHomePath } from '@/bridge'
 import { t, useI18nState } from '@/i18n'
 import { getPlatform } from '@/platform'
 import MainLayout from '@/views/MainLayout.vue'
@@ -7,7 +8,12 @@ import MainLayout from '@/views/MainLayout.vue'
 const children: RouteRecordRaw[] = [
   {
     path: '',
-    redirect: '/logs'
+    name: 'homeRedirect',
+    component: { render: () => null },
+    beforeEnter: async () => {
+      await ensureNavConfigLoaded()
+      return { path: getDefaultHomePath(), replace: true }
+    }
   },
   {
     path: 'logs',

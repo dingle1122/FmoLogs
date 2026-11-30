@@ -47,39 +47,30 @@
       </router-link>
     </nav>
     <div class="header-actions">
-      <button class="icon-btn" :title="t('nav.dashboard')" @click="router.push('/dashboard')">
-        <svg
-          viewBox="0 0 24 24"
-          width="24"
-          height="24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-        </svg>
-      </button>
-      <button class="icon-btn" :title="t('nav.settings')" @click="router.push('/settings')">
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-          <path
-            d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"
-          />
-        </svg>
-      </button>
+      <router-link
+        v-for="route in actionNavRoutes"
+        :key="route.path"
+        :to="route.path"
+        class="icon-btn"
+        :title="t(route.titleKey)"
+      >
+        <SvgIcon :name="route.icon" :size="22" />
+        <span
+          v-if="route.type === 'messages' && hasUnreadMessages"
+          class="unread-badge icon-unread-badge"
+        ></span>
+      </router-link>
     </div>
   </header>
 </template>
 
 <script setup>
-import { useRouter } from 'vue-router'
 import { t } from '@/i18n'
 import { useNavigation } from '@/bridge'
 import MarqueeScroll from '../MarqueeScroll.vue'
+import SvgIcon from '../common/SvgIcon.vue'
 
-const router = useRouter()
-const { primaryNavRoutes } = useNavigation()
+const { primaryNavRoutes, actionNavRoutes } = useNavigation()
 
 defineProps({
   todayLogs: {
@@ -345,6 +336,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 }
 
 .icon-btn {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -355,6 +347,15 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   color: var(--text-secondary);
   border-radius: 4px;
   text-decoration: none;
+}
+
+.icon-btn.router-link-active {
+  color: var(--component-header-nav-active-text);
+}
+
+.icon-unread-badge {
+  top: 0.3rem;
+  right: 0.3rem;
 }
 
 @media (hover: hover) {

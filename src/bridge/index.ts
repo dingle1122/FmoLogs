@@ -5,7 +5,14 @@ export {
   type BridgeContext,
   type CreateBridgeOptions
 } from './engineInstance'
-export { useLocale, useNavigation, type ResolvedNavItem } from './composables'
+export {
+  ensureNavConfigLoaded,
+  getDefaultHomePath,
+  useLocale,
+  useNavigation,
+  type NavSlotGroup,
+  type NavSlotRef
+} from './composables'
 export {
   createViewScopeController,
   extractSourceCallsign,
