@@ -3,7 +3,7 @@ export const dashboard = {
   hero: {
     doubleClickFullscreen: 'Double-click to toggle fullscreen',
     currentTime: 'Current time',
-    selfSpeaking: 'Transmitting',
+    selfSpeaking: 'Me TX',
     durationActive: 'Duration',
     durationIdle: 'Last TX',
     noRemoteSpeaker: 'No remote station yet',
@@ -89,7 +89,7 @@ export const dashboard = {
   },
   labels: {
     peopleCount: '{count} stations',
-    self: 'You',
+    self: 'Me',
     speaking: 'Speaking',
     unknownService: 'Unknown service'
   },
