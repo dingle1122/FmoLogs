@@ -1,5 +1,5 @@
 export const common = {
-  appName: 'FMO Log Viewer',
+  appName: 'QSO Logs',
   actions: {
     confirm: 'Confirm',
     cancel: 'Cancel',

@@ -5,6 +5,7 @@ import { NativeAprsService } from './AprsService.native'
 import { NativeAudioService } from './AudioService.native'
 import { NativeBackgroundService } from './BackgroundService.native'
 import { NativeEventsService } from './EventsService.native'
+import { NativeFileService } from './FileService.native'
 import { NativeLocationService } from './LocationService.native'
 import { NativeStorageService } from './StorageService.native'
 
@@ -17,6 +18,7 @@ export function createNativePlatform(): Platform {
     background: new NativeBackgroundService(),
     location: new NativeLocationService(),
     storage: new NativeStorageService(),
+    file: new NativeFileService(),
     capabilities: nativeCapabilities
   }
 }

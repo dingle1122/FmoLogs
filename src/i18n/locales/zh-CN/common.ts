@@ -1,5 +1,5 @@
 export const common = {
-  appName: 'FMO 日志查看器',
+  appName: '通联日志',
   actions: {
     confirm: '确认',
     cancel: '取消',

@@ -207,7 +207,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import themeBaseCss from '../styles/colors.css?raw'
 import THEME_SAMPLE_CSS from '../styles/theme-sample.css?raw'
 import THEME_DEVELOPMENT_GUIDE from '../../doc/theme-development.md?raw'
-import { exportFile } from '../utils/exportFile'
+import { getPlatform } from '@/platform'
 import { DEFAULT_THEME_ID, downloadThemeCss, fileNameToThemeName } from '../utils/themeManager'
 
 const settingsStore = useSettingsStore()
@@ -662,7 +662,7 @@ async function downloadSampleTheme() {
 
 async function downloadThemeGuide() {
   try {
-    const result = await exportFile(
+    const result = await getPlatform().file.saveFile(
       'FmoLogs-主题开发指南.md',
       THEME_DEVELOPMENT_GUIDE,
       'text/markdown;charset=utf-8'

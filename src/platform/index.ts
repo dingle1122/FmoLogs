@@ -1,12 +1,15 @@
 import type {
+  ExportFileData,
   IAprsService,
   IAudioService,
   IBackgroundService,
   ICapabilities,
   IEventsService,
+  IFileService,
   IGridService,
   ILocationService,
-  IStorageService
+  IStorageService,
+  SaveFileResult
 } from './interfaces'
 import { createWebPlatform } from './web'
 import { createNativePlatform } from './native-capacitor'
@@ -20,6 +23,7 @@ export interface Platform {
   background: IBackgroundService
   location: ILocationService
   storage: IStorageService
+  file: IFileService
   capabilities: ICapabilities
 }
 
@@ -47,14 +51,17 @@ export function __resetPlatform(): void {
 }
 
 export type {
+  ExportFileData,
   IAprsService,
   IAudioService,
   IBackgroundService,
   ICapabilities,
   IEventsService,
+  IFileService,
   IGridService,
   ILocationService,
-  IStorageService
+  IStorageService,
+  SaveFileResult
 }
 
 export { getEffectivePlatform, isAndroidNativeRuntimeAvailable } from './runtime'

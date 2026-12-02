@@ -1,12 +1,8 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
-import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
-import { Share } from '@capacitor/share'
 import type { EngineHostHooks, NativeEventsBridge } from '@fmologs/qso-core'
 // @ts-ignore vite ?url asset import for Chrome 51 asm.js fallback
 import sqlJsAsmUrl from 'sql.js/dist/sql-asm.js?url'
 import { getPlatform } from '@/platform'
-// @ts-ignore - legacy JS
-import { sanitizeFilename } from '@/utils/urlUtils'
 
 let cachedSqlJs: unknown = null
 let sqlJsAsmLoader: Promise<any> | null = null
@@ -132,38 +128,6 @@ function triggerFormPostInBrowser(url: string): Promise<void> {
   })
 }
 
-function saveFileInBrowser(filename: string, data: Uint8Array | string, mimeType: string): void {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') {
-    throw new Error('Browser file download unavailable')
-  }
-  const blobPart: BlobPart =
-    typeof data === 'string'
-      ? data
-      : new Uint8Array(data.buffer as ArrayBuffer, data.byteOffset, data.byteLength)
-  const blob = new Blob([blobPart], { type: mimeType })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.style.display = 'none'
-  document.body.appendChild(link)
-  link.click()
-  setTimeout(() => {
-    link.remove()
-    URL.revokeObjectURL(url)
-  }, 100)
-}
-
-function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = ''
-  const chunkSize = 0x8000
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const sub = bytes.subarray(i, i + chunkSize)
-    binary += String.fromCharCode(...sub)
-  }
-  return btoa(binary)
-}
-
 function base64ToUint8(base64: string): Uint8Array {
   const binary = atob(base64)
   const out = new Uint8Array(binary.length)
@@ -171,37 +135,6 @@ function base64ToUint8(base64: string): Uint8Array {
     out[i] = binary.charCodeAt(i)
   }
   return out
-}
-
-async function saveFileOnNativeAndroid(
-  filename: string,
-  data: Uint8Array | string
-): Promise<{ filename: string; uri?: string; displayPath?: string }> {
-  const safeFilename = sanitizeFilename(filename)
-  const path = `FmoLogs/${safeFilename}`
-  if (typeof data === 'string') {
-    await Filesystem.writeFile({
-      path,
-      data,
-      directory: Directory.Documents,
-      encoding: Encoding.UTF8,
-      recursive: true
-    })
-  } else {
-    await Filesystem.writeFile({
-      path,
-      data: uint8ToBase64(data),
-      directory: Directory.Documents,
-      recursive: true
-    })
-  }
-  const { uri } = await Filesystem.getUri({ path, directory: Directory.Documents })
-  try {
-    await Share.share({ title: safeFilename, url: uri })
-  } catch {
-    /* ignore user cancel */
-  }
-  return { filename: safeFilename, uri, displayPath: `Documents/${path}` }
 }
 
 function createAbortError(reason?: unknown): Error {
@@ -342,11 +275,12 @@ export function createHostHooks(): EngineHostHooks {
       return { data, headers }
     },
     async saveFile(filename: string, data: Uint8Array | string, mimeType: string) {
-      if (isNative) {
-        return saveFileOnNativeAndroid(filename, data)
+      const res = await getPlatform().file.saveFile(filename, data, mimeType)
+      return {
+        filename: res.filename,
+        uri: res.uri,
+        displayPath: res.displayPath
       }
-      saveFileInBrowser(filename, data, mimeType)
-      return { filename }
     },
     loadSqlJs: loadSqlJsWithFallback,
     nativeEventsBridge

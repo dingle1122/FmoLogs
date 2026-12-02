@@ -2012,13 +2012,7 @@ provide('protocol', settings.protocol)
   display: none;
 }
 
-@media (max-width: 760px) {
-  .content-area {
-    padding: 0 0.5rem 0.5rem;
-    overflow-y: auto;
-    min-height: 0;
-  }
-
+@media (max-width: 860px) {
   .mobile-nav {
     display: flex;
   }
@@ -2032,6 +2026,14 @@ provide('protocol', settings.protocol)
     background: var(--brand-danger-strong);
     border-radius: 50%;
     border: 1.5px solid var(--bg-header, var(--bg-page));
+  }
+}
+
+@media (max-width: 760px) {
+  .content-area {
+    padding: 0 0.5rem 0.5rem;
+    overflow-y: auto;
+    min-height: 0;
   }
 
   .back-to-top-btn {

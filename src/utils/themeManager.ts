@@ -1,5 +1,5 @@
 import { validateThemeCss } from '@fmologs/app-data'
-import { exportFile } from './exportFile'
+import { getPlatform } from '@/platform'
 // @ts-ignore - legacy JS
 import { sanitizeFilename } from './urlUtils'
 
@@ -76,5 +76,9 @@ export function buildThemeFileName(themeName: string) {
 }
 
 export async function downloadThemeCss(themeName: string, cssText: string) {
-  return await exportFile(buildThemeFileName(themeName), cssText, 'text/css;charset=utf-8')
+  return await getPlatform().file.saveFile(
+    buildThemeFileName(themeName),
+    cssText,
+    'text/css;charset=utf-8'
+  )
 }

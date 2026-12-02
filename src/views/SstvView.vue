@@ -312,7 +312,6 @@ import { useAudioPlayerStore } from '../stores/audioPlayerStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import confirmDialog from '../composables/useConfirm'
 import { useModalBackHandler, registerModal } from '../composables/useModalBackHandler'
-import { exportFile } from '../utils/exportFile'
 
 const NativeMicrophone = getNativeMicrophonePlugin()
 
@@ -1078,7 +1077,7 @@ async function downloadHistoryItems(selected: SstvHistoryEntry[]) {
     const blob = images.length === 1 ? images[0].image : await createSstvZip(images)
     const filename =
       images.length === 1 ? `${images[0].name}.png` : t('sstv.dialogs.historyZipName')
-    const saved = await exportFile(
+    const saved = await getPlatform().file.saveFile(
       filename,
       blob,
       images.length === 1 ? 'image/png' : 'application/zip'
@@ -1259,7 +1258,7 @@ async function downloadImage() {
       ? historyName(currentHistory.value)
       : resultFileName.value.replace(/\.wav$/i, '')
     const filename = `${historyImageName(baseName, currentHistory.value?.createdAt ?? Date.now())}-${result.value?.mode ?? 'sstv'}.png`
-    const saved = await exportFile(filename, await response.blob(), 'image/png')
+    const saved = await getPlatform().file.saveFile(filename, await response.blob(), 'image/png')
     error.value = ''
     if (saved.platform !== 'web')
       await confirmDialog.show({

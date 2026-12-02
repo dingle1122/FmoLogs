@@ -3,7 +3,9 @@
     <div class="header-left">
       <img src="/vite.svg" alt="FMO Logs" class="header-logo" @click="$emit('open-nav-menu')" />
       <span class="header-divider"></span>
-      <h1 class="header-title" @click="$emit('open-nav-menu')">{{ t('common.appName') }}</h1>
+      <h1 class="header-title" :title="t('common.appName')" @click="$emit('open-nav-menu')">
+        {{ t('common.appName') }}
+      </h1>
       <div class="header-meta">
         <span class="total-logs">
           <strong>
@@ -108,9 +110,9 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   flex-shrink: 0;
   z-index: 100;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  column-gap: 1.5rem;
+  column-gap: 1.25rem;
   padding: 0.75rem 1rem;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-light);
@@ -123,7 +125,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
     justify-content: space-between;
   }
 
-  .header-nav {
+  .header-left {
     flex: 1 1 auto;
   }
 }
@@ -138,10 +140,14 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 }
 
 .header-title {
-  flex: 0 0 auto;
+  flex: 0 0 5.5rem;
+  width: 5.5rem;
   margin-top: 0;
   margin-bottom: 0;
   font-size: 1.1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: color 0.2s;
 }
@@ -382,33 +388,8 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   }
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 980px) {
   .header {
-    column-gap: 0.75rem;
-  }
-}
-
-@media (max-width: 920px) {
-  .header-title {
-    display: none;
-  }
-
-  .header-logo {
-    display: block;
-  }
-
-  .header-divider {
-    display: block;
-  }
-
-  .total-logs {
-    font-size: 0.95rem;
-  }
-}
-
-@media (max-width: 760px) {
-  .header {
-    padding: 0.5rem 0.75rem;
     column-gap: 0.75rem;
   }
 
@@ -426,11 +407,52 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 
   .header-left {
     gap: 0.5rem;
-    flex: 1 1 auto;
+    flex-wrap: nowrap;
+  }
+
+  .header-meta {
+    flex-wrap: nowrap;
+  }
+
+  .total-logs {
+    font-size: 0.95rem;
+  }
+
+  .station-tag {
+    flex: 0 1 8.5rem;
+    width: 8.5rem;
+    min-width: 5.5rem;
+    max-width: 9rem;
+  }
+}
+
+@media (max-width: 860px) {
+  .header {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .header-nav {
     display: none;
+  }
+
+  .header-left {
+    flex-wrap: wrap;
+  }
+
+  .header-meta {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 760px) {
+  .header {
+    padding: 0.5rem 0.75rem;
+    column-gap: 0.75rem;
+  }
+
+  .header-left {
+    gap: 0.5rem;
+    flex: 1 1 auto;
   }
 
   .total-logs {
