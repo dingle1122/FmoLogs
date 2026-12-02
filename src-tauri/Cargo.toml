@@ -1,7 +1,7 @@
 [package]
 name = "fmologs"
 version = "2.0.0"
-description = "通联日志"
+description = "日志查看器"
 authors = ["FmoLogs Team"]
 license = "MIT"
 repository = ""

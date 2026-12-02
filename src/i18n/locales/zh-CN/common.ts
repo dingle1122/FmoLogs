@@ -1,5 +1,5 @@
 export const common = {
-  appName: '通联日志',
+  appName: '日志查看器',
   actions: {
     confirm: '确认',
     cancel: '取消',
