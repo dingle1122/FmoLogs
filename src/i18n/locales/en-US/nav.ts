@@ -3,7 +3,7 @@ export const nav = {
   dashboard: 'Dashboard',
   top20: 'TOP 20',
   oldFriends: 'Friends',
-  messages: 'Messages',
+  messages: 'Chat',
   aprs: 'APRS',
   location: 'Location',
   sstv: 'SSTV',

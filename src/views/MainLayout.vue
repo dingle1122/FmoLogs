@@ -2012,7 +2012,7 @@ provide('protocol', settings.protocol)
   display: none;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .mobile-nav {
     display: flex;
   }

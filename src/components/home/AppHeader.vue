@@ -133,7 +133,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 .header-left {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.75rem;
   row-gap: 0.25rem;
   min-width: 0;
@@ -192,7 +192,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 .header-meta {
   display: flex;
   flex: 0 1 auto;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
@@ -289,7 +289,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   background: none;
   border: none;
   border-radius: 0;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.5rem;
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-secondary);
@@ -401,7 +401,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   }
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1080px) {
   .header {
     column-gap: 0.75rem;
   }
@@ -439,7 +439,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .header {
     grid-template-columns: minmax(0, 1fr) auto;
   }
