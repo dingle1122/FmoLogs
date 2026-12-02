@@ -289,7 +289,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   background: none;
   border: none;
   border-radius: 0;
-  padding: 0.5rem 0.5rem;
+  padding: 0.5rem 0.35rem;
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-secondary);

@@ -3,7 +3,7 @@ export const dashboard = {
   hero: {
     doubleClickFullscreen: 'Double-click to toggle fullscreen',
     currentTime: 'Current time',
-    selfSpeaking: 'You are transmitting',
+    selfSpeaking: 'Transmitting',
     durationActive: 'Duration',
     durationIdle: 'Last TX',
     noRemoteSpeaker: 'No remote station yet',
@@ -20,12 +20,12 @@ export const dashboard = {
       serverName: 'Channel',
       grid: 'Grid',
       address: 'Location',
-      geo: 'Bearing & Distance',
+      geo: 'Bearing',
       duration: 'Duration'
     }
   },
   panels: {
-    reachabilityInfo: 'Station & Device Info',
+    reachabilityInfo: 'Station Info',
     recentSpeaking: 'Recent Speakers',
     speakingHistory: 'Speaking History',
     todayContacts: 'Today QSOs'
@@ -60,8 +60,8 @@ export const dashboard = {
     standard: 'Normal',
     refresh: 'Ref',
     refreshTitle: 'Refresh mode',
-    switchToStandard: 'Switch to Normal',
-    switchToStandby: 'Switch to Standby',
+    switchToStandard: 'Normal',
+    switchToStandby: 'Standby',
     switchMode: 'Switch Mode'
   },
   audio: {

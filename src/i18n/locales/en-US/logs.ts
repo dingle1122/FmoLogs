@@ -15,7 +15,7 @@ export const logs: MessageSchema['logs'] = {
     last30days: 'Last 30 Days',
     thisMonth: 'This Month',
     oldFriendsCount: 'Old Friends: {count}',
-    prioritizeToday: 'Contacted Today'
+    prioritizeToday: 'Today First'
   },
   stats: {
     total: 'Total QSOs',

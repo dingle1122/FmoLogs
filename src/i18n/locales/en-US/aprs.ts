@@ -18,8 +18,8 @@ export const aprs = {
   normalMode: 'Normal Mode',
   standbyMode: 'Standby Mode',
   softReboot: 'Soft Reboot',
-  sendCommand: 'Send Command',
-  history: 'Operation History',
+  sendCommand: 'Send',
+  history: 'History',
   clearHistory: 'Clear',
   dialog: {
     editTitle: 'Edit Server',
