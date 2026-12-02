@@ -17,13 +17,15 @@ interface Session {
   lastProgress: number
   lastPreviewLength: number
   lastPreviewTime: number
-  previewIntervalSamples: number
+  nextPreviewDelayMs: number
+  previewLineSamples: number
   inferredStart?: number
   inferredOffset?: number
   quietSamples: number
 }
 
-const PREVIEW_MIN_INTERVAL_MS = 1200
+const PREVIEW_MIN_INTERVAL_MS = 100
+const PREVIEW_ADAPTIVE_MULTIPLIER = 2.5
 
 let search: Float32Array = new Float32Array(0)
 let pendingScan = 0
@@ -133,15 +135,17 @@ function process(samples: Float32Array) {
       self.postMessage({ type: 'waiting' })
       process(remainder)
     } else {
-      // Throttle previews by line interval and wall-clock time to avoid O(N^2)
-      // full-frame re-decoding on every line while still updating smoothly.
+      // Decode at completed line boundaries and adapt the minimum interval to
+      // the previous decode duration so fast devices update line-by-line while
+      // slower devices back off automatically instead of dropping audio chunks.
       const now = Date.now()
       if (
-        session.length - session.lastPreviewLength >= session.previewIntervalSamples &&
-        (session.lastPreviewTime === 0 || now - session.lastPreviewTime >= PREVIEW_MIN_INTERVAL_MS)
+        session.length - session.lastPreviewLength >= session.previewLineSamples &&
+        (session.lastPreviewTime === 0 ||
+          now - session.lastPreviewTime >= session.nextPreviewDelayMs)
       ) {
         session.lastPreviewLength = session.length
-        session.lastPreviewTime = now
+        const startedAt = Date.now()
         try {
           const preview = decodeSstv(
             join(session.chunks, session.length),
@@ -150,11 +154,19 @@ function process(samples: Float32Array) {
             session.inferredStart,
             session.inferredOffset
           )
+          const elapsed = Math.max(0, Date.now() - startedAt)
+          session.lastPreviewTime = startedAt + elapsed
+          session.nextPreviewDelayMs = Math.max(
+            PREVIEW_MIN_INTERVAL_MS,
+            Math.round(elapsed * PREVIEW_ADAPTIVE_MULTIPLIER)
+          )
           if (session.inferredStart !== undefined)
             preview.warnings.push('未接收到图像头部，模式由行同步推测；缺失的顶部行数未知')
           postWorkerMessage({ type: 'preview', result: preview }, [preview.pixels.buffer])
         } catch {
           // A complete image line may not have arrived yet.
+          session.lastPreviewTime = Date.now()
+          session.nextPreviewDelayMs = PREVIEW_MIN_INTERVAL_MS
         }
       }
       scheduleIdleFinish()
@@ -175,7 +187,6 @@ function process(samples: Float32Array) {
   const mode = SSTV_MODES[modeId]
   const lineCount = mode.id.startsWith('robot') ? mode.height : mode.height / 2
   const target = Math.ceil((start + (lineCount * mode.lineDurationMs) / 1000 + 0.05) * sampleRate)
-  const previewIntervalLines = Math.max(4, Math.floor(lineCount / 32))
   session = {
     mode: mode.id,
     chunks: [search],
@@ -184,10 +195,8 @@ function process(samples: Float32Array) {
     lastProgress: -1,
     lastPreviewLength: 0,
     lastPreviewTime: 0,
-    previewIntervalSamples: Math.max(
-      1,
-      Math.ceil((sampleRate * mode.lineDurationMs * previewIntervalLines) / 1000)
-    ),
+    nextPreviewDelayMs: 0,
+    previewLineSamples: Math.max(1, Math.ceil((sampleRate * mode.lineDurationMs) / 1000)),
     inferredStart: inferred?.start,
     inferredOffset: inferred?.offset,
     quietSamples: 0

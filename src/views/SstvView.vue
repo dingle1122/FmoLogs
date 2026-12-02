@@ -49,8 +49,20 @@
           </div>
           <div ref="resultSection" class="result-section">
             <div class="image-wrap">
-              <img v-if="imageUrl" :src="imageUrl" :alt="t('sstv.decodedImageAlt')" />
-              <span v-else class="image-placeholder">{{ t('sstv.placeholder') }}</span>
+              <canvas
+                v-show="liveCanvasVisible"
+                ref="liveCanvasRef"
+                class="live-canvas"
+                :aria-label="t('sstv.decodedImageAlt')"
+              />
+              <img
+                v-if="!liveCanvasVisible && imageUrl"
+                :src="imageUrl"
+                :alt="t('sstv.decodedImageAlt')"
+              />
+              <span v-else-if="!liveCanvasVisible" class="image-placeholder">{{
+                t('sstv.placeholder')
+              }}</span>
               <span v-if="currentHistory" class="active-history-label">
                 {{ t('sstv.historyBadge') }}
                 <strong>{{ historyName(currentHistory) }}</strong>
@@ -329,6 +341,8 @@ const duration = ref(0)
 const sampleRate = ref(0)
 const samples = shallowRef<Float32Array>(new Float32Array())
 const imageUrl = ref('')
+const liveCanvasRef = ref<HTMLCanvasElement | null>(null)
+const liveCanvasVisible = ref(false)
 const result = shallowRef<DecodedImage | null>(null)
 const livePreview = ref(false)
 const busy = ref(false)
@@ -609,6 +623,7 @@ async function toggleLive() {
       else if (message.type === 'notice') liveStatus.value = message.message
       else if (message.type === 'started') {
         livePreview.value = true
+        liveCanvasVisible.value = false
         selectedHistoryId.value = null
         previewRenderId++
         revokePreviewObjectUrl()
@@ -616,15 +631,14 @@ async function toggleLive() {
         result.value = null
         resultFileName.value = inputSourceName.value
       } else if (message.type === 'preview') {
-        void displayPreview(message.result as DecodedImage, inputSourceName.value)
-          .then(() => {
-            if (run === liveGeneration) livePreview.value = true
-          })
-          .catch((err) => {
-            if (run === liveGeneration) {
-              error.value = err instanceof Error ? err.message : t('sstv.errors.previewFailed')
-            }
-          })
+        try {
+          renderLivePreview(message.result as DecodedImage, inputSourceName.value)
+          if (run === liveGeneration) livePreview.value = true
+        } catch (err) {
+          if (run === liveGeneration) {
+            error.value = err instanceof Error ? err.message : t('sstv.errors.previewFailed')
+          }
+        }
       } else if (message.type === 'result')
         void displayAndSave(message.result as DecodedImage, inputSourceName.value)
     }
@@ -1098,6 +1112,7 @@ async function downloadHistoryItems(selected: SstvHistoryEntry[]) {
 
 function showHistory(item: SstvHistoryEntry & { preview: string }) {
   livePreview.value = false
+  liveCanvasVisible.value = false
   selectedHistoryId.value = item.id ?? null
   previewRenderId++
   revokePreviewObjectUrl()
@@ -1121,6 +1136,7 @@ async function loadFile(event: Event) {
   const file = input.files?.[0]
   if (!file) return
   livePreview.value = false
+  liveCanvasVisible.value = false
   busy.value = true
   selectedHistoryId.value = null
   samples.value = new Float32Array()
@@ -1148,6 +1164,7 @@ async function loadFile(event: Event) {
 }
 
 async function decode() {
+  liveCanvasVisible.value = false
   selectedHistoryId.value = null
   busy.value = true
   error.value = ''
@@ -1187,6 +1204,24 @@ function getPreviewCanvas(
   return { canvas: previewCanvas, context: previewContext }
 }
 
+function renderLivePreview(decoded: DecodedImage, sourceName: string) {
+  selectedHistoryId.value = null
+  const canvas = liveCanvasRef.value
+  if (!canvas) throw new Error(t('sstv.errors.canvasCreateFailed'))
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error(t('sstv.errors.canvasCreateFailed'))
+  if (canvas.width !== decoded.width || canvas.height !== decoded.height) {
+    canvas.width = decoded.width
+    canvas.height = decoded.height
+  }
+  const image = context.createImageData(decoded.width, decoded.height)
+  image.data.set(decoded.pixels)
+  context.putImageData(image, 0, 0)
+  liveCanvasVisible.value = true
+  result.value = decoded
+  resultFileName.value = sourceName
+}
+
 async function displayPreview(decoded: DecodedImage, sourceName: string): Promise<Blob> {
   selectedHistoryId.value = null
   const renderId = ++previewRenderId
@@ -1206,6 +1241,7 @@ async function displayPreview(decoded: DecodedImage, sourceName: string): Promis
     const nextUrl = URL.createObjectURL(blob)
     revokePreviewObjectUrl()
     previewObjectUrl = nextUrl
+    liveCanvasVisible.value = false
     imageUrl.value = nextUrl
   }
   return blob
@@ -1240,6 +1276,7 @@ async function displayAndSave(decoded: DecodedImage, sourceName: string) {
 
 function clearResult() {
   livePreview.value = false
+  liveCanvasVisible.value = false
   selectedHistoryId.value = null
   previewRenderId++
   revokePreviewObjectUrl()
@@ -1249,16 +1286,28 @@ function clearResult() {
 }
 
 async function downloadImage() {
-  if (!imageUrl.value || exportBusy.value) return
+  if ((!imageUrl.value && !liveCanvasVisible.value) || exportBusy.value) return
   exportBusy.value = true
   try {
-    const response = await fetch(imageUrl.value)
-    if (!response.ok) throw new Error(t('sstv.errors.readImageFailed'))
+    let blob: Blob
+    if (liveCanvasVisible.value && liveCanvasRef.value) {
+      blob = await new Promise<Blob>((resolve, reject) =>
+        liveCanvasRef.value!.toBlob(
+          (value) =>
+            value ? resolve(value) : reject(new Error(t('sstv.errors.pngGenerateFailed'))),
+          'image/png'
+        )
+      )
+    } else {
+      const response = await fetch(imageUrl.value)
+      if (!response.ok) throw new Error(t('sstv.errors.readImageFailed'))
+      blob = await response.blob()
+    }
     const baseName = currentHistory.value
       ? historyName(currentHistory.value)
       : resultFileName.value.replace(/\.wav$/i, '')
     const filename = `${historyImageName(baseName, currentHistory.value?.createdAt ?? Date.now())}-${result.value?.mode ?? 'sstv'}.png`
-    const saved = await getPlatform().file.saveFile(filename, await response.blob(), 'image/png')
+    const saved = await getPlatform().file.saveFile(filename, blob, 'image/png')
     error.value = ''
     if (saved.platform !== 'web')
       await confirmDialog.show({
@@ -1571,7 +1620,8 @@ select.field {
   content: '';
 }
 
-.image-wrap img {
+.image-wrap img,
+.image-wrap .live-canvas {
   position: absolute;
   inset: 0;
   display: block;
