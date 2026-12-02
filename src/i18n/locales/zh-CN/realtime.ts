@@ -50,7 +50,12 @@ export const realtime = {
     importErrNotFoundAfterRefresh: '刷新后未找到已导入的信道',
     importErrSwitchFailed: '切换信道失败',
     importErrSwitchConfirmFailed: '切换信道确认失败',
-    importErrRetry: '导入失败，请重试'
+    importErrRetry: '导入失败，请重试',
+    prevFailed: '切换上一个信道失败',
+    nextFailed: '切换下一个信道失败',
+    refreshListFailed: '刷新信道列表失败',
+    switchFailed: '切换信道失败',
+    refreshInfoFailed: '刷新信道信息失败'
   },
   audio: {
     play: '播放音频',

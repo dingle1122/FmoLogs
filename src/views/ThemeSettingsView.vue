@@ -663,7 +663,7 @@ async function downloadSampleTheme() {
 async function downloadThemeGuide() {
   try {
     const result = await getPlatform().file.saveFile(
-      'FmoLogs-主题开发指南.md',
+      t('settings.theme.guideFileName'),
       THEME_DEVELOPMENT_GUIDE,
       'text/markdown;charset=utf-8'
     )

@@ -19,7 +19,7 @@ export const common = {
   },
   status: {
     loading: 'Loading...',
-    refreshing: 'Load...',
+    refreshing: 'Ref...',
     empty: 'No data',
     idle: 'Idle',
     connecting: 'Connecting...',

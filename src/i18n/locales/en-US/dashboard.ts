@@ -1,5 +1,5 @@
 export const dashboard = {
-  title: 'Dashboard',
+  title: 'Panel',
   hero: {
     doubleClickFullscreen: 'Double-click to toggle fullscreen',
     currentTime: 'Current time',

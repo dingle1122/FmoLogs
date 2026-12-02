@@ -118,7 +118,7 @@ export const settings = {
     followSystemInstall: '请按系统提示完成安装'
   },
   data: {
-    importFmoLogs: '导入FMO日志',
+    importFmoLogs: '导入通联日志',
     exportDb: '导出数据库文件',
     exportFmoZip: '导出分片压缩包',
     exportAdif: '导出ADIF',
@@ -148,6 +148,7 @@ export const settings = {
     copied: '已复制',
     downloadExample: '下载示例',
     downloadGuide: '下载开发文档',
+    guideFileName: 'FmoLogs-主题开发指南.md',
     activeBadge: '当前使用',
     updatedAt: '更新于 {time}',
     previewTitle: '主题预览',

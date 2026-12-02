@@ -7,7 +7,7 @@ export const misc: MessageSchema['misc'] = {
     checkUpdate: 'Check Updates',
     upToDate: 'Already up to date',
     desc1:
-      'FmoLogs is an FMO QSO log management tool supporting local log import, real-time remote sync, search and analytics.',
+      'FmoLogs is an amateur radio QSO log management tool supporting local log import, real-time remote sync, search and analytics.',
     desc2: 'All data is stored locally on your device and never uploaded to the cloud.',
     github: 'GitHub Repository',
     issues: 'Report Issues',
@@ -19,7 +19,7 @@ export const misc: MessageSchema['misc'] = {
     footerOpenSource: 'Open Source · Contributions Welcome'
   },
   friendLinks: {
-    title: 'Friend Links',
+    title: 'Links',
     empty: 'No links yet',
     dataSource: 'Source: ',
     loadFailed: 'Failed to load',

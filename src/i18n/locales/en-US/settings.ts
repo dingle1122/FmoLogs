@@ -121,7 +121,7 @@ export const settings: MessageSchema['settings'] = {
     followSystemInstall: 'Follow the system prompt to complete installation'
   },
   data: {
-    importFmoLogs: 'Import FMO Logs',
+    importFmoLogs: 'Import Logs',
     exportDb: 'Export DB (.db)',
     exportFmoZip: 'Export ZIP',
     exportAdif: 'Export ADIF',
@@ -151,6 +151,7 @@ export const settings: MessageSchema['settings'] = {
     copied: 'Copied',
     downloadExample: 'Get Sample',
     downloadGuide: 'Download Guide',
+    guideFileName: 'FmoLogs-Theme-Guide.md',
     activeBadge: 'Active',
     updatedAt: 'Updated {time}',
     previewTitle: 'Theme Preview',

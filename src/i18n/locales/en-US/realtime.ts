@@ -50,7 +50,12 @@ export const realtime = {
     importErrNotFoundAfterRefresh: 'Imported channel not found after refresh',
     importErrSwitchFailed: 'Failed to switch channel',
     importErrSwitchConfirmFailed: 'Channel switch verification failed',
-    importErrRetry: 'Import failed, please retry'
+    importErrRetry: 'Import failed, please retry',
+    prevFailed: 'Failed to switch to previous channel',
+    nextFailed: 'Failed to switch to next channel',
+    refreshListFailed: 'Failed to refresh channel list',
+    switchFailed: 'Failed to switch channel',
+    refreshInfoFailed: 'Failed to refresh channel info'
   },
   audio: {
     play: 'Play Audio',

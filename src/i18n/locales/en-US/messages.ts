@@ -1,7 +1,7 @@
 import type { MessageSchema } from '../../types'
 
 export const messages: MessageSchema['messages'] = {
-  title: 'Messages',
+  title: 'Chat',
   unread: 'Unread',
   send: 'Send Message',
   placeholder: 'Type a message...',

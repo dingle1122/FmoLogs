@@ -738,7 +738,11 @@ async function handleStationPrev() {
     }
   } catch (err) {
     console.error('切换上一个服务器失败:', err)
-    toast.error(err?.message ? `切换上一个信道失败: ${err.message}` : '切换上一个信道失败')
+    toast.error(
+      err?.message
+        ? `${t('realtime.station.prevFailed')}: ${err.message}`
+        : t('realtime.station.prevFailed')
+    )
   } finally {
     stationBusy.value = false
   }
@@ -760,7 +764,11 @@ async function handleStationNext() {
     }
   } catch (err) {
     console.error('切换下一个服务器失败:', err)
-    toast.error(err?.message ? `切换下一个信道失败: ${err.message}` : '切换下一个信道失败')
+    toast.error(
+      err?.message
+        ? `${t('realtime.station.nextFailed')}: ${err.message}`
+        : t('realtime.station.nextFailed')
+    )
   } finally {
     stationBusy.value = false
   }
@@ -811,7 +819,11 @@ async function fetchAllStations() {
     return mergedList
   } catch (e) {
     console.error('获取服务器列表失败:', e)
-    toast.error(e?.message ? `刷新信道列表失败: ${e.message}` : '刷新信道列表失败')
+    toast.error(
+      e?.message
+        ? `${t('realtime.station.refreshListFailed')}: ${e.message}`
+        : t('realtime.station.refreshListFailed')
+    )
     return null
   } finally {
     stationListLoading.value = false
@@ -1007,7 +1019,11 @@ async function handleStationSelect(uid) {
     }
   } catch (err) {
     console.error('设置当前服务器失败:', err)
-    toast.error(err?.message ? `切换信道失败: ${err.message}` : '切换信道失败')
+    toast.error(
+      err?.message
+        ? `${t('realtime.station.switchFailed')}: ${err.message}`
+        : t('realtime.station.switchFailed')
+    )
   } finally {
     stationBusy.value = false
   }
@@ -1839,7 +1855,11 @@ async function handleStationRefresh() {
     toast.success(t('common.app.stationRefreshed'))
   } catch (err) {
     console.error('刷新信道信息失败:', err)
-    toast.error(err?.message ? `刷新信道信息失败: ${err.message}` : '刷新信道信息失败')
+    toast.error(
+      err?.message
+        ? `${t('realtime.station.refreshInfoFailed')}: ${err.message}`
+        : t('realtime.station.refreshInfoFailed')
+    )
   } finally {
     stationBusy.value = false
   }
