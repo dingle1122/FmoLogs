@@ -110,7 +110,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   flex-shrink: 0;
   z-index: 100;
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(23.5rem, 1fr) auto;
+  grid-template-columns: minmax(0, max-content) minmax(25rem, 1fr) auto;
   align-items: center;
   column-gap: 1.25rem;
   padding: 0.75rem 1rem;
@@ -275,7 +275,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 
 .header-nav {
   display: flex;
-  gap: 2px;
+  gap: 5px;
   align-items: center;
   justify-self: flex-start;
   flex-shrink: 0;
@@ -283,13 +283,13 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 
 .nav-tab {
   position: relative;
-  flex: 0 0 5.75rem;
-  width: 5.75rem;
+  flex: 0 0 6rem;
+  width: 6rem;
   box-sizing: border-box;
   background: none;
   border: none;
   border-radius: 0;
-  padding: 0.5rem 0.25rem;
+  padding: 0.5rem 0.75rem;
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-secondary);
