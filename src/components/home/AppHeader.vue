@@ -163,8 +163,9 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 
 .header-logo {
   display: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
   flex-shrink: 0;
   cursor: pointer;
   transition: opacity 0.2s;
@@ -177,7 +178,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 .header-divider {
   display: none;
   width: 1px;
-  height: 20px;
+  height: 22px;
   background: var(--border-light);
   flex-shrink: 0;
 }
@@ -271,21 +272,19 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   gap: 0;
   align-items: center;
   justify-self: flex-start;
-  width: 100%;
-  min-width: 0;
+  flex-shrink: 0;
 }
 
 .nav-tab {
   position: relative;
-  flex: 0 1 6.5rem;
-  width: 6.5rem;
-  min-width: 4.5rem;
+  flex: 0 0 5.75rem;
+  width: 5.75rem;
   box-sizing: border-box;
   background: none;
   border: none;
   border-radius: 0;
-  padding: 0.5rem 0.4rem;
-  font-size: 0.95rem;
+  padding: 0.5rem 0.25rem;
+  font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
@@ -383,6 +382,12 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   }
 }
 
+@media (max-width: 1024px) {
+  .header {
+    column-gap: 0.75rem;
+  }
+}
+
 @media (max-width: 920px) {
   .header-title {
     display: none;
@@ -456,7 +461,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 
   .header-left {
     display: grid;
-    grid-template-columns: 28px 1px minmax(0, 1fr);
+    grid-template-columns: 32px 1px minmax(0, 1fr);
     column-gap: 0.5rem;
     align-items: center;
   }

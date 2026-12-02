@@ -29,7 +29,7 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
     expect(formatFreqMhz(145450000)).toBe('145.4500 MHz')
 
     setLocalePreference('en-US')
-    expect(t('nav.logs')).toBe('QSO Logs')
+    expect(t('nav.logs')).toBe('Logs')
     expect(formatRelativeTime(now - 180_000, now)).toBe('3m')
     expect(t('errors.ERR_WS_API_ERROR', { code: 403 })).toBe('Device returned error (code: 403)')
 
