@@ -41,8 +41,9 @@
         :key="route.path"
         :to="route.path"
         class="nav-tab"
+        :title="t(route.titleKey)"
       >
-        {{ t(route.titleKey) }}
+        <span class="nav-tab-label">{{ t(route.titleKey) }}</span>
         <span v-if="route.type === 'messages' && hasUnreadMessages" class="unread-badge"></span>
       </router-link>
     </nav>
@@ -270,15 +271,20 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   gap: 0;
   align-items: center;
   justify-self: flex-start;
+  width: 100%;
   min-width: 0;
 }
 
 .nav-tab {
   position: relative;
+  flex: 0 1 6.5rem;
+  width: 6.5rem;
+  min-width: 4.5rem;
+  box-sizing: border-box;
   background: none;
   border: none;
   border-radius: 0;
-  padding: 0.5rem 1rem;
+  padding: 0.5rem 0.4rem;
   font-size: 0.95rem;
   font-weight: 500;
   color: var(--text-secondary);
@@ -286,7 +292,18 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   transition: color 0.2s;
   font-family: inherit;
   text-decoration: none;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.nav-tab-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (hover: hover) {

@@ -11,8 +11,8 @@
           <SvgIcon :name="route.icon" :size="20" />
         </div>
         <div class="menu-content">
-          <div class="menu-label">{{ t(route.titleKey) }}</div>
-          <div v-if="route.descKey" class="menu-desc">
+          <div class="menu-label" :title="t(route.titleKey)">{{ t(route.titleKey) }}</div>
+          <div v-if="route.descKey" class="menu-desc" :title="t(route.descKey)">
             {{ t(route.descKey) }}
           </div>
         </div>
@@ -50,6 +50,7 @@ const { moreNavRoutes } = useNavigation()
 .menu-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-auto-rows: 1fr;
   gap: 1rem;
 }
 
@@ -57,6 +58,7 @@ const { moreNavRoutes } = useNavigation()
   display: flex;
   align-items: center;
   gap: 1rem;
+  min-height: 84px;
   padding: 1rem 1.25rem;
   background: var(--bg-card);
   border: 1px solid var(--border-light);
@@ -91,6 +93,9 @@ const { moreNavRoutes } = useNavigation()
   font-size: 1rem;
   font-weight: 500;
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .menu-desc {
@@ -99,6 +104,14 @@ const { moreNavRoutes } = useNavigation()
   color: var(--text-tertiary);
   letter-spacing: 0.02em;
   line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+  max-height: 2.8em;
 }
 
 .menu-arrow {
@@ -133,6 +146,7 @@ const { moreNavRoutes } = useNavigation()
   }
 
   .menu-item {
+    min-height: 76px;
     padding: 0.875rem 1rem;
   }
 
