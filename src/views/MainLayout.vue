@@ -215,16 +215,17 @@
     <!-- 快捷导航弹框 -->
     <QuickNavModal :visible="showQuickNav" :db-loaded="dbLoaded" @close="showQuickNav = false" />
 
-    <!-- 底部导航栏（手机端显示） -->
+    <!-- 底部导航栏（手机端显示，仅图标保持简洁） -->
     <nav v-show="!isDashboardFullscreen" class="query-nav mobile-nav">
       <router-link
         v-for="item in primaryNavRoutes"
         :key="item.path"
         :to="item.path"
         class="nav-tab"
+        :title="t(item.titleKey)"
+        :aria-label="t(item.titleKey)"
       >
-        <SvgIcon :name="item.icon" :size="22" class="nav-icon" />
-        <span class="nav-label">{{ t(item.titleKey) }}</span>
+        <SvgIcon :name="item.icon" :size="24" class="nav-icon" />
         <span
           v-if="item.type === 'messages' && hasUnreadMessages"
           class="mobile-unread-badge"
@@ -1948,13 +1949,12 @@ provide('protocol', settings.protocol)
 .mobile-nav .nav-tab {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.1rem;
+  justify-content: center;
   background: none;
   border: none;
   border-radius: 0;
-  padding: 0.2rem 0.8rem;
+  padding: 0.55rem 1.1rem;
   font-size: 1rem;
   color: var(--text-tertiary);
   cursor: pointer;
@@ -2019,8 +2019,8 @@ provide('protocol', settings.protocol)
 
   .mobile-unread-badge {
     position: absolute;
-    top: 0.25rem;
-    right: calc(50% - 1.2rem);
+    top: 0.45rem;
+    right: calc(50% - 1rem);
     width: 7px;
     height: 7px;
     background: var(--brand-danger-strong);

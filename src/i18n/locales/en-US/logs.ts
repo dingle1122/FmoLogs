@@ -21,7 +21,7 @@ export const logs: MessageSchema['logs'] = {
     total: 'Total QSOs',
     today: 'Today QSOs',
     uniqueCallsigns: 'Callsigns',
-    peopleCount: '({count})',
+    peopleCount: '({count} op)',
     todayLogsAlt: 'Today logs'
   },
   columns: {

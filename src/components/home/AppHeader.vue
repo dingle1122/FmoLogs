@@ -110,7 +110,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   flex-shrink: 0;
   z-index: 100;
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(23rem, 1fr) auto;
+  grid-template-columns: minmax(0, max-content) minmax(24.1rem, 1fr) auto;
   align-items: center;
   column-gap: 1.25rem;
   padding: 0.75rem 1rem;
@@ -275,7 +275,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 
 .header-nav {
   display: flex;
-  gap: 0;
+  gap: 0.35rem;
   align-items: center;
   justify-self: flex-start;
   flex-shrink: 0;
@@ -311,10 +311,29 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   white-space: nowrap;
 }
 
+.nav-tab::after {
+  content: '';
+  position: absolute;
+  bottom: -0.75rem;
+  left: 0.35rem;
+  right: 0.35rem;
+  height: 2px;
+  background: var(--border-primary);
+  opacity: 0.5;
+  border-radius: 1px 1px 0 0;
+  transition:
+    background-color 0.2s,
+    opacity 0.2s;
+}
+
 @media (hover: hover) {
   .nav-tab:hover:not(.disabled) {
     color: var(--component-header-nav-hover-text);
     background: none;
+  }
+
+  .nav-tab:hover:not(.disabled)::after {
+    opacity: 0.85;
   }
 }
 
@@ -323,14 +342,8 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
 }
 
 .nav-tab.router-link-active::after {
-  content: '';
-  position: absolute;
-  bottom: -0.75rem;
-  left: 0.5rem;
-  right: 0.5rem;
-  height: 2px;
   background: var(--component-header-nav-active-indicator);
-  border-radius: 1px 1px 0 0;
+  opacity: 1;
 }
 
 .nav-tab.disabled {
