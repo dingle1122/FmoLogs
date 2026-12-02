@@ -441,8 +441,9 @@ async function doPullRefresh() {
     // 重新启动定时同步
     fmoSync.startAutoSyncTask(getSyncAddresses)
 
-    // 重新查询数据
+    // 重新查询数据（重置分页，确保从第一页第一行开始查）
     if (dbLoaded.value) {
+      dataQuery.resetPagination()
       await executeQuery()
       await updateStats()
     }
@@ -623,8 +624,8 @@ _syncStore.setContext({
       dbCount.value = callsigns.length
     }
     if (syncedCount > 0) {
-      // 重置老朋友页面流式加载状态，确保同步后从第1页重新加载
-      dataQuery.oldFriendsPage.value = 1
+      // 重置分页状态，确保同步后从第1页重新加载
+      dataQuery.resetPagination()
       await executeQuery()
       // 更新顶部统计数据
       await updateStats()
@@ -1109,6 +1110,7 @@ async function handleRepairData() {
     dataQuery.oldFriendsResult.value = null
     dataQuery.searchKeyword.value = ''
     dataQuery.oldFriendsSearchKeyword.value = ''
+    dataQuery.resetPagination()
     executeQuery()
     if (result.removed > 0) {
       toast.success(

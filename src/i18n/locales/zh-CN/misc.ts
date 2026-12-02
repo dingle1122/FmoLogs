@@ -24,6 +24,9 @@ export const misc = {
     otherCategory: '其他'
   },
   moreDesc: {
+    logs: '查询、筛选与浏览全部通联日志',
+    oldFriends: '查看常通联友台、通联次数与最近记录',
+    messages: '收发站内消息与查看历史会话',
     dashboard: '查看实时发言、事件流与历史发言',
     top20: '查看通联统计排行',
     settings: 'FMO地址、播放与数据管理',

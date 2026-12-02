@@ -58,7 +58,8 @@ const { moreNavRoutes } = useNavigation()
   display: flex;
   align-items: center;
   gap: 1rem;
-  min-height: 84px;
+  box-sizing: border-box;
+  height: 96px;
   padding: 1rem 1.25rem;
   background: var(--bg-card);
   border: 1px solid var(--border-light);
@@ -92,6 +93,7 @@ const { moreNavRoutes } = useNavigation()
 .menu-label {
   font-size: 1rem;
   font-weight: 500;
+  line-height: 1.4;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -146,7 +148,7 @@ const { moreNavRoutes } = useNavigation()
   }
 
   .menu-item {
-    min-height: 76px;
+    height: 88px;
     padding: 0.875rem 1rem;
   }
 

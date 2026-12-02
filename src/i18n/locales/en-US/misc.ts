@@ -26,6 +26,9 @@ export const misc: MessageSchema['misc'] = {
     otherCategory: 'Other'
   },
   moreDesc: {
+    logs: 'Search, filter and browse all QSO logs',
+    oldFriends: 'View frequent contacts, QSO counts and recent history',
+    messages: 'Send, receive and manage station messages',
     dashboard: 'Live speaking, event feed and speaking history',
     top20: 'View QSO contact rankings',
     settings: 'FMO servers, audio playback and data management',

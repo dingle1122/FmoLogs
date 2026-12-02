@@ -25,7 +25,7 @@ export const NAV_REGISTRY: readonly NavRouteMeta[] = [
     id: 'logs',
     path: '/logs',
     titleKey: 'nav.logs',
-    descKey: 'logs.title',
+    descKey: 'misc.moreDesc.logs',
     type: 'logs',
     icon: 'logs',
     defaultVisible: true
@@ -34,7 +34,7 @@ export const NAV_REGISTRY: readonly NavRouteMeta[] = [
     id: 'oldFriends',
     path: '/old-friends',
     titleKey: 'nav.oldFriends',
-    descKey: 'nav.oldFriends',
+    descKey: 'misc.moreDesc.oldFriends',
     type: 'oldFriends',
     icon: 'oldFriends',
     defaultVisible: true
@@ -43,7 +43,7 @@ export const NAV_REGISTRY: readonly NavRouteMeta[] = [
     id: 'messages',
     path: '/messages',
     titleKey: 'nav.messages',
-    descKey: 'messages.title',
+    descKey: 'misc.moreDesc.messages',
     type: 'messages',
     icon: 'messages',
     defaultVisible: true
