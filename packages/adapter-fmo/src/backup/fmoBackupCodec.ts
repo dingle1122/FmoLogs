@@ -26,30 +26,43 @@ export type SqlJsLoader = () => Promise<SqlJsLike>
 const CREATE_FMO_QSO_TABLE_SQL =
   'CREATE TABLE qso_logs (logId INTEGER PRIMARY KEY,timestamp INTEGER,freqHz INTEGER,fromCallsign TEXT,fromGrid TEXT,toCallsign TEXT,toGrid TEXT,toComment TEXT,mode TEXT,relayName TEXT,relayAdmin TEXT)'
 
+const FORBIDDEN_COLUMN_NAMES = new Set(['__proto__', 'constructor', 'prototype'])
+
 export function encodeFmoSqliteDb(sql: SqlJsLike, records: StandardQsoRecord[]): Uint8Array {
   const db = new sql.Database()
   try {
     db.run(CREATE_FMO_QSO_TABLE_SQL)
     const sorted = [...records].sort((a, b) => a.timestamp - b.timestamp)
-    for (let i = 0; i < sorted.length; i++) {
-      const rec = sorted[i]!
-      db.run(
-        `INSERT INTO qso_logs (logId, timestamp, freqHz, fromCallsign, fromGrid, toCallsign, toGrid, toComment, mode, relayName, relayAdmin)
+    db.run('BEGIN TRANSACTION')
+    try {
+      for (let i = 0; i < sorted.length; i++) {
+        const rec = sorted[i]!
+        db.run(
+          `INSERT INTO qso_logs (logId, timestamp, freqHz, fromCallsign, fromGrid, toCallsign, toGrid, toComment, mode, relayName, relayAdmin)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          i + 1,
-          rec.timestamp,
-          toFmoRawFreq(rec.freqHz),
-          rec.fromCallsign,
-          rec.fromGrid,
-          rec.toCallsign,
-          rec.toGrid,
-          rec.comment,
-          rec.mode || 'FMO',
-          rec.relayName,
-          rec.relayAdmin
-        ]
-      )
+          [
+            i + 1,
+            rec.timestamp,
+            toFmoRawFreq(rec.freqHz),
+            rec.fromCallsign,
+            rec.fromGrid,
+            rec.toCallsign,
+            rec.toGrid,
+            rec.comment,
+            rec.mode || 'FMO',
+            rec.relayName,
+            rec.relayAdmin
+          ]
+        )
+      }
+      db.run('COMMIT')
+    } catch (err) {
+      try {
+        db.run('ROLLBACK')
+      } catch {
+        /* ignore */
+      }
+      throw err
     }
     return db.export()
   } finally {
@@ -69,9 +82,11 @@ export function decodeFmoSqliteDb(sql: SqlJsLike, dbBytes: Uint8Array): RawQsoIn
     const { columns, values } = query[0]!
     const out: RawQsoInput[] = []
     for (const row of values) {
-      const obj: FmoRawQsoRecord = {}
+      const obj = Object.create(null) as FmoRawQsoRecord
       for (let i = 0; i < columns.length; i++) {
-        obj[columns[i]!] = row[i]
+        const col = columns[i]!
+        if (FORBIDDEN_COLUMN_NAMES.has(col)) continue
+        obj[col] = row[i]
       }
       out.push(normalizeFmoRecord(obj))
     }

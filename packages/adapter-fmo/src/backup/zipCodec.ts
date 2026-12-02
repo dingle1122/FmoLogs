@@ -11,6 +11,14 @@ export interface ZipEntry {
   data: Uint8Array
 }
 
+export interface ExtractZipOptions {
+  maxEntryBytes?: number
+  maxTotalBytes?: number
+}
+
+export const DEFAULT_MAX_ZIP_ENTRY_BYTES = 100 * 1024 * 1024 // 100 MB
+export const DEFAULT_MAX_ZIP_TOTAL_BYTES = 256 * 1024 * 1024 // 256 MB
+
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256)
   for (let i = 0; i < 256; i++) {
@@ -55,12 +63,11 @@ function concatBytes(parts: Uint8Array[]): Uint8Array {
 }
 
 export function isZipBuffer(data: Uint8Array): boolean {
+  if (data.length < 4 || data[0] !== 0x50 || data[1] !== 0x4b) return false
+  const b2 = data[2]
+  const b3 = data[3]
   return (
-    data.length >= 4 &&
-    data[0] === 0x50 &&
-    data[1] === 0x4b &&
-    (data[2] === 0x03 || data[2] === 0x05) &&
-    (data[3] === 0x04 || data[3] === 0x06)
+    (b2 === 0x03 && b3 === 0x04) || (b2 === 0x05 && b3 === 0x06) || (b2 === 0x07 && b3 === 0x08)
   )
 }
 
@@ -134,13 +141,13 @@ export function createStoreZip(entries: ZipEntry[], date = new Date()): Uint8Arr
   return concatBytes([...localParts, ...centralParts, eocd])
 }
 
-async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
+async function inflateRawBytes(
+  compressed: Uint8Array,
+  maxBytes: number = DEFAULT_MAX_ZIP_ENTRY_BYTES
+): Promise<Uint8Array> {
   const DS = (globalThis as { DecompressionStream?: new (format: string) => any })
     .DecompressionStream
-  const Resp = (
-    globalThis as { Response?: new (body: any) => { arrayBuffer(): Promise<ArrayBuffer> } }
-  ).Response
-  if (!DS || !Resp) {
+  if (!DS) {
     throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method: ZIP_DEFLATE_METHOD })
   }
 
@@ -152,19 +159,48 @@ async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
   }
 
   const writer = stream.writable.getWriter()
-  const writePromise = writer
-    .write(compressed)
-    .then(() => writer.close())
-    .catch(() => {})
-  const readPromise = new Resp(stream.readable).arrayBuffer()
+  const reader = stream.readable.getReader()
+
+  const writePromise = (async () => {
+    try {
+      await writer.write(compressed)
+      await writer.close()
+    } catch {
+      /* handled by reader or abort */
+    }
+  })()
+
+  const chunks: Uint8Array[] = []
+  let totalRead = 0
 
   try {
-    const [arrayBuffer] = await Promise.all([readPromise, writePromise])
-    return new Uint8Array(arrayBuffer)
-  } catch {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (value) {
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value)
+        totalRead += chunk.byteLength
+        if (totalRead > maxBytes) {
+          await reader.cancel().catch(() => {})
+          await writer.abort().catch(() => {})
+          throw new CoreError('ERR_ZIP_INVALID')
+        }
+        chunks.push(chunk)
+      }
+    }
+    await writePromise
+    return concatBytes(chunks)
+  } catch (err) {
+    await reader.cancel().catch(() => {})
     await writer.abort().catch(() => {})
+    if (err instanceof CoreError) throw err
     throw new CoreError('ERR_ZIP_INVALID')
   } finally {
+    try {
+      reader.releaseLock()
+    } catch {
+      /* ignore */
+    }
     try {
       writer.releaseLock()
     } catch {
@@ -173,21 +209,32 @@ async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
   }
 }
 
-/**
- * 解析 ZIP 中的全部文件条目（支持 STORE=0 与 DEFLATE=8）。
- */
-export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[]> {
-  const decoder = new TextDecoder('utf-8')
-  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength)
-
-  let eocdOffset = -1
+function findEocdOffset(zipBytes: Uint8Array, view: DataView): number {
   const minOffset = Math.max(0, zipBytes.length - 65557)
   for (let i = zipBytes.length - 22; i >= minOffset; i--) {
     if (view.getUint32(i, true) === ZIP_EOCD_SIGNATURE) {
-      eocdOffset = i
-      break
+      const commentLen = view.getUint16(i + 20, true)
+      if (i + 22 + commentLen === zipBytes.length) {
+        return i
+      }
     }
   }
+  return -1
+}
+
+/**
+ * 解析 ZIP 中的全部文件条目（支持 STORE=0 与 DEFLATE=8）。
+ */
+export async function extractZipEntries(
+  zipBytes: Uint8Array,
+  options: ExtractZipOptions = {}
+): Promise<ZipEntry[]> {
+  const maxEntryBytes = options.maxEntryBytes ?? DEFAULT_MAX_ZIP_ENTRY_BYTES
+  const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_ZIP_TOTAL_BYTES
+  const decoder = new TextDecoder('utf-8')
+  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength)
+
+  const eocdOffset = findEocdOffset(zipBytes, view)
   if (eocdOffset === -1) {
     throw new CoreError('ERR_ZIP_INVALID')
   }
@@ -195,6 +242,7 @@ export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[
   const entryCount = view.getUint16(eocdOffset + 10, true)
   let centralOffset = view.getUint32(eocdOffset + 16, true)
   const entries: ZipEntry[] = []
+  let totalUncompressed = 0
 
   for (let i = 0; i < entryCount; i++) {
     if (centralOffset + 46 > zipBytes.length) {
@@ -204,7 +252,9 @@ export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[
       throw new CoreError('ERR_ZIP_INVALID')
     }
     const method = view.getUint16(centralOffset + 10, true)
+    const expectedCrc32 = view.getUint32(centralOffset + 16, true)
     const compressedSize = view.getUint32(centralOffset + 20, true)
+    const uncompressedSize = view.getUint32(centralOffset + 24, true)
     const nameLen = view.getUint16(centralOffset + 28, true)
     const extraLen = view.getUint16(centralOffset + 30, true)
     const commentLen = view.getUint16(centralOffset + 32, true)
@@ -221,6 +271,10 @@ export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[
       throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method, name })
     }
 
+    if (uncompressedSize > maxEntryBytes || totalUncompressed + uncompressedSize > maxTotalBytes) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
+
     if (localHeaderOffset + 30 > zipBytes.length) {
       throw new CoreError('ERR_ZIP_INVALID')
     }
@@ -234,7 +288,17 @@ export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[
       throw new CoreError('ERR_ZIP_INVALID')
     }
     const rawSlice = zipBytes.slice(dataStart, dataStart + compressedSize)
-    const data = method === ZIP_DEFLATE_METHOD ? await inflateRawBytes(rawSlice) : rawSlice
+    const entryBudget = Math.min(maxEntryBytes, maxTotalBytes - totalUncompressed)
+    const data =
+      method === ZIP_DEFLATE_METHOD ? await inflateRawBytes(rawSlice, entryBudget) : rawSlice
+
+    if (data.length !== uncompressedSize || crc32(data) !== expectedCrc32) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
+    totalUncompressed += data.length
+    if (totalUncompressed > maxTotalBytes) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
 
     entries.push({ name, data })
   }
@@ -245,19 +309,13 @@ export async function extractZipEntries(zipBytes: Uint8Array): Promise<ZipEntry[
 /**
  * 解析无压缩（STORE）ZIP 中的全部文件条目。
  */
-export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
+export function extractStoreZip(zipBytes: Uint8Array, options: ExtractZipOptions = {}): ZipEntry[] {
+  const maxEntryBytes = options.maxEntryBytes ?? DEFAULT_MAX_ZIP_ENTRY_BYTES
+  const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_ZIP_TOTAL_BYTES
   const decoder = new TextDecoder('utf-8')
   const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength)
 
-  // 从末尾向前查找 EOCD
-  let eocdOffset = -1
-  const minOffset = Math.max(0, zipBytes.length - 65557)
-  for (let i = zipBytes.length - 22; i >= minOffset; i--) {
-    if (view.getUint32(i, true) === ZIP_EOCD_SIGNATURE) {
-      eocdOffset = i
-      break
-    }
-  }
+  const eocdOffset = findEocdOffset(zipBytes, view)
   if (eocdOffset === -1) {
     throw new CoreError('ERR_ZIP_INVALID')
   }
@@ -265,6 +323,7 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
   const entryCount = view.getUint16(eocdOffset + 10, true)
   let centralOffset = view.getUint32(eocdOffset + 16, true)
   const entries: ZipEntry[] = []
+  let totalUncompressed = 0
 
   for (let i = 0; i < entryCount; i++) {
     if (centralOffset + 46 > zipBytes.length) {
@@ -274,7 +333,9 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
       throw new CoreError('ERR_ZIP_INVALID')
     }
     const method = view.getUint16(centralOffset + 10, true)
+    const expectedCrc32 = view.getUint32(centralOffset + 16, true)
     const compressedSize = view.getUint32(centralOffset + 20, true)
+    const uncompressedSize = view.getUint32(centralOffset + 24, true)
     const nameLen = view.getUint16(centralOffset + 28, true)
     const extraLen = view.getUint16(centralOffset + 30, true)
     const commentLen = view.getUint16(centralOffset + 32, true)
@@ -291,6 +352,10 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
       throw new CoreError('ERR_ZIP_UNSUPPORTED_METHOD', { method, name })
     }
 
+    if (uncompressedSize > maxEntryBytes || totalUncompressed + uncompressedSize > maxTotalBytes) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
+
     if (localHeaderOffset + 30 > zipBytes.length) {
       throw new CoreError('ERR_ZIP_INVALID')
     }
@@ -304,6 +369,14 @@ export function extractStoreZip(zipBytes: Uint8Array): ZipEntry[] {
       throw new CoreError('ERR_ZIP_INVALID')
     }
     const data = zipBytes.slice(dataStart, dataStart + compressedSize)
+
+    if (data.length !== uncompressedSize || crc32(data) !== expectedCrc32) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
+    totalUncompressed += data.length
+    if (totalUncompressed > maxTotalBytes) {
+      throw new CoreError('ERR_ZIP_INVALID')
+    }
 
     entries.push({ name, data })
   }

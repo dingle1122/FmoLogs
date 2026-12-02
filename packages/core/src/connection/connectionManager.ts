@@ -9,10 +9,34 @@ interface ManagedClientEntry {
   unsubscribeState: () => void
 }
 
+const NON_CONNECTION_CONFIG_KEYS = new Set(['userInfo', 'numId', 'callsign'])
+
+function stableSerialize(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map(stableSerialize)
+  const obj = value as Record<string, unknown>
+  const sorted: Record<string, unknown> = {}
+  for (const key of Object.keys(obj).sort()) {
+    if (obj[key] !== undefined) {
+      sorted[key] = stableSerialize(obj[key])
+    }
+  }
+  return sorted
+}
+
 function buildConfigSignature(source: SourceConfig): string {
   const cfg = source.config ?? {}
-  const connectionCfg =
-    typeof cfg.host === 'string' ? { host: cfg.host, protocol: cfg.protocol ?? 'ws' } : cfg
+  const connectionCfg: Record<string, unknown> = {}
+  for (const key of Object.keys(cfg).sort()) {
+    if (NON_CONNECTION_CONFIG_KEYS.has(key)) continue
+    const val = cfg[key]
+    if (val !== undefined) {
+      connectionCfg[key] = stableSerialize(val)
+    }
+  }
+  if (typeof connectionCfg.host === 'string' && connectionCfg.protocol === undefined) {
+    connectionCfg.protocol = 'ws'
+  }
   return JSON.stringify({
     type: source.type,
     enabled: source.enabled,
@@ -26,12 +50,29 @@ function buildConfigSignature(source: SourceConfig): string {
  */
 export class SourceConnectionManager {
   private readonly pool = new Map<string, ManagedClientEntry>()
+  private readonly opQueueById = new Map<string, Promise<void>>()
 
   constructor(
     private readonly registry: PluginRegistry,
     private readonly events: CoreEventBus,
     private readonly hooks: EngineHostHooks
   ) {}
+
+  private runSerialized<T>(sourceId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.opQueueById.get(sourceId) ?? Promise.resolve()
+    const next = prev.then(fn, fn)
+    const marker = next.then(
+      () => undefined,
+      () => undefined
+    )
+    this.opQueueById.set(sourceId, marker)
+    void marker.then(() => {
+      if (this.opQueueById.get(sourceId) === marker) {
+        this.opQueueById.delete(sourceId)
+      }
+    })
+    return next
+  }
 
   getClient(sourceId: string): ISourceClient | undefined {
     return this.pool.get(sourceId)?.client
@@ -65,8 +106,12 @@ export class SourceConnectionManager {
   }
 
   async ensureClient(source: SourceConfig): Promise<ISourceClient | null> {
+    return this.runSerialized(source.id, () => this.ensureClientUnlocked(source))
+  }
+
+  private async ensureClientUnlocked(source: SourceConfig): Promise<ISourceClient | null> {
     if (!source.enabled) {
-      await this.disposeClient(source.id)
+      await this.disposeClientUnlocked(source.id)
       return null
     }
 
@@ -77,7 +122,7 @@ export class SourceConnectionManager {
     }
 
     if (existing) {
-      await this.disposeClient(source.id)
+      await this.disposeClientUnlocked(source.id)
     }
 
     const factory = this.registry.getSourceClientFactory(source.type)
@@ -132,6 +177,10 @@ export class SourceConnectionManager {
   }
 
   async disposeClient(sourceId: string): Promise<void> {
+    return this.runSerialized(sourceId, () => this.disposeClientUnlocked(sourceId))
+  }
+
+  private async disposeClientUnlocked(sourceId: string): Promise<void> {
     const entry = this.pool.get(sourceId)
     if (!entry) return
     this.pool.delete(sourceId)

@@ -9,6 +9,7 @@ import { AudioStreamPlayer } from './audioPlayer'
 function mapWebStatus(text: string): AudioStatus {
   switch (text) {
     case '音频连接中...':
+    case '缓冲中...':
       return 'connecting'
     case '音频已连接':
       return 'connected'
@@ -47,15 +48,26 @@ export class WebAudioService implements IAudioService {
   private muteListeners = new Set<(muted: boolean) => void>()
   private lastVolumePercent = 100
   private muted = false
+  private hostMuted = false
   private pcmListeners = new Set<(chunk: AudioPcmChunk) => void>()
   private pcmGeneration = 0
   private pcmOffset = 0
+
+  private applyEffectiveVolume() {
+    if (!this.player) return
+    if (this.muted || this.hostMuted) {
+      this.player.setVolume(0)
+    } else {
+      this.player.setVolume(percentToGain(this.lastVolumePercent))
+    }
+  }
 
   async start(cfg: AudioStartConfig): Promise<void> {
     // 已有连接则先停
     await this.stop()
     this.lastVolumePercent = cfg.volumePercent ?? 100
     this.muted = !!cfg.muted
+    this.hostMuted = false
     this.player = new (AudioStreamPlayer as any)({ url: cfg.url })
     this.player.onStatus = (text: string) => {
       const s = mapWebStatus(text)
@@ -69,11 +81,7 @@ export class WebAudioService implements IAudioService {
     this.emitStatus('connecting')
     this.player.connect()
     // 应用初始音量 / 静音
-    if (this.muted) {
-      this.player.setVolume(0)
-    } else {
-      this.player.setVolume(percentToGain(this.lastVolumePercent))
-    }
+    this.applyEffectiveVolume()
   }
 
   private updatePcmCapture() {
@@ -111,25 +119,23 @@ export class WebAudioService implements IAudioService {
       /* ignore */
     }
     this.player = null
+    this.hostMuted = false
     this.emitStatus('disconnected')
   }
 
   async setVolume(percent: number): Promise<void> {
     this.lastVolumePercent = percent
-    if (this.muted) return
-    if (this.player) {
-      this.player.setVolume(percentToGain(percent))
-    }
+    this.applyEffectiveVolume()
   }
 
   async setMuted(muted: boolean): Promise<void> {
     this.muted = muted
-    if (!this.player) return
-    if (muted) {
-      this.player.setVolume(0)
-    } else {
-      this.player.setVolume(percentToGain(this.lastVolumePercent))
-    }
+    this.applyEffectiveVolume()
+  }
+
+  async setHostMuted(muted: boolean): Promise<void> {
+    this.hostMuted = muted
+    this.applyEffectiveVolume()
   }
 
   async resume(): Promise<void> {

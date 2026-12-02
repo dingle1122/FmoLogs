@@ -13,17 +13,20 @@ import androidx.core.app.NotificationCompat;
 public final class FmoSpeakerNotification {
     public static final String CHANNEL_ID = "fmo_contact_activity";
     public static final int NOTIFICATION_ID = 0x46_4D_4F_03;
-    private static String lastServer = "";
-    private static String lastCallsign = "";
-    private static String lastAddress = "";
+    private static final Object STATE_LOCK = new Object();
+    private static volatile String lastServer = "";
+    private static volatile String lastCallsign = "";
+    private static volatile String lastAddress = "";
     private static volatile boolean audioPlaying = false;
     private FmoSpeakerNotification() {}
     public static void show(Context ctx, String serverName, String callsign, String address) {
         if (ctx == null) return;
-        lastServer = serverName == null ? "" : serverName;
-        lastCallsign = callsign == null ? "" : callsign;
-        lastAddress = address == null ? "" : address;
-        if (audioPlaying) return;
+        synchronized (STATE_LOCK) {
+            lastServer = serverName == null ? "" : serverName;
+            lastCallsign = callsign == null ? "" : callsign;
+            lastAddress = address == null ? "" : address;
+            if (audioPlaying) return;
+        }
         ensureChannel(ctx);
         String sn = (serverName == null || serverName.isEmpty()) ? "FMO 通联动态" : serverName;
         String title = callsign == null || callsign.isEmpty() ? sn : sn + "：" + callsign;
@@ -43,11 +46,21 @@ public final class FmoSpeakerNotification {
         }
     }
     public static void restore(Context ctx) {
-        audioPlaying = false;
-        show(ctx, lastServer, lastCallsign, lastAddress);
+        String server;
+        String callsign;
+        String address;
+        synchronized (STATE_LOCK) {
+            audioPlaying = false;
+            server = lastServer;
+            callsign = lastCallsign;
+            address = lastAddress;
+        }
+        show(ctx, server, callsign, address);
     }
     public static void setAudioPlaying(Context ctx, boolean playing) {
-        audioPlaying = playing;
+        synchronized (STATE_LOCK) {
+            audioPlaying = playing;
+        }
         if (playing) cancel(ctx);
         else restore(ctx);
     }

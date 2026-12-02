@@ -218,12 +218,25 @@ async function loadGridAddresses() {
   }
 }
 
-watch(() => props.queryResult, loadGridAddresses, { immediate: true, deep: true })
+watch(() => props.queryResult, loadGridAddresses, { immediate: true })
 
 const resultSectionRef = ref(null)
 const loadMoreRef = ref(null)
 let observer = null
 let scrollRoot = null
+let scrollCheckTimer = null
+let rebindObserverTimer = null
+
+function clearTimers() {
+  if (scrollCheckTimer) {
+    clearTimeout(scrollCheckTimer)
+    scrollCheckTimer = null
+  }
+  if (rebindObserverTimer) {
+    clearTimeout(rebindObserverTimer)
+    rebindObserverTimer = null
+  }
+}
 
 function isMobile() {
   return window.innerWidth <= 760
@@ -251,7 +264,11 @@ function setupObserver() {
     )
     observer.observe(loadMoreRef.value)
   }
-  setTimeout(handleScrollLoad, 0)
+  if (scrollCheckTimer) clearTimeout(scrollCheckTimer)
+  scrollCheckTimer = setTimeout(() => {
+    scrollCheckTimer = null
+    handleScrollLoad()
+  }, 0)
 }
 
 function handleScrollLoad() {
@@ -264,6 +281,7 @@ function handleScrollLoad() {
 }
 
 function cleanupObserver() {
+  clearTimers()
   scrollRoot?.removeEventListener('scroll', handleScrollLoad)
   scrollRoot = null
   if (observer) {
@@ -294,7 +312,8 @@ watch(
   () => {
     // 数据变化后重新设置观察器
     cleanupObserver()
-    setTimeout(() => {
+    rebindObserverTimer = setTimeout(() => {
+      rebindObserverTimer = null
       if (isMobile() && loadMoreRef.value) {
         setupObserver()
       }

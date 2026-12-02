@@ -31,10 +31,14 @@ function readCborValue(bytes: Uint8Array, offset: number): [CborValue, number] {
   let length: number
 
   if (additional < 24) length = additional
-  else if (additional === 24) length = bytes[offset++]
-  else if (additional === 25) {
+  else if (additional === 24) {
+    if (offset + 1 > bytes.length) throw new Error('CBOR 数据不完整')
+    length = bytes[offset++]
+  } else if (additional === 25) {
+    if (offset + 2 > bytes.length) throw new Error('CBOR 数据不完整')
     length = (bytes[offset++] << 8) | bytes[offset++]
   } else if (additional === 26) {
+    if (offset + 4 > bytes.length) throw new Error('CBOR 数据不完整')
     length =
       bytes[offset++] * 0x1000000 +
       (bytes[offset++] << 16) +

@@ -41,6 +41,7 @@ export interface IQsoStorage extends IPipelineStoragePort {
   getMeta<T = unknown>(key: string): Promise<T | undefined>
   setMeta<T = unknown>(key: string, value: T): Promise<void>
   deleteMeta(key: string): Promise<void>
+  acquireLease?(key: string, ownerId: string, ttlMs: number, nowMs: number): Promise<boolean>
 
   // === lifecycle ===
   close(): Promise<void>

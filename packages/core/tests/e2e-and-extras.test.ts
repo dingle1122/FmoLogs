@@ -218,7 +218,8 @@ describe('端到端真实 IDB 迁移、Dexie 高级查询、SpeakingWindowTracke
       timestamp: t0 + 1_800_000
     })
 
-    expect(tracker.getCurrent('src-1')?.callsign).toBe('BG5AAA')
+    expect(tracker.getCurrent('src-1', t0 + 1_800_000)?.callsign).toBe('BG5AAA')
+    expect(tracker.getCurrent('src-1', t0 + 1_800_000 + 3_600_001)).toBeNull()
     expect(tracker.getHistory('src-1', t0 + 1_800_000).map((i) => i.callsign)).toEqual([
       'BG5AAA',
       'BD4CCC'

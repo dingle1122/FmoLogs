@@ -12,19 +12,43 @@ export function parseAdifDateTime(qsoDate?: string, timeOn?: string): number {
   if (!qsoDate || !timeOn) return 0
   const cleanDate = qsoDate.trim()
   const cleanTime = timeOn.trim()
-  if (cleanDate.length < 8 || cleanTime.length < 4) return 0
+  if (!/^\d{8}$/.test(cleanDate) || !/^\d{4}(\d{2})?$/.test(cleanTime)) return 0
 
   const year = parseInt(cleanDate.substring(0, 4), 10)
-  const month = parseInt(cleanDate.substring(4, 6), 10) - 1
+  const month = parseInt(cleanDate.substring(4, 6), 10)
   const day = parseInt(cleanDate.substring(6, 8), 10)
   const hour = parseInt(cleanTime.substring(0, 2), 10)
   const minute = parseInt(cleanTime.substring(2, 4), 10)
-  const second = cleanTime.length >= 6 ? parseInt(cleanTime.substring(4, 6), 10) : 0
+  const second = cleanTime.length === 6 ? parseInt(cleanTime.substring(4, 6), 10) : 0
 
-  if ([year, month, day, hour, minute, second].some((n) => Number.isNaN(n))) {
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59 ||
+    second < 0 ||
+    second > 59
+  ) {
     return 0
   }
-  return Math.floor(Date.UTC(year, month, day, hour, minute, second) / 1000)
+
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second)
+  const check = new Date(ms)
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day ||
+    check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute ||
+    check.getUTCSeconds() !== second
+  ) {
+    return 0
+  }
+  return Math.floor(ms / 1000)
 }
 
 export function getBandFromFreqHz(freqHz: number | null): string {

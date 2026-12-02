@@ -82,7 +82,9 @@
             <span class="rank">{{ index + 1 }}</span>
             <span class="name"
               >{{ item.relayName || '-'
-              }}<span class="relay-admin">（{{ item.relayAdmin }}）</span></span
+              }}<span v-if="item.relayAdmin?.trim()" class="relay-admin"
+                >（{{ item.relayAdmin }}）</span
+              ></span
             >
             <span class="count"
               ><strong>{{ item.count }}</strong></span
@@ -145,7 +147,7 @@ async function loadGridAddresses(result) {
   }
 }
 
-watch(() => props.top20Result, loadGridAddresses, { immediate: true, deep: true })
+watch(() => props.top20Result, loadGridAddresses, { immediate: true })
 </script>
 
 <style scoped>

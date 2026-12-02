@@ -247,13 +247,14 @@ export class QsoEngine {
       }
     }
 
+    const targetRevision = this.revision
     const records = await this.storage.queryAllForExport(filter)
-    if (isUnfiltered) {
-      return this.statsTracker.rebuild(records, this.revision, nowSeconds)
+    if (isUnfiltered && targetRevision === this.revision) {
+      return this.statsTracker.rebuild(records, targetRevision, nowSeconds)
     }
 
     const scopedTracker = new IncrementalStatsTracker()
-    return scopedTracker.rebuild(records, this.revision, nowSeconds)
+    return scopedTracker.rebuild(records, targetRevision, nowSeconds)
   }
 
   // === Import / Export Services ===

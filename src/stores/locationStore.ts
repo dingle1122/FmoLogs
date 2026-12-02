@@ -149,8 +149,9 @@ export const useLocationStore = defineStore('location', () => {
   // ========== actions ==========
 
   /** 从持久化存储恢复状态，并自动处理权限与GPS */
-  async function init() {
+  async function init(options: { requestPermissions?: boolean } = {}) {
     isTearingDown = false
+    const isColdStart = !_initCalled
     if (!_initCalled) {
       _initCalled = true
 
@@ -177,29 +178,39 @@ export const useLocationStore = defineStore('location', () => {
         intervalSeconds.value = validOption.value
       }
 
-      // 如果之前开启了，冷启动自动恢复上报
+      // 如果之前开启了，冷启动静默检查权限并恢复上报（不主动弹窗）
       if (enabled.value) {
         const settingsStore = useSettingsStore()
         // FMO 地址可能尚未加载（IndexedDB 异步），等待就绪后再启动
         if (settingsStore.fmoAddress) {
           await checkPermission()
-          if (permissionGranted.value) {
+          if (enabled.value && permissionGranted.value) {
             await startReporting()
           }
         } else {
           const unwatch = watch(
-            () => settingsStore.fmoAddress,
-            async (addr) => {
-              if (!addr || !enabled.value || isReporting.value) return
+            [() => settingsStore.fmoAddress, () => enabled.value],
+            async ([addr, isEnabled]) => {
+              if (!isEnabled || isReporting.value) {
+                unwatch()
+                return
+              }
+              if (!addr) return
+              unwatch()
               await checkPermission()
-              if (permissionGranted.value) {
+              if (enabled.value && !isReporting.value && permissionGranted.value) {
                 await startReporting()
               }
-              unwatch()
             }
           )
         }
       }
+    }
+
+    // 冷启动仅做静默初始化与恢复，绝不在冷启动主动弹窗请求权限
+    if (isColdStart && !options.requestPermissions) {
+      await checkPermission()
+      return
     }
 
     // 以下每次进入自动定位页面都执行
@@ -524,11 +535,10 @@ export const useLocationStore = defineStore('location', () => {
         }),
         intervalSeconds.value
       )
+      isReporting.value = true
     } catch (e) {
       console.warn('[locationStore] 启动前台服务失败:', e)
     }
-
-    isReporting.value = true
   }
 
   /** 停止定时上报 */

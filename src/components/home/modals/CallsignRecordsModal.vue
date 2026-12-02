@@ -68,7 +68,7 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, reactive } from 'vue'
+import { ref, watch, nextTick, reactive, onUnmounted } from 'vue'
 import { t } from '@/i18n'
 import { formatTimestamp, formatFreqHz, isTodayContact } from '../constants'
 import { gridToAddress } from '@/platform/gridService'
@@ -141,19 +141,36 @@ function scrollToHighlight() {
   el.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
+let scrollHighlightTimer = null
+
+function clearScrollHighlightTimer() {
+  if (scrollHighlightTimer) {
+    clearTimeout(scrollHighlightTimer)
+    scrollHighlightTimer = null
+  }
+}
+
+onUnmounted(() => {
+  clearScrollHighlightTimer()
+})
+
 watch(
   () => [props.visible, props.records],
   ([newVisible, newRecords]) => {
+    clearScrollHighlightTimer()
     if (newVisible && newRecords) {
       loadGridAddresses(newRecords)
     }
     if (newVisible && props.highlightTimestamp) {
       nextTick(() => {
-        setTimeout(scrollToHighlight, 100)
+        clearScrollHighlightTimer()
+        scrollHighlightTimer = setTimeout(() => {
+          scrollHighlightTimer = null
+          scrollToHighlight()
+        }, 100)
       })
     }
-  },
-  { deep: true }
+  }
 )
 </script>
 

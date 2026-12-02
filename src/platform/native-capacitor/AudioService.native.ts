@@ -49,10 +49,12 @@ function mapNativeStatus(raw: string): AudioStatus {
 export class NativeAudioService implements IAudioService {
   private statusListeners = new Set<(s: AudioStatus) => void>()
   private muteListeners = new Set<(muted: boolean) => void>()
+  private pcmListeners = new Set<(chunk: AudioPcmChunk) => void>()
   private statusHandle: { remove: () => Promise<void> } | null = null
   private muteHandle: { remove: () => Promise<void> } | null = null
+  private pcmHandle: { remove: () => Promise<void> } | null = null
+  private pcmStartPromise: Promise<void> | null = null
   private listenersInstalled = false
-  private pcmSubscribed = false
 
   private installListeners() {
     if (this.listenersInstalled) return
@@ -132,41 +134,83 @@ export class NativeAudioService implements IAudioService {
     return () => this.muteListeners.delete(cb)
   }
 
-  async onPcmChunk(cb: (chunk: AudioPcmChunk) => void): Promise<() => Promise<void>> {
-    if (this.pcmSubscribed) throw new Error('实时音频已被订阅')
-    this.pcmSubscribed = true
-    let handle: { remove: () => Promise<void> } | null = null
-    try {
-      handle = await FmoAudio.addListener('pcm', (payload: any) => {
-        try {
-          const bytes = atob(payload.data)
-          const samples = new Int16Array(Math.floor(bytes.length / 2))
-          for (let i = 0; i < samples.length; i++) {
-            const value = bytes.charCodeAt(i * 2) | (bytes.charCodeAt(i * 2 + 1) << 8)
-            samples[i] = value >= 32768 ? value - 65536 : value
+  private async ensurePcmCaptureStarted(): Promise<void> {
+    if (this.pcmHandle) return
+    if (this.pcmStartPromise) return this.pcmStartPromise
+
+    this.pcmStartPromise = (async () => {
+      let handle: { remove: () => Promise<void> } | null = null
+      try {
+        handle = await FmoAudio.addListener('pcm', (payload: any) => {
+          try {
+            const bytes = atob(payload.data)
+            const samples = new Int16Array(Math.floor(bytes.length / 2))
+            for (let i = 0; i < samples.length; i++) {
+              const value = bytes.charCodeAt(i * 2) | (bytes.charCodeAt(i * 2 + 1) << 8)
+              samples[i] = value >= 32768 ? value - 65536 : value
+            }
+            const chunk: AudioPcmChunk = {
+              samples,
+              sampleRate: payload.sampleRate,
+              generation: payload.generation,
+              sampleOffset: payload.sampleOffset
+            }
+            for (const listener of this.pcmListeners) {
+              try {
+                listener(chunk)
+              } catch (err) {
+                console.warn('[Audio] PCM listener error', err)
+              }
+            }
+          } catch (err) {
+            console.warn('[Audio] PCM listener error', err)
           }
-          cb({
-            samples,
-            sampleRate: payload.sampleRate,
-            generation: payload.generation,
-            sampleOffset: payload.sampleOffset
-          })
-        } catch (err) {
-          console.warn('[Audio] PCM listener error', err)
+        })
+        await FmoAudio.setPcmCaptureEnabled({ enabled: true })
+        this.pcmHandle = handle
+        if (this.pcmListeners.size === 0) {
+          await this.stopPcmCaptureIfIdle()
         }
-      })
-      await FmoAudio.setPcmCaptureEnabled({ enabled: true })
+      } catch (err) {
+        if (handle) {
+          await handle.remove().catch(() => {})
+        }
+        throw err
+      } finally {
+        this.pcmStartPromise = null
+      }
+    })()
+
+    return this.pcmStartPromise
+  }
+
+  private async stopPcmCaptureIfIdle(): Promise<void> {
+    if (this.pcmListeners.size > 0) return
+    const handle = this.pcmHandle
+    this.pcmHandle = null
+    try {
+      await FmoAudio.setPcmCaptureEnabled({ enabled: false })
+    } finally {
+      await handle?.remove().catch(() => {})
+    }
+  }
+
+  async onPcmChunk(cb: (chunk: AudioPcmChunk) => void): Promise<() => Promise<void>> {
+    this.pcmListeners.add(cb)
+    try {
+      await this.ensurePcmCaptureStarted()
     } catch (err) {
-      this.pcmSubscribed = false
-      if (handle) await handle.remove()
+      this.pcmListeners.delete(cb)
       throw err
     }
+
+    let unsubscribed = false
     return async () => {
-      try {
-        await FmoAudio.setPcmCaptureEnabled({ enabled: false })
-      } finally {
-        this.pcmSubscribed = false
-        await handle?.remove()
+      if (unsubscribed) return
+      unsubscribed = true
+      this.pcmListeners.delete(cb)
+      if (this.pcmListeners.size === 0) {
+        await this.stopPcmCaptureIfIdle()
       }
     }
   }

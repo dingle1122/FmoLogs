@@ -23,6 +23,7 @@ export class WebGridService implements IGridService {
   private dbInstance: IDBDatabase | null = null
   private dbPromise: Promise<IDBDatabase> | null = null
   private memoryCache = new Map<string, MemEntry>()
+  private cleanupTimer: ReturnType<typeof setInterval> | null = null
   private gridLocks = new Map<string, Promise<void>>()
   private rateLimiter = {
     promise: Promise.resolve() as Promise<void>,
@@ -30,8 +31,17 @@ export class WebGridService implements IGridService {
     minInterval: 600
   }
 
-  constructor() {
-    setInterval(() => this.cleanupMemoryCache(), MEMORY_CACHE_CLEANUP_INTERVAL)
+  private ensureCleanupTimer() {
+    if (this.cleanupTimer) return
+    this.cleanupTimer = setInterval(() => this.cleanupMemoryCache(), MEMORY_CACHE_CLEANUP_INTERVAL)
+    if (typeof (this.cleanupTimer as { unref?: () => void }).unref === 'function') {
+      ;(this.cleanupTimer as { unref?: () => void }).unref?.()
+    }
+  }
+
+  private setMemoryCache(grid: string, data: Omit<GridAddress, 'grid'>) {
+    this.memoryCache.set(grid, { data, timestamp: Date.now() })
+    this.ensureCleanupTimer()
   }
 
   private cleanupMemoryCache() {
@@ -41,6 +51,27 @@ export class WebGridService implements IGridService {
         this.memoryCache.delete(key)
       }
     }
+    if (this.memoryCache.size === 0 && this.cleanupTimer) {
+      clearInterval(this.cleanupTimer)
+      this.cleanupTimer = null
+    }
+  }
+
+  dispose() {
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer)
+      this.cleanupTimer = null
+    }
+    this.memoryCache.clear()
+    if (this.dbInstance) {
+      try {
+        this.dbInstance.close()
+      } catch {
+        // ignore
+      }
+      this.dbInstance = null
+    }
+    this.dbPromise = null
   }
 
   private async acquireGridLock(grid: string): Promise<() => void> {
@@ -150,7 +181,7 @@ export class WebGridService implements IGridService {
       try {
         const cached = await this.getCached(normalizedGrid)
         if (cached) {
-          this.memoryCache.set(normalizedGrid, { data: cached, timestamp: Date.now() })
+          this.setMemoryCache(normalizedGrid, cached)
           return { grid: normalizedGrid, ...cached }
         }
       } catch (err) {
@@ -192,7 +223,7 @@ export class WebGridService implements IGridService {
       console.log(`[WebGridService] resolved ${normalizedGrid}`)
 
       // 7. 写缓存
-      this.memoryCache.set(normalizedGrid, { data: result.data, timestamp: Date.now() })
+      this.setMemoryCache(normalizedGrid, result.data)
       try {
         await this.saveCached(normalizedGrid, result.data)
       } catch (err) {

@@ -11,8 +11,22 @@ export interface SyncSourceOptions {
   nowMs?: number
 }
 
+interface PendingFullSync {
+  source: SourceConfig
+  options: SyncSourceOptions
+  promise: Promise<IngestBatchResult>
+  resolve: (res: IngestBatchResult) => void
+  reject: (err: unknown) => void
+}
+
+interface InFlightSync {
+  fullSync: boolean
+  promise: Promise<IngestBatchResult>
+  pendingFullSync?: PendingFullSync
+}
+
 export class SyncOrchestrator {
-  private readonly inFlight = new Map<string, Promise<IngestBatchResult>>()
+  private readonly inFlight = new Map<string, InFlightSync>()
 
   constructor(
     private readonly storage: IQsoStorage,
@@ -32,14 +46,66 @@ export class SyncOrchestrator {
   ): Promise<IngestBatchResult> {
     const existing = this.inFlight.get(source.id)
     if (existing) {
-      return existing
+      if (options.fullSync && !existing.fullSync) {
+        if (existing.pendingFullSync) {
+          existing.pendingFullSync.source = source
+          existing.pendingFullSync.options = { ...options, fullSync: true }
+          return existing.pendingFullSync.promise
+        }
+        let resolve!: (res: IngestBatchResult) => void
+        let reject!: (err: unknown) => void
+        const promise = new Promise<IngestBatchResult>((res, rej) => {
+          resolve = res
+          reject = rej
+        })
+        existing.pendingFullSync = {
+          source,
+          options: { ...options, fullSync: true },
+          promise,
+          resolve,
+          reject
+        }
+        return promise
+      }
+      return existing.promise
     }
 
-    const task = this.executeSync(source, options).finally(() => {
-      this.inFlight.delete(source.id)
-    })
-    this.inFlight.set(source.id, task)
-    return task
+    return this.startSync(source, options).promise
+  }
+
+  private startSync(source: SourceConfig, options: SyncSourceOptions): InFlightSync {
+    const entry: InFlightSync = {
+      fullSync: Boolean(options.fullSync),
+      promise: null as unknown as Promise<IngestBatchResult>
+    }
+
+    const cleanupAndChain = () => {
+      const pending = entry.pendingFullSync
+      if (pending) {
+        entry.pendingFullSync = undefined
+        const nextEntry = this.startSync(pending.source, {
+          ...pending.options,
+          fullSync: true
+        })
+        nextEntry.promise.then(pending.resolve, pending.reject)
+      } else if (this.inFlight.get(source.id) === entry) {
+        this.inFlight.delete(source.id)
+      }
+    }
+
+    entry.promise = this.executeSync(source, options).then(
+      (res) => {
+        cleanupAndChain()
+        return res
+      },
+      (err) => {
+        cleanupAndChain()
+        throw err
+      }
+    )
+
+    this.inFlight.set(source.id, entry)
+    return entry
   }
 
   private async executeSync(
@@ -54,6 +120,9 @@ export class SyncOrchestrator {
     })
 
     try {
+      if (!source.enabled) {
+        throw new CoreError('ERR_SOURCE_DISABLED', { sourceId: source.id })
+      }
       const client = await this.connectionManager.ensureClient(source)
       if (!client) {
         throw new CoreError('ERR_PLUGIN_NOT_FOUND', { type: source.type })

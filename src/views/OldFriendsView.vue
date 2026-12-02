@@ -39,12 +39,30 @@ import QuerySection from '../components/home/QuerySection.vue'
 import OldFriendsList from '../components/home/OldFriendsList.vue'
 
 const props = defineProps({
-  dbLoaded: Boolean,
-  selectedFromCallsign: String,
-  loading: Boolean,
-  error: String,
-  fmoSyncMessage: String,
-  dataQuery: Object
+  dbLoaded: {
+    type: Boolean,
+    default: false
+  },
+  selectedFromCallsign: {
+    type: String,
+    default: ''
+  },
+  loading: {
+    type: Boolean,
+    default: false
+  },
+  error: {
+    type: String,
+    default: ''
+  },
+  fmoSyncMessage: {
+    type: String,
+    default: ''
+  },
+  dataQuery: {
+    type: Object,
+    default: null
+  }
 })
 
 const emit = defineEmits(['execute-query', 'show-callsign-records'])

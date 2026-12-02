@@ -40,12 +40,39 @@ export function validateThemeCss(cssText: string): CssValidationResult {
   if (normalizedCss.length > 512 * 1024) {
     return { valid: false, normalizedCss, errorCode: 'CSS_TOO_LARGE', error: 'CSS_TOO_LARGE' }
   }
-  if (/<\/?script\b/i.test(normalizedCss)) {
+  if (/<\/?(script|style)\b/i.test(normalizedCss)) {
     return {
       valid: false,
       normalizedCss,
       errorCode: 'CSS_FORBIDDEN_SCRIPT',
       error: 'CSS_FORBIDDEN_SCRIPT'
+    }
+  }
+  const withoutComments = normalizedCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  if (/@import\b/i.test(withoutComments) || /expression\s*\(/i.test(withoutComments)) {
+    return {
+      valid: false,
+      normalizedCss,
+      errorCode: 'CSS_FORBIDDEN_SCRIPT',
+      error: 'CSS_FORBIDDEN_SCRIPT'
+    }
+  }
+  const urlPattern = /url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi
+  let urlMatch: RegExpExecArray | null
+  while ((urlMatch = urlPattern.exec(withoutComments)) !== null) {
+    const rawUrl = (urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? '').trim()
+    // eslint-disable-next-line no-control-regex
+    const compact = rawUrl.replace(/[\x00-\x20]+/g, '')
+    if (
+      /^(https?:|\/\/|javascript:|vbscript:)/i.test(compact) ||
+      (/^data:/i.test(compact) && !/^data:image\//i.test(compact))
+    ) {
+      return {
+        valid: false,
+        normalizedCss,
+        errorCode: 'CSS_FORBIDDEN_SCRIPT',
+        error: 'CSS_FORBIDDEN_SCRIPT'
+      }
     }
   }
   // 校验花括号平衡（跳过 CSS 注释 /* ... */ 与单/双引号字符串字面量）
@@ -95,7 +122,7 @@ export function validateThemeCss(cssText: string): CssValidationResult {
       }
     }
   }
-  if (depth !== 0) {
+  if (depth !== 0 || inComment || quoteChar !== null) {
     return {
       valid: false,
       normalizedCss,

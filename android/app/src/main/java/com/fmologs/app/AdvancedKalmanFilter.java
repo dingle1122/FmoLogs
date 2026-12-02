@@ -1,6 +1,7 @@
 package com.fmologs.app;
 
 import android.location.Location;
+import android.os.Build;
 import android.util.Log;
 
 /**
@@ -36,16 +37,29 @@ public class AdvancedKalmanFilter {
 
     public void reset() {
         X = new double[6];
+        resetCovariance();
+        isInitialized = false;
+        lastTimestamp = 0;
+    }
+
+    private void resetCovariance() {
         P = new double[6][6];
         for (int i = 0; i < 6; i++) {
-            P[i][i] = 1.0; 
+            P[i][i] = 1.0;
         }
         P[0][0] = 5.0; // 初始位置不确定性
         P[1][1] = 5.0;
         P[2][2] = 2.0; // 初始速度不确定性
         P[3][3] = 2.0;
-        isInitialized = false;
-        lastTimestamp = 0;
+    }
+
+    private boolean isStateFinite() {
+        for (int i = 0; i < 6; i++) {
+            if (!Double.isFinite(X[i]) || !Double.isFinite(P[i][i])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -59,16 +73,27 @@ public class AdvancedKalmanFilter {
         double lng = location.getLongitude();
         double accuracy = location.getAccuracy();
 
+        if (!Double.isFinite(lat) || !Double.isFinite(lng)) {
+            return null;
+        }
+        if (!Double.isFinite(accuracy) || accuracy < 0) {
+            accuracy = 15.0;
+        }
+
         if (!isInitialized) {
             init(location);
             return new double[]{lat, lng};
         }
 
         double dt = (currentTimestamp - lastTimestamp) / 1000.0;
-        
+        if (!Double.isFinite(dt)) {
+            init(location);
+            return new double[]{lat, lng};
+        }
+
         // 处理时间断点
         if (dt <= 0) return new double[]{lat, lng};
-        if (dt > 15.0) { 
+        if (dt > 15.0) {
             init(location);
             return new double[]{lat, lng};
         }
@@ -79,19 +104,32 @@ public class AdvancedKalmanFilter {
         double y = results[0] * (lat < originLat ? -1 : 1);
         Location.distanceBetween(lat, originLng, lat, lng, results);
         double x = results[0] * (lng < originLng ? -1 : 1);
+        if (!Double.isFinite(x) || !Double.isFinite(y)) {
+            reset();
+            return new double[]{lat, lng};
+        }
 
         // 提取 GPS 原生速度向量
         double vX = 0, vY = 0;
         boolean hasGpsSpeed = location.hasSpeed() && location.hasBearing();
         if (hasGpsSpeed) {
             double speed = location.getSpeed();
-            double bearingRad = Math.toRadians(location.getBearing()); // Bearing 为 0 是北
-            vX = speed * Math.sin(bearingRad); // 对应经度方向 (X)
-            vY = speed * Math.cos(bearingRad); // 对应纬度方向 (Y)
+            double bearing = location.getBearing();
+            if (Double.isFinite(speed) && Double.isFinite(bearing)) {
+                double bearingRad = Math.toRadians(bearing); // Bearing 为 0 是北
+                vX = speed * Math.sin(bearingRad); // 对应经度方向 (X)
+                vY = speed * Math.cos(bearingRad); // 对应纬度方向 (Y)
+            } else {
+                hasGpsSpeed = false;
+            }
         }
 
+        double currentSpeed = location.hasSpeed() && Double.isFinite(location.getSpeed())
+                ? location.getSpeed()
+                : 0.0;
+
         // 2. 预测阶段 (Predict)
-        predict(dt, location.getSpeed());
+        predict(dt, currentSpeed);
 
         // 3. 异常点检测 (Outlier Rejection)
         double predictedDist = Math.sqrt(Math.pow(X[0] - x, 2) + Math.pow(X[1] - y, 2));
@@ -99,26 +137,41 @@ public class AdvancedKalmanFilter {
 
         // 4. 更新阶段 (Update) - 同时输入位置和原生速度进行校正
         if (!isJump) {
-            update(x, y, vX, vY, accuracy, location);
+            update(x, y, vX, vY, accuracy, dt, hasGpsSpeed, location);
         } else {
             Log.d(TAG, "Jump detected: " + predictedDist + "m. Dead reckoning used.");
+        }
+
+        if (!isStateFinite()) {
+            Log.w(TAG, "Non-finite Kalman state detected, resetting filter");
+            reset();
+            return new double[]{lat, lng};
         }
 
         lastTimestamp = currentTimestamp;
 
         // 5. 坐标逆转换: (x, y) -> (lat, lng)
-        return metersToLatLng(X[0], X[1]);
+        double[] out = metersToLatLng(X[0], X[1]);
+        if (!Double.isFinite(out[0]) || !Double.isFinite(out[1])) {
+            reset();
+            return new double[]{lat, lng};
+        }
+        return out;
     }
 
     private void init(Location loc) {
         originLat = loc.getLatitude();
         originLng = loc.getLongitude();
         X = new double[6];
+        resetCovariance();
         if (loc.hasSpeed() && loc.hasBearing()) {
             double s = loc.getSpeed();
-            double b = Math.toRadians(loc.getBearing());
-            X[2] = s * Math.sin(b);
-            X[3] = s * Math.cos(b);
+            double bDeg = loc.getBearing();
+            if (Double.isFinite(s) && Double.isFinite(bDeg)) {
+                double b = Math.toRadians(bDeg);
+                X[2] = s * Math.sin(b);
+                X[3] = s * Math.cos(b);
+            }
         }
         lastTimestamp = loc.getTime();
         isInitialized = true;
@@ -139,8 +192,8 @@ public class AdvancedKalmanFilter {
         // ax, ay 保持恒定预测
 
         // 自适应过程噪声 Q
-        double accelNoiseVariance = (currentSpeed < 0.5) ? 0.01 : 0.6; 
-        
+        double accelNoiseVariance = (currentSpeed < 0.5) ? 0.01 : 0.6;
+
         P[0][0] += 0.5 * dt3 * accelNoiseVariance; // x
         P[1][1] += 0.5 * dt3 * accelNoiseVariance; // y
         P[2][2] += dt2 * accelNoiseVariance;       // vx
@@ -152,38 +205,49 @@ public class AdvancedKalmanFilter {
     /**
      * 测量更新: 整合位置和原生速度
      */
-    private void update(double zx, double zy, double zvx, double zvy, double accuracy, Location loc) {
+    private void update(double zx, double zy, double zvx, double zvy,
+                        double accuracy, double dt, boolean hasValidGpsVelocity, Location loc) {
         // 测量噪声 R
-        double R_pos = Math.max(accuracy, 3.0);
-        double R_vel = loc.hasSpeedAccuracy() ? loc.getSpeedAccuracyMetersPerSecond() : DEFAULT_SPEED_ACCURACY;
+        double R_pos = Double.isFinite(accuracy) ? Math.max(accuracy, 3.0) : 15.0;
+        double rawRVel = DEFAULT_SPEED_ACCURACY;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && loc.hasSpeedAccuracy()) {
+            rawRVel = loc.getSpeedAccuracyMetersPerSecond();
+        }
+        double R_vel = Double.isFinite(rawRVel) ? Math.max(rawRVel, 0.5) : DEFAULT_SPEED_ACCURACY;
 
         // 将 [x, y, vx, vy] 作为观测输入
         double[] z = {zx, zy, zvx, zvy};
         double[] r = {R_pos, R_pos, R_vel, R_vel};
+        double safeDt = Math.max(dt, 0.1);
 
         for (int i = 0; i < 4; i++) {
-            // 如果 GPS 没有速度数据，跳过对 vx, vy 的更新
-            if (i >= 2 && !loc.hasSpeed()) continue;
+            // 如果 GPS 没有有效的速度和航向数据，跳过对 vx, vy 的更新
+            if (i >= 2 && !(hasValidGpsVelocity && loc.hasSpeed() && loc.hasBearing())) continue;
 
             double innovation = z[i] - X[i];
             double s = P[i][i] + r[i];
+            if (!Double.isFinite(innovation) || !Double.isFinite(s) || s <= 1e-6) continue;
             double k = P[i][i] / s;
 
             X[i] += k * innovation;
             P[i][i] *= (1.0 - k);
-            
-            // 联动更新更高阶状态（简化关联）
-            if (i < 2) { 
-                X[i + 2] += (k / 2.0) * innovation; // 位置更新影响速度
+
+            // 联动更新更高阶状态（按 dt 修正量纲）
+            if (i < 2) {
+                X[i + 2] += (k / 2.0) * (innovation / safeDt); // 位置更新影响速度 (m -> m/s)
             } else {
-                X[i + 2] += (k / 2.0) * innovation; // 速度更新影响加速度
+                X[i + 2] += (k / 2.0) * (innovation / safeDt); // 速度更新影响加速度 (m/s -> m/s^2)
             }
         }
     }
 
     private double[] metersToLatLng(double mx, double my) {
         double resLat = originLat + (my / 111319.9);
-        double resLng = originLng + (mx / (111319.9 * Math.cos(Math.toRadians(originLat))));
+        double cosLat = Math.cos(Math.toRadians(originLat));
+        if (Math.abs(cosLat) < 1e-6) {
+            cosLat = 1e-6;
+        }
+        double resLng = originLng + (mx / (111319.9 * cosLat));
         return new double[]{resLat, resLng};
     }
 }

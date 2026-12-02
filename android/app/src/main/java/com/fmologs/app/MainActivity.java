@@ -37,6 +37,7 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -177,6 +178,10 @@ public class MainActivity extends BridgeActivity {
         String mimeType = uri.getQueryParameter("mimeType");
         if (downloadUrl == null || downloadUrl.trim().isEmpty()) {
             Toast.makeText(this, "下载地址为空", Toast.LENGTH_SHORT).show();
+            return true;
+        }
+        if (!isHttpOrHttpsUrl(downloadUrl)) {
+            Toast.makeText(this, "仅支持 HTTP/HTTPS 下载地址", Toast.LENGTH_SHORT).show();
             return true;
         }
 
@@ -333,6 +338,12 @@ public class MainActivity extends BridgeActivity {
                     request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
                     return;
                 }
+                if (pendingWebPermissionRequest != null) {
+                    try {
+                        pendingWebPermissionRequest.deny();
+                    } catch (Exception ignored) {}
+                    pendingWebPermissionRequest = null;
+                }
                 pendingWebPermissionRequest = request;
                 ActivityCompat.requestPermissions(
                         MainActivity.this,
@@ -366,13 +377,23 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean isHttpOrHttpsUrl(String url) {
+        if (url == null) return false;
+        Uri parsed = Uri.parse(url.trim());
+        String scheme = parsed.getScheme();
+        return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+    }
+
     private void enqueueWebViewDownload(
             String url,
             String userAgent,
             String contentDisposition,
             String mimeType,
             String preferredFilename
-    ) {
+    ) throws IOException {
+        if (!isHttpOrHttpsUrl(url)) {
+            throw new IllegalArgumentException("仅支持 HTTP/HTTPS 下载地址");
+        }
         DownloadManager downloadManager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
         if (downloadManager == null) {
             throw new IllegalStateException("系统下载服务不可用");
@@ -430,9 +451,24 @@ public class MainActivity extends BridgeActivity {
         ).show();
     }
 
-    private File uniqueDownloadFile(File dir, String filename) {
-        String safeName = filename.replaceAll("[\\\\/:*?\"<>|]", "_");
+    private File uniqueDownloadFile(File dir, String filename) throws IOException {
+        String safeName = filename == null ? "" : filename.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        while (safeName.startsWith(".")) {
+            safeName = safeName.substring(1);
+        }
+        if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) {
+            safeName = "download.bin";
+        }
+
+        String canonicalDirPath = dir.getCanonicalPath();
+        String dirPrefix = canonicalDirPath.endsWith(File.separator)
+                ? canonicalDirPath
+                : canonicalDirPath + File.separator;
+
         File file = new File(dir, safeName);
+        if (!file.getCanonicalPath().startsWith(dirPrefix)) {
+            throw new SecurityException("非法下载文件名");
+        }
         if (!file.exists()) return file;
 
         String base = safeName;
@@ -448,6 +484,9 @@ public class MainActivity extends BridgeActivity {
             file = new File(dir, base + "-" + index + ext);
             index++;
         } while (file.exists());
+        if (!file.getCanonicalPath().startsWith(dirPrefix)) {
+            throw new SecurityException("非法下载路径");
+        }
         return file;
     }
 
@@ -472,17 +511,25 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void openApkInstaller(File apkFile) {
+        if (!FmoUpdaterPlugin.verifyApkSignatureMatchesSelf(this, apkFile)) {
+            Toast.makeText(this, "APK 签名与当前应用不一致，已拒绝自动安装", Toast.LENGTH_LONG).show();
+            return;
+        }
+
         Uri uri = FileProvider.getUriForFile(
                 this,
                 getPackageName() + ".fileprovider",
                 apkFile
         );
 
-        Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-        intent.setData(uri);
-        intent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, APK_MIME_TYPE);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(intent);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, "无法打开安装器: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 }

@@ -17,7 +17,14 @@ for (const file of files) {
   const fullPath = path.join(testsDir, file)
   const result = spawnSync(process.execPath, [fullPath], { stdio: 'inherit' })
   if (result.status !== 0) {
-    console.error(`[run-legacy-tests] 测试失败: ${file}`)
+    const details = [
+      result.status != null ? `status=${result.status}` : null,
+      result.signal ? `signal=${result.signal}` : null,
+      result.error ? `error=${result.error.message || result.error}` : null
+    ]
+      .filter(Boolean)
+      .join(', ')
+    console.error(`[run-legacy-tests] 测试失败: ${file}${details ? ` (${details})` : ''}`)
     process.exit(result.status ?? 1)
   }
 }

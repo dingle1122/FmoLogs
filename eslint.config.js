@@ -49,7 +49,7 @@ export default [
     }
   },
   {
-    files: ['packages/*/tests/**/*.ts'],
+    files: ['packages/*/tests/**/*.ts', 'src/**/*.test.ts'],
     languageOptions: {
       globals: {
         ...globals.node

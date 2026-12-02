@@ -1395,25 +1395,25 @@ async function loadTodayContactAddresses(records) {
   }
 }
 
+let todayContactRecordsRequestId = 0
+
 async function loadTodayContactRecords() {
+  const requestId = ++todayContactRecordsRequestId
   if (!todayContactsPanelVisible.value) {
     todayContactRecords.value = []
     return
   }
 
-  if (!selectedFromCallsign.value) {
+  const targetCallsign = selectedFromCallsign.value
+  if (!targetCallsign) {
     todayContactRecords.value = []
     return
   }
 
   try {
-    const result = await queryQsoRecordsPage(
-      1,
-      999999,
-      '',
-      selectedFromCallsign.value,
-      getTodayUtcDate()
-    )
+    const result = await queryQsoRecordsPage(1, 999999, '', targetCallsign, getTodayUtcDate())
+    if (requestId !== todayContactRecordsRequestId || targetCallsign !== selectedFromCallsign.value)
+      return
     const todayUtcDate = getTodayUtcDate()
     todayContactRecords.value = (result.data || []).filter((record) => {
       if (!record.timestamp) return false
@@ -1426,6 +1426,7 @@ async function loadTodayContactRecords() {
     })
     await loadTodayContactAddresses(todayContactRecords.value)
   } catch (error) {
+    if (requestId !== todayContactRecordsRequestId) return
     console.error('加载今日通联记录失败:', error)
     todayContactRecords.value = []
   }
@@ -1549,9 +1550,17 @@ function updateSpeakingDuration() {
   }
 }
 
+let displaySpeakerAddressRequestId = 0
+
 async function updateDisplaySpeakerAddress() {
-  if (displaySpeaker.value?.grid) {
-    displaySpeakerAddress.value = await loadGridAddress(displaySpeaker.value.grid)
+  const requestId = ++displaySpeakerAddressRequestId
+  const targetGrid = displaySpeaker.value?.grid
+  if (targetGrid) {
+    const address = await loadGridAddress(targetGrid)
+    if (requestId !== displaySpeakerAddressRequestId || displaySpeaker.value?.grid !== targetGrid) {
+      return
+    }
+    displaySpeakerAddress.value = address
   } else {
     displaySpeakerAddress.value = ''
   }
@@ -1577,7 +1586,7 @@ watch(
   ([records, recentVisible, historyVisible]) => {
     if ((recentVisible || historyVisible) && records?.length > 0) loadHistoryAddresses(records)
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 watch(

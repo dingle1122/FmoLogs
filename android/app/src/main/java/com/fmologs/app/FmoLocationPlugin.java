@@ -360,10 +360,9 @@ public class FmoLocationPlugin extends Plugin {
                         LocationManager.GPS_PROVIDER, gpsListener, Looper.getMainLooper());
                 Log.i(TAG, "getCurrentPosition: requesting GPS first");
             } else if (networkEnabled) {
-                // 跳过 GPS 阶段，直接 NETWORK
+                // 跳过 GPS 阶段，直接 NETWORK，并继续注册下方的总超时以防永久挂起与监听器泄漏
                 Log.i(TAG, "getCurrentPosition: GPS disabled, fallback to NETWORK");
                 startNetworkPhase(call, resolved, activeListenerHolder, cleanup);
-                return;
             } else {
                 call.reject("No location provider available");
                 return;
@@ -373,18 +372,20 @@ public class FmoLocationPlugin extends Plugin {
             return;
         }
 
-        // 阶段 1 超时 → 阶段 2：NETWORK 兜底
-        mainHandler.postDelayed(() -> {
-            if (resolved[0]) return;
-            cleanup.run();
-            if (networkEnabled) {
-                Log.i(TAG, "getCurrentPosition: GPS timed out, fallback to NETWORK");
-                startNetworkPhase(call, resolved, activeListenerHolder, cleanup);
-            } else {
-                // GPS 超时且无 NETWORK，等总超时再用 lastKnown 兜底
-                Log.w(TAG, "getCurrentPosition: GPS timed out and NETWORK disabled");
-            }
-        }, GPS_PREFERRED_WAIT_MS);
+        // 阶段 1 超时 → 阶段 2：NETWORK 兜底（仅 GPS 启用时需要）
+        if (gpsEnabled) {
+            mainHandler.postDelayed(() -> {
+                if (resolved[0]) return;
+                cleanup.run();
+                if (networkEnabled) {
+                    Log.i(TAG, "getCurrentPosition: GPS timed out, fallback to NETWORK");
+                    startNetworkPhase(call, resolved, activeListenerHolder, cleanup);
+                } else {
+                    // GPS 超时且无 NETWORK，等总超时再用 lastKnown 兜底
+                    Log.w(TAG, "getCurrentPosition: GPS timed out and NETWORK disabled");
+                }
+            }, GPS_PREFERRED_WAIT_MS);
+        }
 
         // 总超时：lastKnownLocation 兜底
         mainHandler.postDelayed(() -> {
@@ -492,6 +493,10 @@ public class FmoLocationPlugin extends Plugin {
 
     @PluginMethod
     public void startWatching(PluginCall call) {
+        if (locationManager == null) {
+            call.reject("LocationManager not available");
+            return;
+        }
         if (!hasLocationPermission()) {
             call.reject("Location permission not granted");
             return;

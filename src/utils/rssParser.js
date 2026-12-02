@@ -2,26 +2,38 @@
  * RSS XML 解析工具
  */
 
+import { isSafeHttpUrl } from './urlUtils'
+
 /**
  * 解析 RSS XML 为结构化数据
  * @param {string} xmlString - RSS XML 字符串
- * @returns {Array} 解析后的条目数组
+ * @returns {{ channelLink: string, items: Array }} 解析后的频道链接与条目数组
  */
 export function parseRssXml(xmlString) {
   const parser = new DOMParser()
   const doc = parser.parseFromString(xmlString, 'text/xml')
+  const parserError = doc.querySelector('parsererror')
+  if (parserError) {
+    throw new Error(`RSS XML 解析失败: ${parserError.textContent?.trim() || 'Invalid XML'}`)
+  }
+
   const items = doc.querySelectorAll('item')
-  const channelLink = doc.querySelector('channel > link')?.textContent || ''
+  const rawChannelLink = doc.querySelector('channel > link')?.textContent?.trim() || ''
+  const channelLink = isSafeHttpUrl(rawChannelLink) ? rawChannelLink : ''
 
   return {
     channelLink,
-    items: Array.from(items).map((item) => ({
-      title: item.querySelector('title')?.textContent || '',
-      link: item.querySelector('link')?.textContent || '',
-      description: item.querySelector('description')?.textContent || '',
-      pubDate: item.querySelector('pubDate')?.textContent || '',
-      imageUrl: item.querySelector('enclosure')?.getAttribute('url') || ''
-    }))
+    items: Array.from(items).map((item) => {
+      const rawLink = item.querySelector('link')?.textContent?.trim() || ''
+      const rawImageUrl = item.querySelector('enclosure')?.getAttribute('url')?.trim() || ''
+      return {
+        title: item.querySelector('title')?.textContent || '',
+        link: isSafeHttpUrl(rawLink) ? rawLink : '',
+        description: item.querySelector('description')?.textContent || '',
+        pubDate: item.querySelector('pubDate')?.textContent || '',
+        imageUrl: isSafeHttpUrl(rawImageUrl) ? rawImageUrl : ''
+      }
+    })
   }
 }
 

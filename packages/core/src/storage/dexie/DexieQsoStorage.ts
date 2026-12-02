@@ -82,20 +82,24 @@ export class DexieQsoStorage implements IQsoStorage {
 
   // === IPipelineStoragePort ===
 
-  async getByDedupKey(dedupKey: string): Promise<StandardQsoRecord | undefined> {
+  getByDedupKey(dedupKey: string): Promise<StandardQsoRecord | undefined> {
     return this.db.qso_logs.where('dedupKey').equals(dedupKey).first()
   }
 
-  async findByMatchKey(matchKey: string): Promise<StandardQsoRecord[]> {
+  findByMatchKey(matchKey: string): Promise<StandardQsoRecord[]> {
     return this.db.qso_logs.where('matchKey').equals(matchKey).toArray()
   }
 
-  async putRecord(record: StandardQsoRecord): Promise<void> {
-    await this.db.qso_logs.put(toPlainData(record))
+  putRecord(record: StandardQsoRecord): Promise<void> {
+    return this.db.qso_logs.put(toPlainData(record)).then(() => undefined)
   }
 
-  async addQuarantine(item: Omit<QuarantineRecord, 'id'>): Promise<void> {
-    await this.db.quarantine_logs.add(toPlainData(item) as QuarantineRecord)
+  addQuarantine(item: Omit<QuarantineRecord, 'id'>): Promise<void> {
+    return this.db.quarantine_logs.add(toPlainData(item) as QuarantineRecord).then(() => undefined)
+  }
+
+  runInWriteTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    return this.db.transaction('rw', this.db.qso_logs, this.db.quarantine_logs, fn)
   }
 
   // === qso_logs ===
@@ -137,6 +141,20 @@ export class DexieQsoStorage implements IQsoStorage {
         return collection.toArray()
       }
       return collection.filter((rec) => matchesCommonFilter(rec, filter)).toArray()
+    }
+
+    // 纯日期区间查询走 utcDate 索引
+    if (fromCallsigns.length === 0 && (filter.startUtcDate || filter.endUtcDate)) {
+      const lower = filter.startUtcDate || Dexie.minKey
+      const upper = filter.endUtcDate || Dexie.maxKey
+      const hasExtraPredicate =
+        Boolean(filter.sourceIds && filter.sourceIds.length > 0) ||
+        Boolean(filter.keyword && filter.keyword.trim() !== '')
+      const collection = this.db.qso_logs.where('utcDate').between(lower, upper, true, true)
+      const rows = hasExtraPredicate
+        ? await collection.filter((rec) => matchesCommonFilter(rec, filter)).toArray()
+        : await collection.toArray()
+      return rows.sort((a, b) => b.timestamp - a.timestamp)
     }
 
     // 多呼号或全量走 timestamp 倒序游标扫描
@@ -245,15 +263,14 @@ export class DexieQsoStorage implements IQsoStorage {
     }
 
     const rows = await this.db.qso_logs
-      .orderBy('timestamp')
-      .reverse()
+      .where('toCallsign')
+      .equals(target)
       .filter((rec) => {
-        if (rec.toCallsign !== target) return false
         if (callSet && !callSet.has(rec.fromCallsign)) return false
         return filter ? matchesCommonFilter(rec, filter) : true
       })
       .toArray()
-    return rows
+    return rows.sort((a, b) => b.timestamp - a.timestamp)
   }
 
   async countAll(filter?: QsoExportFilter): Promise<number> {
@@ -265,14 +282,8 @@ export class DexieQsoStorage implements IQsoStorage {
   }
 
   async getDistinctFromCallsigns(): Promise<string[]> {
-    const keys = await this.db.qso_logs.orderBy('[fromCallsign+timestamp]').uniqueKeys()
-    const set = new Set<string>()
-    for (const key of keys) {
-      if (Array.isArray(key) && typeof key[0] === 'string') {
-        set.add(key[0])
-      }
-    }
-    return Array.from(set).sort()
+    const keys = await this.db.qso_logs.orderBy('fromCallsign').uniqueKeys()
+    return keys.filter((k): k is string => typeof k === 'string' && k.length > 0).sort()
   }
 
   // === sources ===
@@ -334,6 +345,27 @@ export class DexieQsoStorage implements IQsoStorage {
 
   async deleteMeta(key: string): Promise<void> {
     await this.db.meta.delete(key)
+  }
+
+  async acquireLease(key: string, ownerId: string, ttlMs: number, nowMs: number): Promise<boolean> {
+    return this.db.transaction('rw', this.db.meta, async () => {
+      const row = await this.db.meta.get(key)
+      const existing = row?.value as { ownerId?: string; expiresAt?: number } | undefined
+      if (
+        existing &&
+        typeof existing.ownerId === 'string' &&
+        existing.ownerId !== ownerId &&
+        typeof existing.expiresAt === 'number' &&
+        existing.expiresAt > nowMs
+      ) {
+        return false
+      }
+      await this.db.meta.put({
+        key,
+        value: { ownerId, expiresAt: nowMs + ttlMs }
+      })
+      return true
+    })
   }
 
   async close(): Promise<void> {

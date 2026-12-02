@@ -16,12 +16,30 @@ import StatusHints from '../components/common/StatusHints.vue'
 import Top20Summary from '../components/home/Top20Summary.vue'
 
 const props = defineProps({
-  dbLoaded: Boolean,
-  selectedFromCallsign: String,
-  loading: Boolean,
-  error: String,
-  fmoSyncMessage: String,
-  dataQuery: Object
+  dbLoaded: {
+    type: Boolean,
+    default: false
+  },
+  selectedFromCallsign: {
+    type: String,
+    default: ''
+  },
+  loading: {
+    type: Boolean,
+    default: false
+  },
+  error: {
+    type: String,
+    default: ''
+  },
+  fmoSyncMessage: {
+    type: String,
+    default: ''
+  },
+  dataQuery: {
+    type: Object,
+    default: null
+  }
 })
 
 const emit = defineEmits(['execute-query'])

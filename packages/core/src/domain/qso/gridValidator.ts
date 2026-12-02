@@ -23,10 +23,10 @@ export function normalizeGrid(grid: string | null | undefined): string {
 }
 
 export function validateGrid(grid: string | null | undefined): GridValidation {
-  if (!grid) {
+  const normalized = normalizeGrid(grid)
+  if (!normalized) {
     return { valid: false, errorCode: 'GRID_EMPTY', error: 'GRID_EMPTY' }
   }
-  const normalized = normalizeGrid(grid)
 
   if (normalized.length < 4 || normalized.length > 8 || normalized.length % 2 !== 0) {
     return { valid: false, errorCode: 'GRID_INVALID_LENGTH', error: 'GRID_INVALID_LENGTH' }

@@ -325,8 +325,8 @@ public class FmoAudioService extends Service {
     }
 
     public static void stopService(Context ctx) {
-        Intent i = new Intent(ctx, FmoAudioService.class).setAction(ACTION_STOP);
-        ctx.startService(i);
+        if (ctx == null) return;
+        ctx.stopService(new Intent(ctx, FmoAudioService.class));
     }
 
     /**

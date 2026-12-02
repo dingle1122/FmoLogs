@@ -21,11 +21,13 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import android.util.Base64;
+import android.util.Log;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 @CapacitorPlugin(name = "FmoMicrophone")
 public class FmoMicrophonePlugin extends Plugin {
+    private static final String TAG = "FmoMicrophonePlugin";
     private static final int SAMPLE_RATE = 16000;
     // 减少 Capacitor 事件频率，避免 Android WebView 桥在连续采集时积压。
     private static final int BUFFER_SAMPLES = 8192;
@@ -102,10 +104,18 @@ public class FmoMicrophonePlugin extends Plugin {
 
     private void captureLoop(final AudioRecord rec) {
         short[] samples = new short[BUFFER_SAMPLES];
+        boolean readError = false;
         try {
             while (running) {
                 int count = rec.read(samples, 0, samples.length);
-                if (!running || count <= 0) continue;
+                if (!running) break;
+                if (count < 0) {
+                    Log.e(TAG, "AudioRecord.read failed with error code " + count + ", stopping capture");
+                    running = false;
+                    readError = true;
+                    break;
+                }
+                if (count == 0) continue;
                 ByteBuffer bytes = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN);
                 for (int i = 0; i < count; i++) bytes.putShort(samples[i]);
                 JSObject payload = new JSObject();
@@ -118,6 +128,10 @@ public class FmoMicrophonePlugin extends Plugin {
             }
         } catch (Exception ignored) {
             // AudioRecord 停止/释放期间忽略并发中断异常
+        } finally {
+            if (readError) {
+                stopCapture();
+            }
         }
     }
 

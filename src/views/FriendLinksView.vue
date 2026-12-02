@@ -30,8 +30,27 @@
               <template v-if="link.icon.type === 'emoji'">
                 {{ link.icon.content }}
               </template>
-              <template v-else-if="link.icon.type === 'svg'">
-                <span v-html="link.icon.content"></span>
+              <template v-else-if="link.icon.type === 'fmoc-svg'">
+                <svg
+                  width="44"
+                  height="44"
+                  viewBox="0 0 44 44"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <rect width="44" height="44" rx="10" fill="#ff9800" />
+                  <text
+                    x="22"
+                    y="30"
+                    font-size="24"
+                    font-weight="bold"
+                    fill="white"
+                    text-anchor="middle"
+                    font-family="Arial, sans-serif"
+                  >
+                    F
+                  </text>
+                </svg>
               </template>
               <template v-else-if="link.icon.type === 'url'">
                 <img :src="link.icon.content" :alt="link.name" />

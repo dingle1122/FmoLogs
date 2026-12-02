@@ -118,16 +118,17 @@ export function detectSstvHeader(samples: Float32Array, rate: number) {
  */
 export function detectSstvLineSync(
   samples: Float32Array,
-  rate: number
+  rate: number,
+  precomputedTrace?: Float32Array
 ): { mode: SstvModeId; start: number; offset: number } | null {
   if (rate < 6000 || samples.length < rate * 2) return null
-  const trace = frequencyTrace(samples, rate)
+  const trace = precomputedTrace ?? frequencyTrace(samples, rate)
   const pulses: Array<{ start: number; duration: number; frequency: number }> = []
   let begin = -1
   let sum = 0
   let count = 0
   const step = 0.002
-  for (let t = step; t < samples.length / rate; t += step) {
+  for (let t = step; t < trace.length / rate; t += step) {
     const frequency = average(trace, rate, t, 0.0015)
     if (frequency >= 1100 && frequency <= 1300) {
       if (begin < 0) {
@@ -313,7 +314,7 @@ export function decodeSstv(
   const audio = trimQuietTail(samples, rate)
   const trace = frequencyTrace(audio, rate)
   const header = findHeader(trace, rate)
-  const inferred = header ? null : detectSstvLineSync(samples, rate)
+  const inferred = header ? null : detectSstvLineSync(audio, rate, trace)
   const modeId = selectedMode === 'auto' ? (header?.mode ?? inferred?.mode) : selectedMode
   if (!modeId) throw new Error('未识别到受支持的 VIS 模式，请手动选择模式及图像起点')
   const mode = SSTV_MODES[modeId]

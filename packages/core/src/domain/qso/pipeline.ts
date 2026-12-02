@@ -17,9 +17,11 @@ export interface IPipelineStoragePort {
   findByMatchKey(matchKey: string): Promise<StandardQsoRecord[]>
   putRecord(record: StandardQsoRecord): Promise<void>
   addQuarantine(item: Omit<QuarantineRecord, 'id'>): Promise<void>
+  runInWriteTransaction?<T>(fn: () => Promise<T>): Promise<T>
 }
 
 const AMBIGUOUS_TIME_TOLERANCE_SECONDS = 5
+const INGEST_TX_CHUNK_SIZE = 500
 
 let idCounter = 0
 
@@ -184,119 +186,132 @@ export async function ingestQsoBatch(
   let lastRecord: StandardQsoRecord | undefined
   const affectedCallsigns = new Set<string>()
 
-  for (const raw of rawRecords) {
-    const normalizedResult = normalizeRawQso(raw, {
-      nowSeconds,
-      futureToleranceSeconds: ctx.futureToleranceSeconds
-    })
-
-    if (!normalizedResult.ok || 'reason' in normalizedResult) {
-      const failure = normalizedResult as {
-        ok: false
-        reasonCode: QuarantineRecord['reasonCode']
-        reason: string
-      }
-      await storage.addQuarantine({
-        sourceType: ctx.sourceType,
-        sourceId: ctx.sourceAddressId,
-        reason: failure.reason,
-        reasonCode: failure.reasonCode,
-        rawPayload: raw,
-        createdAt: nowMs
+  const processSlice = async (slice: RawQsoInput[]): Promise<void> => {
+    for (const raw of slice) {
+      const normalizedResult = normalizeRawQso(raw, {
+        nowSeconds,
+        futureToleranceSeconds: ctx.futureToleranceSeconds
       })
-      quarantined++
-      continue
-    }
 
-    const normalized = normalizedResult.data
-    const dedupKey = policy.buildDedupKey(normalized, ctx)
-    const matchKey = policy.buildMatchKey(normalized)
-    const hasUid = Boolean(ctx.sourceUid && ctx.sourceUid.trim())
-
-    const validateAndPut = async (candidate: StandardQsoRecord): Promise<boolean> => {
-      const parsed = StandardQsoRecordSchema.safeParse(candidate)
-      if (!parsed.success) {
+      if (!normalizedResult.ok || 'reason' in normalizedResult) {
+        const failure = normalizedResult as {
+          ok: false
+          reasonCode: QuarantineRecord['reasonCode']
+          reason: string
+        }
         await storage.addQuarantine({
           sourceType: ctx.sourceType,
           sourceId: ctx.sourceAddressId,
-          reason: parsed.error.issues
-            .map((iss) => `${iss.path.join('.')}: ${iss.message}`)
-            .join('; '),
-          reasonCode: 'SCHEMA_INVALID',
+          reason: failure.reason,
+          reasonCode: failure.reasonCode,
           rawPayload: raw,
           createdAt: nowMs
         })
         quarantined++
-        return false
+        continue
       }
-      await storage.putRecord(candidate)
-      return true
-    }
 
-    // 分支 1：命中 &dedupKey → 原地更新合并
-    const exactExisting = await storage.getByDedupKey(dedupKey)
-    if (exactExisting) {
-      const merged = mergeQsoRecord(exactExisting, normalized, ctx, { nowMs })
-      if (await validateAndPut(merged)) {
-        updated++
-        lastRecord = merged
-        affectedCallsigns.add(merged.fromCallsign)
+      const normalized = normalizedResult.data
+      const dedupKey = policy.buildDedupKey(normalized, ctx)
+      const matchKey = policy.buildMatchKey(normalized)
+      const hasUid = Boolean(ctx.sourceUid && ctx.sourceUid.trim())
+
+      const validateAndPut = (candidate: StandardQsoRecord): Promise<boolean> => {
+        const parsed = StandardQsoRecordSchema.safeParse(candidate)
+        if (!parsed.success) {
+          return storage
+            .addQuarantine({
+              sourceType: ctx.sourceType,
+              sourceId: ctx.sourceAddressId,
+              reason: parsed.error.issues
+                .map((iss) => `${iss.path.join('.')}: ${iss.message}`)
+                .join('; '),
+              reasonCode: 'SCHEMA_INVALID',
+              rawPayload: raw,
+              createdAt: nowMs
+            })
+            .then(() => {
+              quarantined++
+              return false
+            })
+        }
+        return storage.putRecord(candidate).then(() => true)
       }
-      continue
-    }
 
-    // 分支 2：未命中 &dedupKey，带 uid 记录入库 → 检查是否存在无 uid 记录可原地升级
-    if (hasUid) {
-      const matchCandidates = await storage.findByMatchKey(matchKey)
-      const noidCandidate = matchCandidates.find((c) => c.dedupKey.startsWith('noid:'))
-      if (noidCandidate) {
-        const merged = mergeQsoRecord(noidCandidate, normalized, ctx, {
-          upgradeDedupKey: dedupKey,
-          upgradeSourceUid: ctx.sourceUid!.trim(),
-          upgradeSourceType: ctx.sourceType,
-          nowMs
-        })
+      // 分支 1：命中 &dedupKey → 原地更新合并
+      const exactExisting = await storage.getByDedupKey(dedupKey)
+      if (exactExisting) {
+        const merged = mergeQsoRecord(exactExisting, normalized, ctx, { nowMs })
         if (await validateAndPut(merged)) {
-          upgraded++
+          updated++
           lastRecord = merged
           affectedCallsigns.add(merged.fromCallsign)
         }
         continue
       }
 
-      // 另一台不同 uid 的设备记录或全新记录 → 各自独立保留，生成新 id 插入
-      const created = createNewRecord(normalized, dedupKey, matchKey, policyId, ctx, nowMs)
-      if (await validateAndPut(created)) {
-        inserted++
-        lastRecord = created
-        affectedCallsigns.add(created.fromCallsign)
-      }
-      continue
-    }
+      // 分支 2：未命中 &dedupKey，带 uid 记录入库 → 检查是否存在无 uid 记录可原地升级
+      if (hasUid) {
+        const matchCandidates = await storage.findByMatchKey(matchKey)
+        const noidCandidate = matchCandidates.find((c) => c.dedupKey.startsWith('noid:'))
+        if (noidCandidate) {
+          const merged = mergeQsoRecord(noidCandidate, normalized, ctx, {
+            upgradeDedupKey: dedupKey,
+            upgradeSourceUid: ctx.sourceUid!.trim(),
+            upgradeSourceType: ctx.sourceType,
+            nowMs
+          })
+          if (await validateAndPut(merged)) {
+            upgraded++
+            lastRecord = merged
+            affectedCallsigns.add(merged.fromCallsign)
+          }
+          continue
+        }
 
-    // 分支 3：未命中 &dedupKey，无 uid 记录入库（如文件/ADIF 导入）
-    const matchCandidates = await storage.findByMatchKey(matchKey)
-    if (matchCandidates.length === 0) {
-      const created = createNewRecord(normalized, dedupKey, matchKey, policyId, ctx, nowMs)
-      if (await validateAndPut(created)) {
-        inserted++
-        lastRecord = created
-        affectedCallsigns.add(created.fromCallsign)
+        // 另一台不同 uid 的设备记录或全新记录 → 各自独立保留，生成新 id 插入
+        const created = createNewRecord(normalized, dedupKey, matchKey, policyId, ctx, nowMs)
+        if (await validateAndPut(created)) {
+          inserted++
+          lastRecord = created
+          affectedCallsigns.add(created.fromCallsign)
+        }
+        continue
       }
-      continue
-    }
 
-    const resolved = resolveNoUidAmbiguousMatch(matchCandidates, normalized)
-    if (resolved) {
-      const merged = mergeQsoRecord(resolved, normalized, ctx, { nowMs })
-      if (await validateAndPut(merged)) {
-        updated++
-        lastRecord = merged
-        affectedCallsigns.add(merged.fromCallsign)
+      // 分支 3：未命中 &dedupKey，无 uid 记录入库（如文件/ADIF 导入）
+      const matchCandidates = await storage.findByMatchKey(matchKey)
+      if (matchCandidates.length === 0) {
+        const created = createNewRecord(normalized, dedupKey, matchKey, policyId, ctx, nowMs)
+        if (await validateAndPut(created)) {
+          inserted++
+          lastRecord = created
+          affectedCallsigns.add(created.fromCallsign)
+        }
+        continue
       }
-    } else {
-      ambiguous++
+
+      const resolved = resolveNoUidAmbiguousMatch(matchCandidates, normalized)
+      if (resolved) {
+        const merged = mergeQsoRecord(resolved, normalized, ctx, { nowMs })
+        if (await validateAndPut(merged)) {
+          updated++
+          lastRecord = merged
+          affectedCallsigns.add(merged.fromCallsign)
+        }
+      } else {
+        ambiguous++
+      }
     }
+  }
+
+  if (typeof storage.runInWriteTransaction === 'function') {
+    for (let i = 0; i < rawRecords.length; i += INGEST_TX_CHUNK_SIZE) {
+      const slice = rawRecords.slice(i, i + INGEST_TX_CHUNK_SIZE)
+      await storage.runInWriteTransaction(() => processSlice(slice))
+    }
+  } else {
+    await processSlice(rawRecords)
   }
 
   return {

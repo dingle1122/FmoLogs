@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import packageInfo from '../../../package.json'
 import confirmDialog from '@/composables/useConfirm'
 import toast from '@/composables/useToast'
+import { t } from '@/i18n'
 import { isAndroidNativeRuntimeAvailable } from '@/platform/runtime'
 
 interface CurrentVersion {
@@ -40,6 +41,7 @@ interface FmoUpdaterPlugin {
 const FmoUpdater = registerPlugin<FmoUpdaterPlugin>('FmoUpdater')
 
 let listenerInstalled = false
+let listenerPromise: Promise<void> | null = null
 let _progressHandle: { remove: () => Promise<void> } | null = null
 
 export const updateState = reactive({
@@ -111,17 +113,28 @@ function setUpdateState(partial: Partial<typeof updateState>): void {
 
 async function installProgressListener(): Promise<void> {
   if (listenerInstalled || !isAndroidNative()) return
-  listenerInstalled = true
-  _progressHandle = await FmoUpdater.addListener('progress', (payload) => {
-    setUpdateState({
-      visible: true,
-      phase: payload.status === 'installing' ? 'installing' : 'downloading',
-      percent: Math.max(0, Math.min(100, Math.round(payload.percent || 0))),
-      downloadedBytes: Number(payload.downloadedBytes || 0),
-      totalBytes: Number(payload.totalBytes || 0),
-      status: payload.status || ''
-    })
-  })
+  if (listenerPromise) return listenerPromise
+  listenerPromise = (async () => {
+    try {
+      _progressHandle = await FmoUpdater.addListener('progress', (payload) => {
+        setUpdateState({
+          visible: true,
+          phase: payload.status === 'installing' ? 'installing' : 'downloading',
+          percent: Math.max(0, Math.min(100, Math.round(payload.percent || 0))),
+          downloadedBytes: Number(payload.downloadedBytes || 0),
+          totalBytes: Number(payload.totalBytes || 0),
+          status: payload.status || ''
+        })
+      })
+      listenerInstalled = true
+    } catch (err) {
+      listenerInstalled = false
+      throw err
+    } finally {
+      listenerPromise = null
+    }
+  })()
+  return listenerPromise
 }
 
 export function resetUpdateState(): void {
@@ -144,7 +157,7 @@ export function resetUpdateState(): void {
 async function fetchManifest(): Promise<UpdateManifest> {
   const manifestUrl = getManifestUrl()
   if (!manifestUrl) {
-    throw new Error('未配置更新地址')
+    throw new Error(t('settings.update.notConfigured'))
   }
 
   const url = `${manifestUrl}${manifestUrl.includes('?') ? '&' : '?'}_t=${Date.now()}`
@@ -166,7 +179,7 @@ async function fetchManifestWithNativeHttp(url: string): Promise<UpdateManifest>
     }
   })
   if (response.status < 200 || response.status >= 300) {
-    throw new Error(`检查更新失败: HTTP ${response.status}`)
+    throw new Error(t('settings.update.checkFailedHttp', { status: response.status }))
   }
 
   return typeof response.data === 'string'
@@ -183,25 +196,71 @@ async function fetchManifestWithWebHttp(url: string): Promise<UpdateManifest> {
     }
   })
   if (!response.ok) {
-    throw new Error(`检查更新失败: HTTP ${response.status}`)
+    throw new Error(t('settings.update.checkFailedHttp', { status: response.status }))
   }
 
   return (await response.json()) as UpdateManifest
 }
 
+function isAllowedApkHost(apkHost: string, manifestHost: string): boolean {
+  const normalizedApk = apkHost.toLowerCase().replace(/\.$/, '')
+  const normalizedManifest = manifestHost.toLowerCase().replace(/\.$/, '')
+  if (!normalizedApk || !normalizedManifest) return false
+  return normalizedApk === normalizedManifest || normalizedApk.endsWith(`.${normalizedManifest}`)
+}
+
 function validateManifest(manifest: UpdateManifest): void {
   if (manifest.platform !== 'android') {
-    throw new Error('更新信息平台不匹配')
+    throw new Error(t('settings.update.platformMismatch'))
   }
   if (!manifest.versionName || !Number.isFinite(Number(manifest.versionCode)) || !manifest.apkUrl) {
-    throw new Error('更新信息不完整')
+    throw new Error(t('settings.update.manifestIncomplete'))
+  }
+
+  let parsedApkUrl: URL
+  try {
+    parsedApkUrl = new URL(manifest.apkUrl)
+  } catch {
+    throw new Error(t('settings.update.invalidApkUrl'))
+  }
+  if (parsedApkUrl.protocol !== 'https:' || !parsedApkUrl.hostname) {
+    throw new Error(t('settings.update.httpsRequired'))
+  }
+  if (parsedApkUrl.username || parsedApkUrl.password) {
+    throw new Error(t('settings.update.invalidApkCredentials'))
+  }
+
+  const manifestUrl = getManifestUrl()
+  if (manifestUrl) {
+    let parsedManifestUrl: URL
+    try {
+      parsedManifestUrl = new URL(manifestUrl)
+    } catch {
+      throw new Error(t('settings.update.invalidManifestUrl'))
+    }
+    if (!isAllowedApkHost(parsedApkUrl.hostname, parsedManifestUrl.hostname)) {
+      throw new Error(t('settings.update.apkHostNotAllowed'))
+    }
+  }
+
+  if (manifest.sha256 !== undefined && manifest.sha256 !== null && manifest.sha256 !== '') {
+    if (typeof manifest.sha256 !== 'string' || !/^[a-fA-F0-9]{64}$/.test(manifest.sha256.trim())) {
+      throw new Error(t('settings.update.invalidChecksum'))
+    }
+    manifest.sha256 = manifest.sha256.trim()
   }
 }
 
 function buildUpdateMessage(current: CurrentVersion, manifest: UpdateManifest): string {
   const lines = [
-    `当前版本：${current.versionName} (${current.versionCode})`,
-    `最新版本：${manifest.versionName} (${manifest.versionCode})`
+    t('settings.update.currentVersionLine', {
+      version: current.versionName,
+      code: current.versionCode
+    }),
+    t('settings.update.latestVersionLine', {
+      version: manifest.versionName,
+      code: manifest.versionCode
+    })
   ]
 
   if (manifest.releaseNotes?.trim()) {
@@ -226,7 +285,7 @@ function isUpdateDownloadingState(): boolean {
 
 export async function checkForAndroidUpdate(options: { silent?: boolean } = {}): Promise<boolean> {
   if (!isAndroidRuntime()) {
-    if (!options.silent) toast.info('当前平台不支持安卓更新')
+    if (!options.silent) toast.info(t('settings.update.platformUnsupported'))
     return false
   }
 
@@ -242,15 +301,16 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
     ])
 
     if (manifest.versionCode <= Number(current.versionCode)) {
-      if (!options.silent) toast.success('当前已是最新版本')
+      if (!options.silent) toast.success(t('settings.update.alreadyLatest'))
       return false
     }
 
     const confirmed = await confirmDialog.show({
-      title: '发现新版本',
+      title: t('settings.update.newVersionTitle'),
       message: manifest.releaseNotes?.trim() || buildUpdateMessage(current, manifest),
-      confirmText: '开始下载',
-      cancelText: manifest.force ? '稍后' : '取消'
+      confirmText: t('settings.update.startDownload'),
+      cancelText: t('common.actions.cancel'),
+      showCancel: !manifest.force
     })
 
     if (!confirmed) return true
@@ -262,8 +322,11 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
         phase: 'downloaded',
         active: false,
         downloadable: false,
-        title: '已开始下载',
-        message: `当前版本：${current.versionName}，最新版本：${manifest.versionName}`,
+        title: t('settings.update.downloadStartedTitle'),
+        message: t('settings.update.versionCompare', {
+          current: current.versionName,
+          latest: manifest.versionName
+        }),
         currentVersion: current.versionName,
         latestVersion: manifest.versionName,
         percent: 100,
@@ -271,7 +334,7 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
         totalBytes: 0,
         status: 'web-download'
       })
-      toast.info('已开始下载更新包，请按系统提示完成安装')
+      toast.info(t('settings.update.webDownloadToast'))
       return true
     }
 
@@ -280,8 +343,11 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
       phase: 'downloading',
       active: true,
       downloadable: false,
-      title: '正在下载更新',
-      message: `当前版本：${current.versionName}，最新版本：${manifest.versionName}`,
+      title: t('settings.update.downloadingTitle'),
+      message: t('settings.update.versionCompare', {
+        current: current.versionName,
+        latest: manifest.versionName
+      }),
       currentVersion: current.versionName,
       latestVersion: manifest.versionName,
       percent: 0,
@@ -299,15 +365,15 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
       downloadable: false,
       percent: 100,
       status: 'installing',
-      title: '正在打开安装器',
-      message: '请按系统提示完成安装'
+      title: t('settings.update.openingInstallerTitle'),
+      message: t('settings.update.followSystemInstall')
     })
     return true
   } catch (err) {
     console.error('checkForAndroidUpdate failed:', err)
     resetUpdateState()
     if (!options.silent) {
-      toast.error(err instanceof Error ? err.message : '检查更新失败')
+      toast.error(err instanceof Error ? err.message : t('settings.update.checkFailed'))
     }
     return false
   }

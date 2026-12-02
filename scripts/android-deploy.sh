@@ -17,7 +17,7 @@ APP_ID="com.fmologs.app"
 APP_ACTIVITY="${APP_ID}/.MainActivity"
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$PROJECT_DIR/android"
-LOG_TAGS="Capacitor/Console FmoEventsPlugin FmoAudioPlugin WebViewAuth AndroidRuntime"
+LOG_TAGS=(Capacitor/Console FmoEventsPlugin FmoAudioPlugin WebViewAuth AndroidRuntime)
 
 # ---- 颜色 ----
 RED='\033[0;31m'
@@ -70,7 +70,8 @@ fail()  { echo -e "  ${RED}✗${NC} $1"; exit 1; }
 step "检查 Android 设备连接"
 cd "$PROJECT_DIR"
 
-DEVICE_COUNT=$(adb devices 2>/dev/null | grep -v "List of devices" | grep -c "device$" || echo 0)
+DEVICE_COUNT=$(adb devices 2>/dev/null | grep -v "List of devices" | grep -c "device$" || true)
+DEVICE_COUNT=${DEVICE_COUNT:-0}
 
 if [ "$DEVICE_COUNT" -eq 0 ]; then
   fail "未检测到已连接的 Android 设备，请确认：\n    1. USB 已连接\n    2. 手机已开启 USB 调试\n    3. 手机已授权此电脑调试"
@@ -135,10 +136,10 @@ if [ "$LAUNCH" = true ]; then
   # ---- Step 7: logcat (可选) ----
   if [ "$SHOW_LOGCAT" = true ]; then
     step "显示 logcat 日志 (Ctrl+C 退出)"
-    echo "  Tags: $LOG_TAGS"
+    echo "  Tags: ${LOG_TAGS[*]}"
     echo "  ----------------------------------------"
     adb logcat -c 2>/dev/null || true  # 清空旧日志
-    adb logcat -s $LOG_TAGS
+    adb logcat -s "${LOG_TAGS[@]}"
   fi
 fi
 

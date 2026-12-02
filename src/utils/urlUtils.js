@@ -5,10 +5,52 @@
  */
 export function normalizeHost(address) {
   if (!address) return ''
-  return address
+  return String(address)
     .trim()
-    .replace(/^(https?|wss?):?\/\//i, '')
+    .replace(/^(https?|wss?):\/\//i, '')
     .replace(/\/+$/, '')
+}
+
+/**
+ * 严格校验 URL 是否为安全的 http: 或 https: 协议
+ * @param {unknown} rawUrl
+ * @returns {boolean}
+ */
+export function isSafeHttpUrl(rawUrl) {
+  if (rawUrl == null) return false
+  const trimmed = String(rawUrl).trim()
+  if (!trimmed) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 净化文件名，防止路径穿越与非法字符
+ * @param {unknown} name
+ * @param {string} [fallback='download']
+ * @returns {string}
+ */
+export function sanitizeFilename(name, fallback = 'download') {
+  const raw = String(name ?? '').trim()
+  if (!raw) return fallback
+
+  const segments = raw.split(/[\\/]+/)
+  const base = (segments[segments.length - 1] || '').trim()
+  if (!base || base === '.' || base === '..') return fallback
+
+  // eslint-disable-next-line no-control-regex
+  const illegalChars = /[\x00-\x1f\x7f<>:"|?*]/g
+  let cleaned = base.replace(illegalChars, '_').replace(/^\.+/, '').trim()
+  if (!cleaned || cleaned === '.' || cleaned === '..') return fallback
+
+  if (cleaned.length > 180) {
+    cleaned = cleaned.slice(0, 180)
+  }
+  return cleaned
 }
 
 export function resolveWebSocketProtocol(addressOrProtocol, fallback = 'ws') {
@@ -43,6 +85,7 @@ export function resolveWebSocketProtocol(addressOrProtocol, fallback = 'ws') {
 
 export function buildWebSocketUrl(address, path = '/ws', fallbackProtocol = 'ws') {
   const host = normalizeHost(address)
+  if (!host) return ''
   const protocol = resolveWebSocketProtocol(address, fallbackProtocol)
   const normalizedPath = path ? `/${String(path).replace(/^\/+/, '')}` : ''
 
@@ -59,6 +102,7 @@ export function resolveHttpProtocol(addressOrProtocol, fallback = 'http') {
 
 export function buildHttpUrl(address, path = '', fallbackProtocol = 'http') {
   const host = normalizeHost(address)
+  if (!host) return ''
   const protocol = resolveHttpProtocol(address, fallbackProtocol)
   const normalizedPath = path ? `/${String(path).replace(/^\/+/, '')}` : ''
 

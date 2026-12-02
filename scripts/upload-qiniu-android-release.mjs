@@ -73,15 +73,21 @@ function getSha256(filePath) {
   return hash.digest('hex')
 }
 
+function escapeMultipartParam(value) {
+  return String(value)
+    .replace(/[\r\n]/g, ' ')
+    .replace(/"/g, '\\"')
+}
+
 function getMultipartMeta({ uploadToken, key, filePath, boundary, extraFields = {} }) {
-  const fileName = path.basename(filePath)
+  const fileName = escapeMultipartParam(path.basename(filePath))
   const fileSize = fs.statSync(filePath).size
   const extraFieldsText = Object.entries(extraFields)
     .filter(([, value]) => value != null && value !== '')
     .map(
       ([name, value]) =>
         `--${boundary}\r\n` +
-        `Content-Disposition: form-data; name="${name}"\r\n\r\n` +
+        `Content-Disposition: form-data; name="${escapeMultipartParam(name)}"\r\n\r\n` +
         `${value}\r\n`
     )
     .join('')
@@ -103,6 +109,7 @@ function getMultipartMeta({ uploadToken, key, filePath, boundary, extraFields = 
   return {
     header,
     footer,
+    fileSize,
     contentLength: header.length + fileSize + footer.length
   }
 }
@@ -111,7 +118,7 @@ function uploadFileOnce({ uploadHost, uploadToken, key, filePath, extraFields })
   return new Promise((resolve, reject) => {
     const url = new URL(uploadHost)
     const boundary = `----FmoLogsQiniu${crypto.randomBytes(12).toString('hex')}`
-    const { header, footer, contentLength } = getMultipartMeta({
+    const { header, footer, fileSize, contentLength } = getMultipartMeta({
       uploadToken,
       key,
       filePath,
@@ -143,11 +150,24 @@ function uploadFileOnce({ uploadHost, uploadToken, key, filePath, extraFields })
             return
           }
 
+          let data
           try {
-            resolve(text ? JSON.parse(text) : {})
+            data = text ? JSON.parse(text) : {}
           } catch {
             reject(new Error(`Qiniu upload returned invalid JSON for ${key}: ${text}`))
+            return
           }
+
+          if (data.size !== undefined && Number(data.size) !== fileSize) {
+            reject(
+              new Error(
+                `Qiniu upload size mismatch for ${key}: expected ${fileSize}, got ${data.size}`
+              )
+            )
+            return
+          }
+
+          resolve(data)
         })
       }
     )
@@ -187,8 +207,11 @@ async function uploadFile({ uploadHost, uploadToken, key, filePath, extraFields 
 async function main() {
   const missing = REQUIRED_ENV.filter((name) => !process.env[name]?.trim())
   if (missing.length > 0) {
-    console.log(`Skip Qiniu upload: missing ${missing.join(', ')}`)
-    return
+    if (process.env.ALLOW_SKIP_QINIU === 'true') {
+      console.log(`Skip Qiniu upload: missing ${missing.join(', ')}`)
+      return
+    }
+    throw new Error(`Missing required Qiniu environment variables: ${missing.join(', ')}`)
   }
 
   const accessKey = requireEnv('QINIU_ACCESS_KEY')

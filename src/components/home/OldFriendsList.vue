@@ -152,18 +152,17 @@ function formatGridAddress(data) {
   return data.city || data.province || ''
 }
 
-async function loadGridAddresses() {
-  const allData =
-    props.oldFriendsAllData.length > 0
-      ? props.oldFriendsAllData
-      : props.oldFriendsResult?.data || []
-  if (allData.length === 0) return
+async function loadGridAddresses(items) {
+  const list = Array.isArray(items) ? items : sortedData.value
+  if (list.length === 0) return
   const grids = new Set()
-  for (const item of allData) {
-    if (item.toGrid) grids.add(item.toGrid)
+  for (const item of list) {
+    if (item.toGrid && !Object.prototype.hasOwnProperty.call(gridAddressMap, item.toGrid)) {
+      grids.add(item.toGrid)
+    }
   }
   for (const grid of grids) {
-    if (gridAddressMap[grid]) continue
+    if (Object.prototype.hasOwnProperty.call(gridAddressMap, grid)) continue
     try {
       const result = await gridToAddress(grid)
       gridAddressMap[grid] = formatGridAddress(result)
@@ -173,12 +172,25 @@ async function loadGridAddresses() {
   }
 }
 
-watch(() => props.oldFriendsAllData, loadGridAddresses, { immediate: true, deep: true })
+watch(sortedData, loadGridAddresses, { immediate: true })
 
 const containerRef = ref(null)
 const loadMoreRef = ref(null)
 let observer = null
 let scrollRoot = null
+let scrollCheckTimer = null
+let rebindObserverTimer = null
+
+function clearTimers() {
+  if (scrollCheckTimer) {
+    clearTimeout(scrollCheckTimer)
+    scrollCheckTimer = null
+  }
+  if (rebindObserverTimer) {
+    clearTimeout(rebindObserverTimer)
+    rebindObserverTimer = null
+  }
+}
 
 function setupObserver() {
   if (!loadMoreRef.value) return
@@ -202,7 +214,11 @@ function setupObserver() {
     )
     observer.observe(loadMoreRef.value)
   }
-  setTimeout(handleScrollLoad, 0)
+  if (scrollCheckTimer) clearTimeout(scrollCheckTimer)
+  scrollCheckTimer = setTimeout(() => {
+    scrollCheckTimer = null
+    handleScrollLoad()
+  }, 0)
 }
 
 function handleScrollLoad() {
@@ -215,6 +231,7 @@ function handleScrollLoad() {
 }
 
 function cleanupObserver() {
+  clearTimers()
   scrollRoot?.removeEventListener('scroll', handleScrollLoad)
   scrollRoot = null
   if (observer) {
@@ -244,7 +261,8 @@ watch(
   () => props.oldFriendsResult,
   () => {
     cleanupObserver()
-    setTimeout(() => {
+    rebindObserverTimer = setTimeout(() => {
+      rebindObserverTimer = null
       if (loadMoreRef.value) {
         setupObserver()
       }

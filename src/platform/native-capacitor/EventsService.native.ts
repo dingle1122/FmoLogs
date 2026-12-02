@@ -30,6 +30,16 @@ interface FmoEventsPlugin {
 
 const FmoEvents = registerPlugin<FmoEventsPlugin>('FmoEvents')
 
+function isPluginUnimplementedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const e = err as { code?: unknown; message?: unknown }
+  if (typeof e.code === 'string' && e.code.toUpperCase() === 'UNIMPLEMENTED') {
+    return true
+  }
+  const msg = typeof e.message === 'string' ? e.message.toLowerCase() : String(err).toLowerCase()
+  return msg.includes('not implemented') || msg.includes('unimplemented')
+}
+
 /**
  * Android 原生事件服务。底层为 FmoEventsPlugin（Kotlin 侧独立维护 WebSocket 连接池，
  * 在 JS 冻结/后台场景依然保活）。
@@ -47,11 +57,29 @@ export class NativeEventsService implements IEventsService {
   private fallbackListenersInstalled = false
   private nativeUnavailable = false
 
-  private markNativeUnavailable(err: unknown) {
+  private async cleanupNativeResources() {
+    const handles = [this.msgHandle, this.statusHandle, this.infoHandle]
+    this.msgHandle = null
+    this.statusHandle = null
+    this.infoHandle = null
+    for (const h of handles) {
+      if (h) {
+        await h.remove().catch(() => {})
+      }
+    }
+    try {
+      await FmoEvents.disconnectAll()
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private async markNativeUnavailable(err: unknown) {
     if (!this.nativeUnavailable) {
       console.warn('[Events] native FmoEvents unavailable, falling back to WebSocket', err)
+      this.nativeUnavailable = true
+      await this.cleanupNativeResources()
     }
-    this.nativeUnavailable = true
     this.installFallbackListeners()
   }
 
@@ -102,9 +130,16 @@ export class NativeEventsService implements IEventsService {
       }
     })
       .then((h) => {
+        if (this.nativeUnavailable) {
+          void h.remove().catch(() => {})
+          return
+        }
         this.msgHandle = h
       })
-      .catch((err) => this.markNativeUnavailable(err))
+      .catch((err) => {
+        if (isPluginUnimplementedError(err)) void this.markNativeUnavailable(err)
+        else console.warn('[Events] addListener(message) failed', err)
+      })
 
     FmoEvents.addListener('status', (payload: any) => {
       const { addressId, status } = payload || {}
@@ -118,9 +153,16 @@ export class NativeEventsService implements IEventsService {
       }
     })
       .then((h) => {
+        if (this.nativeUnavailable) {
+          void h.remove().catch(() => {})
+          return
+        }
         this.statusHandle = h
       })
-      .catch((err) => this.markNativeUnavailable(err))
+      .catch((err) => {
+        if (isPluginUnimplementedError(err)) void this.markNativeUnavailable(err)
+        else console.warn('[Events] addListener(status) failed', err)
+      })
 
     FmoEvents.addListener('serverInfo', (payload: any) => {
       const { addressId, uid, name } = payload || {}
@@ -134,9 +176,16 @@ export class NativeEventsService implements IEventsService {
       }
     })
       .then((h) => {
+        if (this.nativeUnavailable) {
+          void h.remove().catch(() => {})
+          return
+        }
         this.infoHandle = h
       })
-      .catch((err) => this.markNativeUnavailable(err))
+      .catch((err) => {
+        if (isPluginUnimplementedError(err)) void this.markNativeUnavailable(err)
+        else console.warn('[Events] addListener(serverInfo) failed', err)
+      })
   }
 
   async connect(cfg: EventsConnectConfig): Promise<void> {
@@ -152,8 +201,12 @@ export class NativeEventsService implements IEventsService {
         apiUrl: cfg.apiUrl
       })
     } catch (err) {
-      this.markNativeUnavailable(err)
-      await this.fallback.connect(cfg)
+      if (isPluginUnimplementedError(err)) {
+        await this.markNativeUnavailable(err)
+        await this.fallback.connect(cfg)
+        return
+      }
+      throw err
     }
   }
 
@@ -166,8 +219,10 @@ export class NativeEventsService implements IEventsService {
       await FmoEvents.disconnect({ addressId })
     } catch (err) {
       console.warn(`[Events] disconnect(${addressId}) failed`, err)
-      this.markNativeUnavailable(err)
-      await this.fallback.disconnect(addressId)
+      if (isPluginUnimplementedError(err)) {
+        await this.markNativeUnavailable(err)
+        await this.fallback.disconnect(addressId)
+      }
     }
   }
 
@@ -180,8 +235,10 @@ export class NativeEventsService implements IEventsService {
       await FmoEvents.disconnectAll()
     } catch (err) {
       console.warn('[Events] disconnectAll failed', err)
-      this.markNativeUnavailable(err)
-      await this.fallback.disconnectAll()
+      if (isPluginUnimplementedError(err)) {
+        await this.markNativeUnavailable(err)
+        await this.fallback.disconnectAll()
+      }
     }
   }
 
@@ -193,8 +250,12 @@ export class NativeEventsService implements IEventsService {
     try {
       await FmoEvents.setPrimary({ addressId: addressId || '' })
     } catch (err) {
-      this.markNativeUnavailable(err)
-      await this.fallback.setPrimary(addressId)
+      if (isPluginUnimplementedError(err)) {
+        await this.markNativeUnavailable(err)
+        await this.fallback.setPrimary(addressId)
+        return
+      }
+      console.warn('[Events] setPrimary failed', err)
     }
   }
 
@@ -206,8 +267,12 @@ export class NativeEventsService implements IEventsService {
     try {
       await FmoEvents.refreshServerInfo({ addressId })
     } catch (err) {
-      this.markNativeUnavailable(err)
-      await this.fallback.refreshServerInfo(addressId)
+      if (isPluginUnimplementedError(err)) {
+        await this.markNativeUnavailable(err)
+        await this.fallback.refreshServerInfo(addressId)
+        return
+      }
+      console.warn('[Events] refreshServerInfo failed', err)
     }
   }
 
@@ -222,7 +287,10 @@ export class NativeEventsService implements IEventsService {
       return { connections: list }
     } catch (err) {
       console.warn('[Events] getSnapshot failed', err)
-      this.markNativeUnavailable(err)
+      if (isPluginUnimplementedError(err)) {
+        await this.markNativeUnavailable(err)
+        return this.fallback.getSnapshot(addressId)
+      }
       return { connections: [] }
     }
   }
@@ -236,8 +304,12 @@ export class NativeEventsService implements IEventsService {
     try {
       await FmoEvents.updateServerName({ addressId, name })
     } catch (err) {
-      this.markNativeUnavailable(err)
-      await this.fallback.updateServerName(addressId, name)
+      if (isPluginUnimplementedError(err)) {
+        await this.markNativeUnavailable(err)
+        await this.fallback.updateServerName(addressId, name)
+        return
+      }
+      console.warn('[Events] updateServerName failed', err)
     }
   }
 

@@ -33,6 +33,10 @@ public class FmoGridPlugin extends Plugin {
             return;
         }
         GridAddressResolver resolver = GridAddressResolver.get(getContext());
+        if (resolver == null) {
+            call.reject("Context not available");
+            return;
+        }
         resolver.resolveAsync(raw, new GridAddressResolver.Callback() {
             @Override
             public void onSuccess(JSONObject data) {
@@ -58,7 +62,10 @@ public class FmoGridPlugin extends Plugin {
     @PluginMethod
     public void clearCache(PluginCall call) {
         try {
-            GridAddressResolver.get(getContext()).clearAll();
+            GridAddressResolver resolver = GridAddressResolver.get(getContext());
+            if (resolver != null) {
+                resolver.clearAll();
+            }
             call.resolve();
         } catch (Exception e) {
             call.reject(e.getMessage() == null ? "clearCache failed" : e.getMessage());

@@ -18,7 +18,10 @@ export class SpeakingWindowTracker {
   private readonly currentBySource = new Map<string, SpeakingHistoryItem | null>()
   private readonly historyBySource = new Map<string, SpeakingHistoryItem[]>()
 
-  constructor(private readonly windowMs: number = DEFAULT_WINDOW_MS) {}
+  constructor(
+    private readonly windowMs: number = DEFAULT_WINDOW_MS,
+    private readonly currentTtlMs: number = windowMs
+  ) {}
 
   record(event: RealtimeSpeakingEvent): void {
     const callsign = event.callsign.trim().toUpperCase()
@@ -59,8 +62,14 @@ export class SpeakingWindowTracker {
     this.prune(event.sourceId, now)
   }
 
-  getCurrent(sourceId: string): SpeakingHistoryItem | null {
-    return this.currentBySource.get(sourceId) ?? null
+  getCurrent(sourceId: string, nowMs = Date.now()): SpeakingHistoryItem | null {
+    const active = this.currentBySource.get(sourceId) ?? null
+    if (!active) return null
+    if (nowMs - active.lastSeenAt > this.currentTtlMs) {
+      this.currentBySource.set(sourceId, null)
+      return null
+    }
+    return active
   }
 
   getHistory(sourceId: string, nowMs = Date.now()): SpeakingHistoryItem[] {

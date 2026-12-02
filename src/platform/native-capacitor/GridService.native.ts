@@ -14,9 +14,26 @@ interface FmoGridPlugin {
 
 const FmoGrid = registerPlugin<FmoGridPlugin>('FmoGrid')
 
+function isPluginUnimplementedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const e = err as { code?: unknown; message?: unknown }
+  if (typeof e.code === 'string' && e.code.toUpperCase() === 'UNIMPLEMENTED') {
+    return true
+  }
+  const msg = typeof e.message === 'string' ? e.message.toLowerCase() : String(err).toLowerCase()
+  return msg.includes('not implemented') || msg.includes('unimplemented')
+}
+
 export class NativeGridService implements IGridService {
-  private fallback = new WebGridService()
+  private fallback: WebGridService | null = null
   private nativeUnavailable = false
+
+  private getFallback(): WebGridService {
+    if (!this.fallback) {
+      this.fallback = new WebGridService()
+    }
+    return this.fallback
+  }
 
   private markNativeUnavailable(err: unknown) {
     if (!this.nativeUnavailable) {
@@ -26,26 +43,33 @@ export class NativeGridService implements IGridService {
   }
 
   async gridToAddress(grid: string): Promise<GridAddress | null> {
-    if (this.nativeUnavailable) return this.fallback.gridToAddress(grid)
+    if (this.nativeUnavailable) return this.getFallback().gridToAddress(grid)
     try {
       const result = await FmoGrid.gridToAddress({ grid })
       return result ?? null
     } catch (err) {
-      this.markNativeUnavailable(err)
-      return this.fallback.gridToAddress(grid)
+      if (isPluginUnimplementedError(err)) {
+        this.markNativeUnavailable(err)
+        return this.getFallback().gridToAddress(grid)
+      }
+      throw err
     }
   }
 
   async clearCache(): Promise<void> {
     if (this.nativeUnavailable) {
-      await this.fallback.clearCache()
+      await this.getFallback().clearCache()
       return
     }
     try {
       await FmoGrid.clearCache()
     } catch (err) {
-      this.markNativeUnavailable(err)
-      await this.fallback.clearCache()
+      if (isPluginUnimplementedError(err)) {
+        this.markNativeUnavailable(err)
+        await this.getFallback().clearCache()
+        return
+      }
+      throw err
     }
   }
 }

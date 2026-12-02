@@ -11,6 +11,11 @@ let resolvePromise = null
 
 export function useConfirm() {
   function show(options, customTitle) {
+    if (resolvePromise) {
+      const prevResolve = resolvePromise
+      resolvePromise = null
+      prevResolve(false)
+    }
     return new Promise((resolve) => {
       if (typeof options === 'string') {
         message.value = options

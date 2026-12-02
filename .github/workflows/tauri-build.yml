@@ -8,8 +8,6 @@ on:
         required: false
         default: ''
   push:
-    branches:
-      - main
     tags:
       - 'v*'
 
@@ -61,16 +59,34 @@ jobs:
           workspaces: './src-tauri -> target'
   
       - name: install frontend dependencies
-        run: npm install
+        run: npm ci
 
       - name: sync version from package.json
         shell: bash
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          # 更新 Cargo.toml 中的版本号
-          sed -i.bak "s/^version = \".*\"/version = \"${VERSION}\"/" src-tauri/Cargo.toml
-          rm -f src-tauri/Cargo.toml.bak
-          echo "Updated Cargo.toml version to ${VERSION}"
+          node -e '
+            const fs = require("node:fs");
+            const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            const cargoPath = "src-tauri/Cargo.toml";
+            const lines = fs.readFileSync(cargoPath, "utf8").split(/\r?\n/);
+            let inPackage = false;
+            let replaced = false;
+            const updated = lines.map((line) => {
+              const trimmed = line.trim();
+              if (trimmed.startsWith("[")) {
+                inPackage = trimmed === "[package]";
+              } else if (inPackage && !replaced && /^version\s*=\s*"[^"]*"/.test(line)) {
+                replaced = true;
+                return `version = "${version}"`;
+              }
+              return line;
+            });
+            if (!replaced) {
+              throw new Error("Failed to find [package] version in src-tauri/Cargo.toml");
+            }
+            fs.writeFileSync(cargoPath, updated.join("\n"));
+            console.log(`Updated Cargo.toml version to ${version}`);
+          '
 
       - name: generate icons from source
         run: npx tauri icon src-tauri/icon-desktop.png
@@ -78,15 +94,21 @@ jobs:
       - name: resolve release tag
         id: release
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          if [ -n "${{ github.event.inputs.release_tag }}" ]; then
-            echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
-            echo "name=FmoLogs ${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          if [ -n "$RELEASE_TAG" ]; then
+            if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+              echo "Invalid release_tag: $RELEASE_TAG" >&2
+              exit 1
+            fi
+            TAG="$RELEASE_TAG"
           else
-            echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
-            echo "name=FmoLogs v${VERSION}" >> "$GITHUB_OUTPUT"
+            TAG="v${VERSION}"
           fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=FmoLogs ${TAG}" >> "$GITHUB_OUTPUT"
 
       - uses: tauri-apps/tauri-action@v0
         env:

@@ -224,6 +224,15 @@
           <div class="setting-item">
             <label class="setting-label-normal">{{ t('realtime.audio.volume') }}</label>
             <div class="volume-control">
+              <button
+                type="button"
+                class="volume-step-btn"
+                aria-label="-5%"
+                :disabled="audioVolume <= 0"
+                @click="adjustVolume(-5)"
+              >
+                −
+              </button>
               <input
                 type="range"
                 min="0"
@@ -234,8 +243,21 @@
                 :style="{
                   background: `linear-gradient(to right, var(--color-primary) 0%, var(--color-primary) ${audioVolume / 2}%, var(--border-primary) ${audioVolume / 2}%, var(--border-primary) 100%)`
                 }"
+                @touchstart.passive="handleVolumeTouchStart"
+                @touchmove.passive="handleVolumeTouchMove"
+                @touchend="handleVolumeTouchEnd"
+                @touchcancel="handleVolumeTouchEnd"
                 @input="handleVolumeChange"
               />
+              <button
+                type="button"
+                class="volume-step-btn"
+                aria-label="+5%"
+                :disabled="audioVolume >= 200"
+                @click="adjustVolume(5)"
+              >
+                +
+              </button>
               <span class="volume-value">{{ audioVolume }}%</span>
             </div>
           </div>
@@ -476,6 +498,7 @@ import { ref, computed, onUnmounted } from 'vue'
 import packageInfo from '../../package.json'
 import { normalizeHost } from '../utils/urlUtils'
 import confirmDialog from '../composables/useConfirm'
+import toast from '../composables/useToast'
 import { clearGridCache } from '@/platform/gridService'
 import { useLocale, ensureFmoRpcConnected } from '@/bridge'
 import NavConfigEditor from '../components/settings/NavConfigEditor.vue'
@@ -644,7 +667,22 @@ function openFmoPage(addr) {
   const host = normalizeHost(addr.host)
   // 追加时间戳强制重新请求，避免 WebView / 浏览器命中旧缓存
   const sep = host.includes('?') ? '&' : '?'
-  fmoPreviewUrl.value = `${httpProtocol}://${host}${sep}_t=${Date.now()}`
+  const targetUrl = `${httpProtocol}://${host}${sep}_t=${Date.now()}`
+  let parsedUrl
+  try {
+    parsedUrl = new URL(targetUrl)
+  } catch {
+    toast.error(t('settings.fmo.connectFailed'))
+    return
+  }
+  if (
+    (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') ||
+    parsedUrl.origin === window.location.origin
+  ) {
+    toast.error(t('settings.fmo.connectFailed'))
+    return
+  }
+  fmoPreviewUrl.value = parsedUrl.toString()
   fmoPreviewKey.value += 1
   fmoIframeLoadCount = 0
   fmoBackableCount.value = 0
@@ -711,7 +749,17 @@ const _unregAddressDialog = registerModal(
   50
 )
 
+let connectingTimer = null
+
+function clearConnectingTimer() {
+  if (connectingTimer) {
+    clearTimeout(connectingTimer)
+    connectingTimer = null
+  }
+}
+
 onUnmounted(() => {
+  clearConnectingTimer()
   _unregFmoPreview()
   _unregAddressDialog()
 })
@@ -858,9 +906,14 @@ async function submitAddressForm() {
   formValidating.value = true
 
   // 验证连接
-  const isConnected = await validateConnection(host.trim(), protocol)
-
-  formValidating.value = false
+  let isConnected = false
+  try {
+    isConnected = await validateConnection(host.trim(), protocol)
+  } catch {
+    isConnected = false
+  } finally {
+    formValidating.value = false
+  }
 
   if (!isConnected) {
     formError.value = t('settings.fmo.connectFailed')
@@ -925,7 +978,9 @@ async function handleSelectAddress(id) {
   emit('select-address', id)
 
   // 超时后清除连接状态
-  setTimeout(() => {
+  clearConnectingTimer()
+  connectingTimer = setTimeout(() => {
+    connectingTimer = null
     connectingId.value = null
   }, 6000)
 }
@@ -934,7 +989,9 @@ function handleSetPrimary(id) {
   if (id === props.activeAddressId || connectingId.value) return
   connectingId.value = id
   emit('select-address', id)
-  setTimeout(() => {
+  clearConnectingTimer()
+  connectingTimer = setTimeout(() => {
+    connectingTimer = null
     connectingId.value = null
   }, 6000)
 }
@@ -1054,9 +1111,74 @@ function getServerNumId(address, index) {
   return (index + 1).toString()
 }
 
+const volumeTouchState = {
+  active: false,
+  confirmed: false,
+  cancelled: false,
+  startX: 0,
+  startY: 0,
+  savedVolume: 100
+}
+
+function handleVolumeTouchStart(e) {
+  const touch = e.touches?.[0]
+  if (!touch) return
+  volumeTouchState.active = true
+  volumeTouchState.confirmed = false
+  volumeTouchState.cancelled = false
+  volumeTouchState.startX = touch.clientX
+  volumeTouchState.startY = touch.clientY
+  volumeTouchState.savedVolume = props.audioVolume
+}
+
+function handleVolumeTouchMove(e) {
+  if (!volumeTouchState.active || volumeTouchState.cancelled) return
+  const touch = e.touches?.[0]
+  if (!touch) return
+  const dx = Math.abs(touch.clientX - volumeTouchState.startX)
+  const dy = Math.abs(touch.clientY - volumeTouchState.startY)
+  if (!volumeTouchState.confirmed) {
+    if (dy >= 8 && dy >= dx) {
+      volumeTouchState.cancelled = true
+      if (e.target) {
+        e.target.value = String(volumeTouchState.savedVolume)
+      }
+      emit('update-audio-volume', volumeTouchState.savedVolume)
+    } else if (dx >= 8 && dx > dy) {
+      volumeTouchState.confirmed = true
+      if (e.target) {
+        emit('update-audio-volume', Number(e.target.value))
+      }
+    }
+  }
+}
+
+function handleVolumeTouchEnd(e) {
+  if (!volumeTouchState.active) return
+  if (!volumeTouchState.confirmed && e.target) {
+    // 触摸模式下未发生明确横向拖动（误触或纵向滑动经过），恢复原音量
+    e.target.value = String(volumeTouchState.savedVolume)
+    emit('update-audio-volume', volumeTouchState.savedVolume)
+  }
+  volumeTouchState.active = false
+  volumeTouchState.confirmed = false
+  volumeTouchState.cancelled = false
+}
+
 function handleVolumeChange(e) {
+  if (volumeTouchState.active) {
+    if (volumeTouchState.cancelled || !volumeTouchState.confirmed) {
+      e.target.value = String(volumeTouchState.savedVolume)
+      return
+    }
+  }
   const value = Number(e.target.value)
   emit('update-audio-volume', value)
+}
+
+function adjustVolume(delta) {
+  const next = Math.max(0, Math.min(200, Math.round(props.audioVolume + delta)))
+  emit('update-audio-volume', next)
 }
 </script>
 
@@ -1090,7 +1212,8 @@ function handleVolumeChange(e) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
   margin-bottom: 1rem;
 }
 
@@ -1101,12 +1224,36 @@ function handleVolumeChange(e) {
 .volume-control {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
   flex: 1;
+  min-width: 180px;
+}
+
+.volume-step-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-primary);
+  border-radius: 6px;
+  background: var(--bg-container);
+  color: var(--text-primary);
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.volume-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .volume-slider {
   flex: 1;
+  min-width: 80px;
   height: 4px;
   -webkit-appearance: none;
   appearance: none;
@@ -1114,6 +1261,7 @@ function handleVolumeChange(e) {
   border-radius: 2px;
   outline: none;
   cursor: pointer;
+  touch-action: pan-y;
 }
 
 .volume-slider::-webkit-slider-thumb {
@@ -1144,7 +1292,12 @@ function handleVolumeChange(e) {
 
 .setting-actions {
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  margin-left: auto;
+  max-width: 100%;
 }
 
 .setting-info {
@@ -1298,9 +1451,13 @@ function handleVolumeChange(e) {
 
 .setting-item-data-row .btn-primary,
 .setting-item-data-row .btn-secondary {
-  flex: 1;
-  min-width: 120px;
-  white-space: nowrap;
+  flex: 1 1 140px;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.3;
+  word-break: break-word;
+  text-align: center;
+  padding: 0.5rem 0.75rem;
 }
 
 .setting-item-data-row .btn-full {
@@ -1594,10 +1751,15 @@ function handleVolumeChange(e) {
 
 .setting-item-buttons .btn-secondary {
   flex: 1;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 0.5rem 0.65rem;
 }
 
 .setting-item-buttons .sync-days-select {
   flex: 1;
+  min-width: 0;
 }
 
 .setting-item-buttons-full .btn-ghost {

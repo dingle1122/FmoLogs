@@ -13,7 +13,7 @@ export interface FriendLinkItem {
   url: string
   displayUrl: string
   description?: string
-  icon: { type: 'emoji' | 'url' | 'svg'; content: string }
+  icon: { type: 'emoji' | 'url' | 'fmoc-svg'; content: string }
   tag?: string | null
   tagType?: string
 }
@@ -22,8 +22,63 @@ const RSS_URL = import.meta.env.VITE_RSS_URL || 'http://localhost:4321/rss.xml'
 const CACHE_TTL = 30 * 60 * 1000 // 30 分钟缓存
 let rssChannelLink = ''
 
+function isSafeHttpUrl(rawUrl: unknown): rawUrl is string {
+  if (typeof rawUrl !== 'string') return false
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function sanitizeFriendLinkIcon(icon: unknown): FriendLinkItem['icon'] {
+  if (icon && typeof icon === 'object') {
+    const candidate = icon as { type?: unknown; content?: unknown }
+    if (candidate.type === 'fmoc-svg') {
+      return { type: 'fmoc-svg', content: '' }
+    }
+    if (candidate.type === 'url' && isSafeHttpUrl(candidate.content)) {
+      return { type: 'url', content: candidate.content.trim() }
+    }
+    if (candidate.type === 'emoji' && typeof candidate.content === 'string' && candidate.content) {
+      return { type: 'emoji', content: candidate.content }
+    }
+  }
+  return { type: 'emoji', content: '🔗' }
+}
+
+function sanitizeCachedFriendLinks(items: unknown): FriendLinkItem[] {
+  if (!Array.isArray(items)) return []
+  const result: FriendLinkItem[] = []
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue
+    const item = raw as Partial<FriendLinkItem>
+    if (!isSafeHttpUrl(item.url) || typeof item.name !== 'string' || !item.name.trim()) continue
+    const safeUrl = item.url.trim()
+    result.push({
+      id: typeof item.id === 'string' && item.id ? item.id : safeUrl,
+      name: item.name,
+      url: safeUrl,
+      displayUrl:
+        typeof item.displayUrl === 'string' && item.displayUrl
+          ? item.displayUrl
+          : extractDisplayUrl(safeUrl),
+      description: typeof item.description === 'string' ? item.description : undefined,
+      icon: sanitizeFriendLinkIcon(item.icon),
+      tag: typeof item.tag === 'string' ? item.tag : null,
+      tagType: typeof item.tagType === 'string' ? item.tagType : 'info'
+    })
+  }
+  return result
+}
+
 export function getRssSourceUrl(): string {
-  return rssChannelLink || RSS_URL.replace(/\/[^/]*$/, '')
+  if (isSafeHttpUrl(rssChannelLink)) return rssChannelLink
+  const fallback = RSS_URL.replace(/\/[^/]*$/, '')
+  return isSafeHttpUrl(fallback) ? fallback : ''
 }
 
 const staticLinks: FriendLinkItem[] = [
@@ -69,11 +124,8 @@ const staticLinks: FriendLinkItem[] = [
     url: 'http://fmo.bg5eit.cn/',
     displayUrl: 'fmo.bg5eit.cn',
     icon: {
-      type: 'svg',
-      content: `<svg width="44" height="44" viewBox="0 0 44 44" xmlns="http://www.w3.org/2000/svg">
-        <rect width="44" height="44" rx="10" fill="#ff9800" />
-        <text x="22" y="30" font-size="24" font-weight="bold" fill="white" text-anchor="middle" font-family="Arial, sans-serif">F</text>
-      </svg>`
+      type: 'fmoc-svg',
+      content: ''
     }
   }
 ]
@@ -83,8 +135,11 @@ export async function fetchFriendLinks(): Promise<{ links: FriendLinkItem[]; fro
 
   const cached = await bridge.appData.cache.getFriendLinksCache<FriendLinkItem>()
   if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-    if (cached.channelLink) rssChannelLink = cached.channelLink
-    return { links: cached.data, fromRss: true }
+    const safeCachedLinks = sanitizeCachedFriendLinks(cached.data)
+    if (safeCachedLinks.length > 0) {
+      rssChannelLink = isSafeHttpUrl(cached.channelLink) ? cached.channelLink.trim() : ''
+      return { links: safeCachedLinks, fromRss: true }
+    }
   }
 
   try {
@@ -100,23 +155,30 @@ export async function fetchFriendLinks(): Promise<{ links: FriendLinkItem[]; fro
     if (!Array.isArray(items) || items.length === 0) {
       throw new Error('RSS returned empty items')
     }
-    if (channelLink) rssChannelLink = channelLink
+    rssChannelLink = isSafeHttpUrl(channelLink) ? channelLink.trim() : ''
 
-    const links: FriendLinkItem[] = items.map((item: any) => {
+    const links: FriendLinkItem[] = []
+    for (const item of items) {
+      if (!isSafeHttpUrl(item?.link)) continue
+      const safeLink = item.link.trim()
       const { category, name } = extractCategory(item.title)
-      return {
-        id: item.link,
+      links.push({
+        id: safeLink,
         name,
-        url: item.link,
-        displayUrl: extractDisplayUrl(item.link),
+        url: safeLink,
+        displayUrl: extractDisplayUrl(safeLink),
         description: item.description,
-        icon: item.imageUrl
-          ? { type: 'url', content: item.imageUrl }
+        icon: isSafeHttpUrl(item.imageUrl)
+          ? { type: 'url', content: item.imageUrl.trim() }
           : { type: 'emoji', content: '🔗' },
         tag: category || null,
         tagType: 'info'
-      }
-    })
+      })
+    }
+
+    if (links.length === 0) {
+      throw new Error('RSS returned no valid links')
+    }
 
     await bridge.appData.cache.setFriendLinksCache({
       data: links,

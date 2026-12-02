@@ -297,6 +297,85 @@ export const useAprsStore = defineStore('aprs', () => {
   }
 
   // ========== WebSocket 连接（Web 中转路径） ==========
+  let pendingConnect: {
+    promise: Promise<void>
+    resolve: () => void
+    reject: (err: Error) => void
+  } | null = null
+
+  function settlePendingConnect(err?: Error) {
+    if (!pendingConnect) return
+    const current = pendingConnect
+    pendingConnect = null
+    if (err) {
+      current.reject(err)
+    } else {
+      current.resolve()
+    }
+  }
+
+  function testWebSocketConnection(serverUrl: string): Promise<void> {
+    statusMessage.value = t('runtime.aprs.connecting')
+    statusType.value = 'info'
+
+    return new Promise((resolve, reject) => {
+      let settled = false
+      let testSocket: WebSocket
+      const cleanup = () => {
+        testSocket.onopen = null
+        testSocket.onmessage = null
+        testSocket.onerror = null
+        testSocket.onclose = null
+      }
+      const finish = (err?: Error) => {
+        if (settled) return
+        settled = true
+        if (err) reject(err)
+        else resolve()
+      }
+
+      try {
+        testSocket = new WebSocket(serverUrl)
+      } catch (err: any) {
+        statusMessage.value = t('runtime.aprs.connectFailed', { error: err?.message || err })
+        statusType.value = 'info'
+        finish(err instanceof Error ? err : new Error(String(err)))
+        return
+      }
+
+      testSocket.onopen = () => {
+        statusMessage.value = t('runtime.aprs.testSuccess')
+        statusType.value = 'success'
+        cleanup()
+        try {
+          testSocket.close()
+        } catch {
+          /* ignore */
+        }
+        finish()
+      }
+      testSocket.onerror = () => {
+        statusMessage.value = t('runtime.aprs.connectionError')
+        statusType.value = 'info'
+        cleanup()
+        try {
+          testSocket.close()
+        } catch {
+          /* ignore */
+        }
+        finish(new Error(t('runtime.aprs.connectionError')))
+      }
+      testSocket.onclose = () => {
+        cleanup()
+        if (!settled) {
+          statusMessage.value = t('runtime.aprs.connectionClosed')
+          statusType.value = 'info'
+          finish(new Error(t('runtime.aprs.connectionClosed')))
+        }
+      }
+    })
+  }
+
   function connectWebSocket(testOnly = false): Promise<void> {
     const serverUrl = currentServerUrl.value
     if (!serverUrl) {
@@ -304,113 +383,94 @@ export const useAprsStore = defineStore('aprs', () => {
       statusType.value = 'info'
       return Promise.reject(new Error(t('runtime.aprs.selectServerFirst')))
     }
+
+    if (testOnly) {
+      return testWebSocketConnection(serverUrl)
+    }
+
     if (ws.value && ws.value.readyState === WebSocket.OPEN) {
-      if (testOnly) {
-        disconnectWebSocket()
-        statusMessage.value = t('runtime.aprs.testSuccess')
-        statusType.value = 'success'
-        return Promise.resolve()
-      } else {
-        resetAutoDisconnectTimer()
-        return Promise.resolve()
-      }
+      resetAutoDisconnectTimer()
+      return Promise.resolve()
     }
     if (wsConnected.value && (!ws.value || ws.value.readyState !== WebSocket.OPEN)) {
       wsConnected.value = false
     }
-    if (wsConnecting.value) {
-      return new Promise((resolve, reject) => {
-        const timer = setInterval(() => {
-          if (wsConnected.value) {
-            clearInterval(timer)
-            resolve()
-          } else if (!wsConnecting.value) {
-            clearInterval(timer)
-            reject(new Error(t('runtime.aprs.connectFailedSimple')))
-          }
-        }, 100)
-      })
+    if (pendingConnect) {
+      return pendingConnect.promise
     }
 
     wsConnecting.value = true
     statusMessage.value = t('runtime.aprs.connecting')
     statusType.value = 'info'
 
-    return new Promise((resolve, reject) => {
-      let socket: WebSocket
-      try {
-        socket = new WebSocket(serverUrl)
-      } catch (err: any) {
-        wsConnecting.value = false
-        statusMessage.value = t('runtime.aprs.connectFailed', { error: err?.message || err })
-        statusType.value = 'info'
-        reject(err)
-        return
-      }
-      ws.value = socket
-      socket.onopen = () => {
-        if (ws.value !== socket) return
-        wsConnecting.value = false
-        wsConnected.value = true
-        if (testOnly) {
-          statusMessage.value = t('runtime.aprs.testSuccess')
-          statusType.value = 'success'
-          setTimeout(() => {
-            if (ws.value === socket) {
-              socket.onopen = null
-              socket.onmessage = null
-              socket.onerror = null
-              socket.onclose = null
-              socket.close()
-              ws.value = null
-              wsConnected.value = false
-            }
-          }, 500)
-          resolve()
-        } else {
-          statusMessage.value = t('runtime.aprs.connected')
-          statusType.value = 'success'
-          resetAutoDisconnectTimer()
-          resolve()
-        }
-      }
-      socket.onclose = () => {
-        if (ws.value !== socket) return
-        ws.value = null
-        wsConnecting.value = false
-        wsConnected.value = false
-        clearAutoDisconnectTimer()
-        clearSendTimeoutTimer()
-        if (sending.value) {
-          sending.value = false
-          statusMessage.value = t('runtime.aprs.connectionClosed')
-          statusType.value = 'info'
-        } else if (!testOnly && statusType.value !== 'success') {
-          statusMessage.value = t('runtime.aprs.connectionClosed')
-          statusType.value = 'info'
-        }
-      }
-      socket.onerror = () => {
-        if (ws.value !== socket) return
-        wsConnecting.value = false
-        wsConnected.value = false
-        sending.value = false
-        clearAutoDisconnectTimer()
-        clearSendTimeoutTimer()
-        statusMessage.value = t('runtime.aprs.connectionError')
-        statusType.value = 'info'
-        reject(new Error(t('runtime.aprs.connectionError')))
-      }
-      socket.onmessage = (event) => {
-        if (ws.value !== socket) return
-        try {
-          handleServerResponse(JSON.parse(event.data))
-        } catch {
-          console.error('[APRS] 消息解析失败')
-        }
-        if (!testOnly) resetAutoDisconnectTimer()
-      }
+    let resolveFn!: () => void
+    let rejectFn!: (err: Error) => void
+    const promise = new Promise<void>((resolve, reject) => {
+      resolveFn = resolve
+      rejectFn = reject
     })
+    pendingConnect = { promise, resolve: resolveFn, reject: rejectFn }
+
+    let socket: WebSocket
+    try {
+      socket = new WebSocket(serverUrl)
+    } catch (err: any) {
+      wsConnecting.value = false
+      statusMessage.value = t('runtime.aprs.connectFailed', { error: err?.message || err })
+      statusType.value = 'info'
+      settlePendingConnect(err instanceof Error ? err : new Error(String(err)))
+      return promise
+    }
+
+    ws.value = socket
+    socket.onopen = () => {
+      if (ws.value !== socket) return
+      wsConnecting.value = false
+      wsConnected.value = true
+      statusMessage.value = t('runtime.aprs.connected')
+      statusType.value = 'success'
+      resetAutoDisconnectTimer()
+      settlePendingConnect()
+    }
+    socket.onclose = () => {
+      if (ws.value !== socket) return
+      ws.value = null
+      wsConnecting.value = false
+      wsConnected.value = false
+      clearAutoDisconnectTimer()
+      clearSendTimeoutTimer()
+      if (sending.value) {
+        sending.value = false
+        statusMessage.value = t('runtime.aprs.connectionClosed')
+        statusType.value = 'info'
+      } else if (statusType.value !== 'success') {
+        statusMessage.value = t('runtime.aprs.connectionClosed')
+        statusType.value = 'info'
+      }
+      settlePendingConnect(new Error(t('runtime.aprs.connectionClosed')))
+    }
+    socket.onerror = () => {
+      if (ws.value !== socket) return
+      wsConnecting.value = false
+      wsConnected.value = false
+      sending.value = false
+      clearAutoDisconnectTimer()
+      clearSendTimeoutTimer()
+      statusMessage.value = t('runtime.aprs.connectionError')
+      statusType.value = 'info'
+      settlePendingConnect(new Error(t('runtime.aprs.connectionError')))
+    }
+    socket.onmessage = (event) => {
+      if (ws.value !== socket) return
+      try {
+        handleServerResponse(JSON.parse(event.data))
+      } catch {
+        console.error('[APRS] 消息解析失败')
+      }
+      resetAutoDisconnectTimer()
+    }
+
+    return promise
   }
 
   let sendTimeoutTimer: ReturnType<typeof setTimeout> | null = null
@@ -437,6 +497,7 @@ export const useAprsStore = defineStore('aprs', () => {
     wsConnected.value = false
     wsConnecting.value = false
     sending.value = false
+    settlePendingConnect(new Error(t('runtime.aprs.connectionClosed')))
   }
 
   function handleServerResponse(result: any) {
@@ -465,6 +526,7 @@ export const useAprsStore = defineStore('aprs', () => {
 
   // ========== 发送指令（Android 走 platform.aprs；Web 走 WS 中转） ==========
   async function sendCommand(action: string) {
+    if (sending.value) return
     sending.value = true
     try {
       const mycallInput = mycall.value.trim()

@@ -5,6 +5,8 @@ import type { EngineHostHooks, NativeEventsBridge } from '@fmologs/qso-core'
 // @ts-ignore vite ?url asset import for Chrome 51 asm.js fallback
 import sqlJsAsmUrl from 'sql.js/dist/sql-asm.js?url'
 import { getPlatform } from '@/platform'
+// @ts-ignore - legacy JS
+import { sanitizeFilename } from '@/utils/urlUtils'
 
 let cachedSqlJs: unknown = null
 let sqlJsAsmLoader: Promise<any> | null = null
@@ -175,7 +177,8 @@ async function saveFileOnNativeAndroid(
   filename: string,
   data: Uint8Array | string
 ): Promise<{ filename: string; uri?: string; displayPath?: string }> {
-  const path = `FmoLogs/${filename}`
+  const safeFilename = sanitizeFilename(filename)
+  const path = `FmoLogs/${safeFilename}`
   if (typeof data === 'string') {
     await Filesystem.writeFile({
       path,
@@ -194,14 +197,28 @@ async function saveFileOnNativeAndroid(
   }
   const { uri } = await Filesystem.getUri({ path, directory: Directory.Documents })
   try {
-    await Share.share({ title: filename, url: uri })
+    await Share.share({ title: safeFilename, url: uri })
   } catch {
     /* ignore user cancel */
   }
-  return { filename, uri, displayPath: `Documents/${path}` }
+  return { filename: safeFilename, uri, displayPath: `Documents/${path}` }
+}
+
+function createAbortError(reason?: unknown): Error {
+  if (reason instanceof Error) return reason
+  const err = new Error(
+    typeof reason === 'string' && reason ? reason : 'The operation was aborted.'
+  )
+  err.name = 'AbortError'
+  return err
 }
 
 async function nativeHttpFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const signal = init?.signal
+  if (signal?.aborted) {
+    throw createAbortError((signal as { reason?: unknown }).reason)
+  }
+
   const url =
     typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
   const method = (init?.method || 'GET').toUpperCase()
@@ -217,13 +234,34 @@ async function nativeHttpFetch(input: RequestInfo | URL, init?: RequestInit): Pr
       Object.assign(headers, init.headers)
     }
   }
-  const res = await CapacitorHttp.request({
+
+  let onAbort: (() => void) | null = null
+  const requestPromise = CapacitorHttp.request({
     method,
     url,
     headers,
     data: init?.body,
     responseType: 'text'
   })
+
+  const res = await (
+    signal
+      ? new Promise<Awaited<typeof requestPromise>>((resolve, reject) => {
+          onAbort = () => reject(createAbortError((signal as { reason?: unknown }).reason))
+          signal.addEventListener('abort', onAbort, { once: true })
+          requestPromise.then(resolve, reject)
+        })
+      : requestPromise
+  ).finally(() => {
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
+  })
+
+  if (signal?.aborted) {
+    throw createAbortError((signal as { reason?: unknown }).reason)
+  }
+
   const textBody =
     res.data == null ? '' : typeof res.data === 'string' ? res.data : JSON.stringify(res.data)
   const ok = res.status >= 200 && res.status < 300
@@ -241,7 +279,15 @@ async function nativeHttpFetch(input: RequestInfo | URL, init?: RequestInit): Pr
     statusText: String(res.status),
     headers: safeHeaders,
     text: async () => textBody,
-    json: async () => (typeof res.data === 'string' ? JSON.parse(res.data) : res.data)
+    json: async () => (typeof res.data === 'string' ? JSON.parse(res.data) : res.data),
+    arrayBuffer: async () => {
+      const encoded = new TextEncoder().encode(textBody)
+      return encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength)
+    },
+    blob: async () =>
+      new Blob([textBody], {
+        type: safeHeaders.get('content-type') || 'text/plain;charset=utf-8'
+      })
   } as Response
 }
 

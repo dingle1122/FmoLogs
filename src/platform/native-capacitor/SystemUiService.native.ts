@@ -38,7 +38,7 @@ export async function applySafeAreaInsets(): Promise<void> {
   // 监听动态变化（手势/三键导航切换、折叠屏展开/折叠）
   FmoSystemUi.addListener('safeAreaChanged', (insets) => {
     setCssVariables(insets)
-  })
+  }).catch(() => {})
 }
 
 function setCssVariables(insets: SafeAreaInsets): void {

@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 
 const toasts = ref([])
+const toastTimers = new Map()
 let toastId = 0
 
 export function useToast() {
@@ -9,15 +10,22 @@ export function useToast() {
     toasts.value.push({ id, message, type })
 
     if (duration > 0) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        toastTimers.delete(id)
         remove(id)
       }, duration)
+      toastTimers.set(id, timer)
     }
 
     return id
   }
 
   function remove(id) {
+    const timer = toastTimers.get(id)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      toastTimers.delete(id)
+    }
     const index = toasts.value.findIndex((t) => t.id === id)
     if (index > -1) {
       toasts.value.splice(index, 1)

@@ -6,6 +6,7 @@ export type CoreErrorCode =
   | 'ERR_INVALID_GRID'
   | 'ERR_UNKNOWN_DEDUP_POLICY'
   | 'ERR_SOURCE_NOT_FOUND'
+  | 'ERR_SOURCE_DISABLED'
   | 'ERR_PLUGIN_NOT_FOUND'
   | 'ERR_SYNC_UNSUPPORTED'
   | 'ERR_EXPORTER_NOT_FOUND'
@@ -40,11 +41,9 @@ export class CoreError extends Error {
 }
 
 export function isCoreError(err: unknown): err is CoreError {
-  return (
-    err instanceof CoreError ||
-    (typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      typeof (err as { code?: unknown }).code === 'string')
-  )
+  if (err instanceof CoreError) return true
+  if (typeof err !== 'object' || err === null || !('code' in err)) return false
+  const candidate = err as { name?: unknown; code?: unknown }
+  if (typeof candidate.code !== 'string') return false
+  return candidate.name === 'CoreError' || candidate.code.startsWith('ERR_')
 }

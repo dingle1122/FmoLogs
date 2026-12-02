@@ -1,5 +1,6 @@
 package com.fmologs.app;
 
+import android.Manifest;
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -9,6 +10,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationListener;
@@ -22,6 +24,7 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 
@@ -147,6 +150,7 @@ public class FmoLocationService extends Service {
     private OkHttpClient httpClient;
     private LocationManager locationManager;
     private final Handler reportHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean isForeground = false;
 
     // ---- 持续监听 ----
     private LocationListener continuousListener;
@@ -207,6 +211,10 @@ public class FmoLocationService extends Service {
         }
 
         if (ACTION_ALARM.equals(action)) {
+            if (!isForeground && !ensureForeground()) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             doReport();
             // 准备下一个周期
             startTimer();
@@ -219,6 +227,10 @@ public class FmoLocationService extends Service {
         }
 
         if (ACTION_WARMUP.equals(action)) {
+            if (!isForeground && !ensureForeground()) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             Log.i(TAG, "warmup: starting GPS before next report");
             startContinuousGps();
             return START_STICKY;
@@ -226,24 +238,21 @@ public class FmoLocationService extends Service {
 
         if (intent != null) applyExtras(intent);
 
-        Notification notification = buildNotification(this, sTitle, sText);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
-        }
-
         if (ACTION_STOP.equals(action)) {
             stopTimer();
             stopContinuousGps();
             cancelNetworkFallback();
             cancelWarmup();
             cancelInitialCollection();
-            stopForeground(STOP_FOREGROUND_REMOVE);
+            if (isForeground) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                isForeground = false;
+            }
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        if (!ensureForeground()) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -258,6 +267,37 @@ public class FmoLocationService extends Service {
         return START_STICKY;
     }
 
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean ensureForeground() {
+        if (isForeground) return true;
+        if (!hasLocationPermission()) {
+            Log.w(TAG, "ensureForeground: missing location permission, cannot start foreground service");
+            return false;
+        }
+        Notification notification = buildNotification(this, sTitle, sText);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            isForeground = true;
+            return true;
+        } catch (SecurityException e) {
+            Log.w(TAG, "ensureForeground: startForeground failed", e);
+            return false;
+        }
+    }
+
     @Override
     public void onDestroy() {
         stopTimer();
@@ -265,6 +305,8 @@ public class FmoLocationService extends Service {
         cancelNetworkFallback();
         cancelWarmup();
         cancelInitialCollection();
+        reportHandler.removeCallbacksAndMessages(null);
+        isForeground = false;
         if (sInstance == this) sInstance = null;
         super.onDestroy();
     }
@@ -423,6 +465,40 @@ public class FmoLocationService extends Service {
         Log.i(TAG, "stopContinuousGps");
     }
 
+    private PendingIntent buildServiceAlarmPendingIntent(String action) {
+        Intent i = new Intent(this, FmoLocationService.class).setAction(action);
+        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return PendingIntent.getForegroundService(this, 0, i, flags);
+        }
+        return PendingIntent.getService(this, 0, i, flags);
+    }
+
+    private void scheduleAlarm(AlarmManager am, long triggerAt, PendingIntent pi) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (am.canScheduleExactAlarms()) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            }
+        } catch (SecurityException e) {
+            Log.w(TAG, "scheduleAlarm: exact alarm denied, falling back", e);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            }
+        }
+    }
+
     /** 预热模式：在下一次 doReport 前 WARMUP_BEFORE_REPORT_MS 启动 GPS */
     private void scheduleWarmup() {
         cancelWarmup();
@@ -433,27 +509,16 @@ public class FmoLocationService extends Service {
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
 
-        Intent i = new Intent(this, FmoLocationService.class).setAction(ACTION_WARMUP);
-        PendingIntent pi = PendingIntent.getService(this, 0, i,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-
+        PendingIntent pi = buildServiceAlarmPendingIntent(ACTION_WARMUP);
         long triggerAt = System.currentTimeMillis() + delay;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        } else {
-            am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        }
+        scheduleAlarm(am, triggerAt, pi);
         Log.i(TAG, "scheduleWarmup (AlarmManager) delay=" + delay);
     }
 
     private void cancelWarmup() {
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         if (am != null) {
-            Intent i = new Intent(this, FmoLocationService.class).setAction(ACTION_WARMUP);
-            PendingIntent pi = PendingIntent.getService(this, 0, i,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent pi = buildServiceAlarmPendingIntent(ACTION_WARMUP);
             am.cancel(pi);
         }
         Log.i(TAG, "cancelWarmup (AlarmManager)");
@@ -668,27 +733,16 @@ public class FmoLocationService extends Service {
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
 
-        Intent i = new Intent(this, FmoLocationService.class).setAction(ACTION_ALARM);
-        PendingIntent pi = PendingIntent.getService(this, 0, i,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-
+        PendingIntent pi = buildServiceAlarmPendingIntent(ACTION_ALARM);
         long triggerAt = System.currentTimeMillis() + intervalMs;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        } else {
-            am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        }
+        scheduleAlarm(am, triggerAt, pi);
         Log.i(TAG, "startTimer (AlarmManager) intervalMs=" + intervalMs);
     }
 
     private void stopTimer() {
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         if (am != null) {
-            Intent i = new Intent(this, FmoLocationService.class).setAction(ACTION_ALARM);
-            PendingIntent pi = PendingIntent.getService(this, 0, i,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent pi = buildServiceAlarmPendingIntent(ACTION_ALARM);
             am.cancel(pi);
         }
         Log.i(TAG, "stopTimer (AlarmManager)");
@@ -1050,8 +1104,8 @@ public class FmoLocationService extends Service {
     }
 
     public static void stopService(Context ctx) {
-        Intent i = new Intent(ctx, FmoLocationService.class).setAction(ACTION_STOP);
-        ctx.startService(i);
+        if (ctx == null) return;
+        ctx.stopService(new Intent(ctx, FmoLocationService.class));
     }
 
     /**

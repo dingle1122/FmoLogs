@@ -30,5 +30,13 @@ export class FmoLogsV2Db extends Dexie {
       quarantine_logs: '++id, sourceType, createdAt',
       meta: 'key'
     })
+    this.version(2).stores({
+      qso_logs:
+        'id, &dedupKey, matchKey, fromCallsign, toCallsign, [fromCallsign+timestamp], [fromCallsign+utcDate], [fromCallsign+toCallsign], [sourceType+sourceUid], timestamp, utcDate',
+      sources: 'id, type, uid, enabled',
+      sync_cursors: 'sourceId, updatedAt',
+      quarantine_logs: '++id, sourceType, createdAt',
+      meta: 'key'
+    })
   }
 }

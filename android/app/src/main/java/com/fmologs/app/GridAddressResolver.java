@@ -45,6 +45,7 @@ public class GridAddressResolver {
     private static final String TAG = "GridAddressResolver";
     private static final String API_BASE = "https://grid.lzyike.cn";
     private static final int MEMORY_CACHE_MAX = 2048;
+    private static final int DB_CACHE_MAX = 10_000;
     // 基础频率限制：每 600ms 最多一次远程请求（与 Web 端 gridService.js 一致）
     private static final long RATE_LIMIT_MIN_INTERVAL_MS = 600L;
     // 被后端 429 拒绝后，下一次窗口至少延后这么久，避免持续轰炸
@@ -59,9 +60,12 @@ public class GridAddressResolver {
 
     public static GridAddressResolver get(Context ctx) {
         if (sInstance == null) {
+            if (ctx == null) return null;
             synchronized (GridAddressResolver.class) {
                 if (sInstance == null) {
-                    sInstance = new GridAddressResolver(ctx.getApplicationContext());
+                    Context appCtx = ctx.getApplicationContext();
+                    if (appCtx == null) appCtx = ctx;
+                    sInstance = new GridAddressResolver(appCtx);
                 }
             }
         }
@@ -332,6 +336,23 @@ public class GridAddressResolver {
         cv.put("data", data.toString());
         cv.put("cached_at", System.currentTimeMillis());
         db.insertWithOnConflict(GridDbHelper.TABLE, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+        pruneDbIfNeeded(db);
+    }
+
+    private void pruneDbIfNeeded(SQLiteDatabase db) {
+        try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM " + GridDbHelper.TABLE, null)) {
+            if (c.moveToFirst()) {
+                long count = c.getLong(0);
+                if (count > DB_CACHE_MAX) {
+                    long toDelete = count - DB_CACHE_MAX;
+                    db.execSQL("DELETE FROM " + GridDbHelper.TABLE
+                            + " WHERE grid IN (SELECT grid FROM " + GridDbHelper.TABLE
+                            + " ORDER BY cached_at ASC LIMIT " + toDelete + ")");
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "pruneDbIfNeeded failed: " + e.getMessage());
+        }
     }
 
     // ========== SQLite Helper ==========

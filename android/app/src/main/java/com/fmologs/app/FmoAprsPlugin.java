@@ -11,11 +11,13 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 
 /**
  * FmoAprs: Android 原生 APRS-IS 控制插件。
@@ -40,22 +42,87 @@ public class FmoAprsPlugin extends Plugin {
     private static final String DEFAULT_VERS = "FMO-ANDROID 1.0";
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int LOGIN_TIMEOUT_MS = 2_000;
+    private static final int MAX_WAIT_ACK_SECONDS = 60;
+    private static final Pattern CALLSIGN_PATTERN = Pattern.compile("^[A-Za-z0-9]{1,9}(-[0-9]{1,2})?$");
 
-    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final ExecutorService executor = Executors.newFixedThreadPool(4);
+
+    @Override
+    protected void handleOnDestroy() {
+        executor.shutdownNow();
+        super.handleOnDestroy();
+    }
+
+    private static boolean containsControlBreak(String value) {
+        return value != null
+                && (value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0 || value.indexOf('\0') >= 0);
+    }
+
+    private static boolean isBlockedAddress(InetAddress addr) {
+        if (addr == null) return true;
+        if (addr.isAnyLocalAddress()
+                || addr.isLoopbackAddress()
+                || addr.isLinkLocalAddress()
+                || addr.isSiteLocalAddress()
+                || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] raw = addr.getAddress();
+        if (raw.length == 4) {
+            int b0 = raw[0] & 0xFF;
+            int b1 = raw[1] & 0xFF;
+            // 0.0.0.0/8, 100.64.0.0/10 (CGNAT)
+            if (b0 == 0 || (b0 == 100 && b1 >= 64 && b1 <= 127)) {
+                return true;
+            }
+        } else if (raw.length == 16) {
+            int b0 = raw[0] & 0xFF;
+            // IPv6 Unique Local Address fc00::/7
+            if ((b0 & 0xFE) == 0xFC) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     @PluginMethod
     public void sendCommand(final PluginCall call) {
-        final String host = call.getString("host", DEFAULT_HOST);
+        final String rawHost = call.getString("host", DEFAULT_HOST);
+        final String host = rawHost == null ? "" : rawHost.trim();
         final int port = call.getInt("port", DEFAULT_PORT);
-        final String mycall = call.getString("mycall", "");
-        final String passcode = call.getString("passcode", "");
-        final String tocall = call.getString("tocall", "");
+        final String rawMycall = call.getString("mycall", "");
+        final String mycall = rawMycall == null ? "" : rawMycall.trim();
+        final String rawPasscode = call.getString("passcode", "");
+        final String passcode = rawPasscode == null ? "" : rawPasscode.trim();
+        final String rawTocall = call.getString("tocall", "");
+        final String tocall = rawTocall == null ? "" : rawTocall.trim();
         final String rawPacket = call.getString("rawPacket", "");
-        final int waitAck = call.getInt("waitAck", 20);
-        final String vers = call.getString("vers", DEFAULT_VERS);
+        final int waitAck = Math.max(0, Math.min(call.getInt("waitAck", 20), MAX_WAIT_ACK_SECONDS));
+        final String rawVers = call.getString("vers", DEFAULT_VERS);
+        final String vers = (rawVers == null || rawVers.trim().isEmpty()) ? DEFAULT_VERS : rawVers.trim();
 
-        if (mycall.isEmpty() || passcode.isEmpty() || rawPacket.isEmpty()) {
+        if (host.isEmpty() || containsControlBreak(host)) {
+            call.reject("Invalid host");
+            return;
+        }
+        if (port < 1 || port > 65535) {
+            call.reject("Invalid port: must be between 1 and 65535");
+            return;
+        }
+        if (mycall.isEmpty() || passcode.isEmpty() || rawPacket == null || rawPacket.isEmpty()) {
             call.reject("mycall, passcode, rawPacket are required");
+            return;
+        }
+        if (!CALLSIGN_PATTERN.matcher(mycall).matches()) {
+            call.reject("Invalid mycall format");
+            return;
+        }
+        if (!tocall.isEmpty() && !CALLSIGN_PATTERN.matcher(tocall).matches()) {
+            call.reject("Invalid tocall format");
+            return;
+        }
+        if (containsControlBreak(passcode) || containsControlBreak(vers) || containsControlBreak(rawPacket)) {
+            call.reject("Invalid control characters in APRS parameters");
             return;
         }
 
@@ -75,8 +142,18 @@ public class FmoAprsPlugin extends Plugin {
                                    String tocall, String rawPacket, int waitAck, String vers) {
         Socket socket = null;
         try {
+            InetAddress[] addresses = InetAddress.getAllByName(host);
+            if (addresses == null || addresses.length == 0) {
+                return buildResult(false, "error", "无法解析主机地址", "");
+            }
+            for (InetAddress addr : addresses) {
+                if (isBlockedAddress(addr)) {
+                    Log.w(TAG, "blocked private/local address for host=" + host);
+                    return buildResult(false, "error", "禁止连接内网或本地地址", "");
+                }
+            }
             socket = new Socket();
-            socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
+            socket.connect(new InetSocketAddress(addresses[0], port), CONNECT_TIMEOUT_MS);
         } catch (Exception e) {
             Log.w(TAG, "connect failed: " + e.getMessage());
             return buildResult(false, "error", "连接失败: " + e.getMessage(), "");

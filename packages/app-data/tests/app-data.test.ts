@@ -182,4 +182,47 @@ describe('@fmologs/app-data 私有业务数据层', () => {
     const loaded = await appData.speakingHistory.load('src-1', now)
     expect(loaded.map((i) => i.callsign)).toEqual(['BG5AAA'])
   })
+
+  it('12. validateThemeCss 安全拦截、setViewScope trim 归一化与 DashboardRepository 拒绝数组配置', async () => {
+    // 拦截 </style>、@import、expression(、外部/危险 url(...)、未闭合注释与引号
+    expect(validateThemeCss('body { color: red; }</style><img src=x>').valid).toBe(false)
+    expect(validateThemeCss('@import url("https://evil.com/a.css");').valid).toBe(false)
+    expect(validateThemeCss('body { width: expression(alert(1)); }').valid).toBe(false)
+    expect(validateThemeCss('body { background: url(https://evil.com/bg.png); }').valid).toBe(false)
+    expect(validateThemeCss('body { background: url(//evil.com/bg.png); }').valid).toBe(false)
+    expect(validateThemeCss('body { background: url(javascript:alert(1)); }').valid).toBe(false)
+    expect(validateThemeCss('body { background: url(data:text/html,abc); }').valid).toBe(false)
+    expect(validateThemeCss('body { color: red; } /* unclosed comment').valid).toBe(false)
+    expect(validateThemeCss('body { content: "unclosed; }').valid).toBe(false)
+    // 允许 data:image/*
+    expect(validateThemeCss('body { background: url(data:image/png;base64,AAAA); }').valid).toBe(
+      true
+    )
+
+    // setViewScope 对 primarySourceId 做 trim() || null
+    const kv = new MemoryKeyValueStorage({
+      [DASHBOARD_KEYS.CONFIG]: '[]'
+    })
+    const appData = createAppDataStore(kv)
+    const scope1 = await appData.preferences.setViewScope({
+      primarySourceId: '   ',
+      selectedSourceIds: [' src-1 ', '   '],
+      multiSelectMode: false
+    })
+    expect(scope1.primarySourceId).toBeNull()
+    expect(scope1.selectedSourceIds).toEqual(['src-1'])
+
+    const scope2 = await appData.preferences.setViewScope({
+      primarySourceId: '  src-2  ',
+      selectedSourceIds: ['src-2'],
+      multiSelectMode: false
+    })
+    expect(scope2.primarySourceId).toBe('src-2')
+
+    // DashboardRepository.load 遇到数组 JSON 时不将其当作有效配置对象
+    const dash = await appData.dashboard.load()
+    expect(dash.layout.length).toBe(4)
+    expect(dash.stationInfoLayout.length).toBe(8)
+    expect(dash.heroElements['local-time']).toBe(true)
+  })
 })

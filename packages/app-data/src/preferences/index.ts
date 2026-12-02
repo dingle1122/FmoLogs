@@ -89,9 +89,11 @@ export class PreferencesRepository {
   }
 
   async setViewScope(scope: ViewScopeState): Promise<ViewScopeState> {
-    const uniqueSelected = Array.from(new Set(scope.selectedSourceIds.filter(Boolean)))
+    const uniqueSelected = Array.from(
+      new Set(scope.selectedSourceIds.map((id) => id.trim()).filter(Boolean))
+    )
     const normalized: ViewScopeState = {
-      primarySourceId: scope.primarySourceId || null,
+      primarySourceId: scope.primarySourceId?.trim() || null,
       selectedSourceIds: uniqueSelected,
       multiSelectMode: Boolean(scope.multiSelectMode)
     }

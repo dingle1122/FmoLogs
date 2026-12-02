@@ -589,25 +589,32 @@ async function deleteCurrentServer() {
 
 // 提交服务器表单
 function submitServerForm() {
-  const { url } = serverFormData.value
+  const trimmedUrl = (serverFormData.value.url || '').trim()
 
-  if (!url.trim()) {
+  if (!trimmedUrl) {
     serverFormError.value = t('aprs.dialog.urlRequired')
     return
   }
 
-  // 简单的URL格式验证
-  if (!url.startsWith('ws://') && !url.startsWith('wss://')) {
+  // 验证 ws:// 或 wss:// 协议且主机非空
+  let parsedUrl
+  try {
+    parsedUrl = new URL(trimmedUrl)
+  } catch {
+    serverFormError.value = t('aprs.dialog.urlInvalidPrefix')
+    return
+  }
+  if ((parsedUrl.protocol !== 'ws:' && parsedUrl.protocol !== 'wss:') || !parsedUrl.hostname) {
     serverFormError.value = t('aprs.dialog.urlInvalidPrefix')
     return
   }
 
   if (showEditServerDialog.value) {
     // 编辑模式
-    updateServer(editingServerId.value, '', url.trim())
+    updateServer(editingServerId.value, '', trimmedUrl)
   } else {
     // 添加模式
-    const newId = addServer('', url.trim())
+    const newId = addServer('', trimmedUrl)
     // 自动切换到新添加的服务器
     selectServer(newId)
   }

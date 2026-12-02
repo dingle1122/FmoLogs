@@ -351,6 +351,7 @@ const hasFilters = computed(() => {
 
   .filter-controls {
     gap: 0.5rem;
+    justify-content: flex-start;
   }
 
   .quick-filters {
@@ -358,8 +359,8 @@ const hasFilters = computed(() => {
   }
 
   .search-box {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 150px;
+    min-width: 140px;
   }
 
   .search-box :deep(input) {
@@ -368,8 +369,12 @@ const hasFilters = computed(() => {
   }
 
   .date-filter {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 130px;
+    min-width: 120px;
+  }
+
+  .prioritize-chip-wrapper {
+    margin-left: auto;
   }
 }
 

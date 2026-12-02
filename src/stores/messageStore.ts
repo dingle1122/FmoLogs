@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ensureFmoRpcConnected, sendFmoRpc } from '@/bridge'
 
 interface MessageSummary {
@@ -33,13 +33,15 @@ export function validateSSID(ssid: string | number): boolean {
 export const useMessageStore = defineStore('message', () => {
   // ========== state ==========
   const connected = ref(false)
-  const busy = ref(false)
+  const pendingCount = ref(0)
+  const busy = computed(() => pendingCount.value > 0)
   const messageList = ref<MessageSummary[]>([])
   const hasMore = ref(true)
   const nextAnchorId = ref(0)
 
   // ========== 非响应式运行时 ==========
   const subscribers = new Map<string, Set<(data: any) => void>>()
+  let listRequestSeq = 0
 
   // ========== 事件 ==========
   function emit(event: string, data: any) {
@@ -74,7 +76,6 @@ export const useMessageStore = defineStore('message', () => {
 
   function disconnect() {
     connected.value = false
-    busy.value = false
   }
 
   function handleNewMessageSummary(data: any) {
@@ -92,7 +93,7 @@ export const useMessageStore = defineStore('message', () => {
   }
 
   async function requestWithConnection(addr: string, proto: string, subType: string, data: any) {
-    busy.value = true
+    pendingCount.value++
     try {
       const resData = await sendFmoRpc<any>(addr, 'message', subType, data, proto)
       connected.value = true
@@ -103,13 +104,15 @@ export const useMessageStore = defineStore('message', () => {
       emit(subType, resultData)
       return resultData
     } finally {
-      busy.value = false
+      pendingCount.value = Math.max(0, pendingCount.value - 1)
     }
   }
 
   // ========== API 方法 ==========
   async function getList(addr: string, proto: string, anchorId = 0, pageSize = 20) {
+    const seq = ++listRequestSeq
     const result = await requestWithConnection(addr, proto, 'getList', { pageSize, anchorId })
+    if (seq !== listRequestSeq) return result
 
     if (result.status === 'success') {
       const list: MessageSummary[] = result.list || []

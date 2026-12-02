@@ -1,7 +1,11 @@
 package com.fmologs.app;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -10,6 +14,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.core.content.FileProvider;
@@ -29,20 +34,29 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @CapacitorPlugin(name = "FmoUpdater")
 public class FmoUpdaterPlugin extends Plugin {
 
     private static final String TAG = "FmoUpdaterPlugin";
     private static final String CHANNEL_ID = "fmo_update";
+    private static final String APK_MIME_TYPE = "application/vnd.android.package-archive";
+    private static final String UPDATE_APK_NAME = "FmoLogs-update.apk";
+    private static final String UPDATE_TMP_NAME = "FmoLogs-update.apk.tmp";
     private static final int NOTIFICATION_ID = 2601;
     private static final int READY_NOTIFICATION_ID = 2602;
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 120000;
+    private static final int MAX_REDIRECTS = 5;
+    private static final long PROGRESS_THROTTLE_MS = 250L;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final AtomicBoolean downloading = new AtomicBoolean(false);
     private volatile boolean cancelRequested = false;
     private volatile HttpURLConnection currentConnection = null;
     private volatile File currentDownloadFile = null;
@@ -73,45 +87,76 @@ public class FmoUpdaterPlugin extends Plugin {
             call.reject("apkUrl is required");
             return;
         }
+        final String trimmedUrl = apkUrl.trim();
+        try {
+            URL parsed = new URL(trimmedUrl);
+            if (!"https".equalsIgnoreCase(parsed.getProtocol())) {
+                call.reject("Only HTTPS apkUrl is allowed");
+                return;
+            }
+        } catch (Exception e) {
+            call.reject("Invalid apkUrl");
+            return;
+        }
+
+        if (!downloading.compareAndSet(false, true)) {
+            call.reject("Update download already in progress");
+            return;
+        }
 
         cancelRequested = false;
-        executor.execute(() -> {
-            try {
-                File apkFile = downloadApk(apkUrl.trim());
-                if (sha256 != null && !sha256.trim().isEmpty()) {
-                    String actual = sha256(apkFile);
-                    if (!actual.equalsIgnoreCase(sha256.trim())) {
-                        call.reject("APK SHA-256 mismatch");
+        try {
+            executor.execute(() -> {
+                File dir = new File(getContext().getCacheDir(), "updates");
+                File tmpFile = new File(dir, UPDATE_TMP_NAME);
+                File finalFile = new File(dir, UPDATE_APK_NAME);
+                try {
+                    downloadApk(trimmedUrl, dir, tmpFile);
+                    if (sha256 != null && !sha256.trim().isEmpty()) {
+                        String actual = sha256(tmpFile);
+                        if (!actual.equalsIgnoreCase(sha256.trim())) {
+                            deleteUpdateFiles(tmpFile, finalFile);
+                            clearNotification();
+                            call.reject("APK SHA-256 mismatch");
+                            return;
+                        }
+                    }
+                    if (!verifyApkSignatureMatchesSelf(getContext(), tmpFile)) {
+                        deleteUpdateFiles(tmpFile, finalFile);
+                        clearNotification();
+                        call.reject("APK signature mismatch");
                         return;
                     }
+                    if (finalFile.exists() && !finalFile.delete()) {
+                        throw new IllegalStateException("Cannot replace existing update APK");
+                    }
+                    if (!tmpFile.renameTo(finalFile)) {
+                        throw new IllegalStateException("Cannot finalize downloaded update APK");
+                    }
+                    downloadedApkFile = finalFile;
+                    showReadyNotification(finalFile);
+                    JSObject ret = new JSObject();
+                    ret.put("path", finalFile.getAbsolutePath());
+                    call.resolve(ret);
+                    mainHandler.post(() -> installApk(finalFile));
+                } catch (Exception e) {
+                    deleteUpdateFiles(tmpFile, finalFile);
+                    clearNotification();
+                    Log.e(TAG, "downloadAndInstall failed", e);
+                    call.reject(e.getMessage() == null ? "downloadAndInstall failed" : e.getMessage());
+                } finally {
+                    downloading.set(false);
                 }
-                downloadedApkFile = apkFile;
-                showReadyNotification(apkFile);
-                JSObject ret = new JSObject();
-                ret.put("path", apkFile.getAbsolutePath());
-                call.resolve(ret);
-                mainHandler.post(() -> installApk(apkFile));
-            } catch (Exception e) {
-                Log.e(TAG, "downloadAndInstall failed", e);
-                call.reject(e.getMessage() == null ? "downloadAndInstall failed" : e.getMessage());
-            }
-        });
+            });
+        } catch (Exception e) {
+            downloading.set(false);
+            call.reject(e.getMessage() == null ? "downloadAndInstall failed" : e.getMessage());
+        }
     }
 
     @PluginMethod
     public void cancelUpdate(PluginCall call) {
-        cancelRequested = true;
-        HttpURLConnection conn = currentConnection;
-        if (conn != null) {
-            conn.disconnect();
-        }
-        File file = currentDownloadFile;
-        if (file != null && file.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            file.delete();
-        }
-        downloadedApkFile = null;
-        clearNotification();
+        cancelCurrentDownload();
         JSObject ret = new JSObject();
         ret.put("cancelled", true);
         call.resolve(ret);
@@ -121,7 +166,7 @@ public class FmoUpdaterPlugin extends Plugin {
     public void installDownloadedUpdate(PluginCall call) {
         File apkFile = downloadedApkFile;
         if (apkFile == null || !apkFile.exists()) {
-            File fallback = new File(getContext().getCacheDir(), "updates/FmoLogs-update.apk");
+            File fallback = new File(getContext().getCacheDir(), "updates/" + UPDATE_APK_NAME);
             if (fallback.exists()) {
                 apkFile = fallback;
                 downloadedApkFile = apkFile;
@@ -130,54 +175,139 @@ public class FmoUpdaterPlugin extends Plugin {
                 return;
             }
         }
-        installApk(apkFile);
+        if (!installApk(apkFile)) {
+            call.reject("APK signature verification failed or installer unavailable");
+            return;
+        }
         JSObject ret = new JSObject();
         ret.put("path", apkFile.getAbsolutePath());
         call.resolve(ret);
     }
 
-    private File downloadApk(String apkUrl) throws Exception {
-        URL url = new URL(apkUrl);
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+    @Override
+    protected void handleOnDestroy() {
+        cancelCurrentDownload();
+        mainHandler.removeCallbacksAndMessages(null);
+        executor.shutdownNow();
+        super.handleOnDestroy();
+    }
+
+    private void cancelCurrentDownload() {
+        cancelRequested = true;
+        HttpURLConnection conn = currentConnection;
+        if (conn != null) {
+            try {
+                conn.disconnect();
+            } catch (Exception ignore) {}
+        }
+        File file = currentDownloadFile;
+        if (file != null && file.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+        }
+        downloadedApkFile = null;
+        clearNotification();
+    }
+
+    private void deleteUpdateFiles(File tmpFile, File finalFile) {
+        if (tmpFile != null && tmpFile.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            tmpFile.delete();
+        }
+        if (finalFile != null && finalFile.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            finalFile.delete();
+        }
+        downloadedApkFile = null;
+    }
+
+    private void downloadApk(String apkUrl, File dir, File tmpFile) throws Exception {
+        HttpURLConnection conn = openSecureHttpsConnection(apkUrl);
         currentConnection = conn;
-        conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        conn.setReadTimeout(READ_TIMEOUT_MS);
-        conn.setInstanceFollowRedirects(true);
-        conn.connect();
-
-        int code = conn.getResponseCode();
-        if (code < 200 || code >= 300) {
-            throw new IllegalStateException("Download failed: HTTP " + code);
-        }
-        int totalBytes = conn.getContentLength();
-
-        File dir = new File(getContext().getCacheDir(), "updates");
-        if (!dir.exists() && !dir.mkdirs()) {
-            throw new IllegalStateException("Cannot create update cache directory");
-        }
-        File apkFile = new File(dir, "FmoLogs-update.apk");
-        currentDownloadFile = apkFile;
-
-        try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(apkFile)) {
-            byte[] buf = new byte[64 * 1024];
-            int len;
-            long downloaded = 0;
-            while ((len = in.read(buf)) != -1) {
-                if (cancelRequested || Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedException("Update cancelled");
-                }
-                out.write(buf, 0, len);
-                downloaded += len;
-                notifyProgress(totalBytes > 0 ? (downloaded * 100.0 / totalBytes) : 0,
-                        downloaded, totalBytes > 0 ? totalBytes : 0, "downloading");
+        try {
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException("Download failed: HTTP " + code);
             }
+            long totalBytes = conn.getContentLengthLong();
+
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new IllegalStateException("Cannot create update cache directory");
+            }
+            if (tmpFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmpFile.delete();
+            }
+            currentDownloadFile = tmpFile;
+
+            long lastNotifyTimeMs = 0L;
+            int lastNotifyPercent = -1;
+            long downloaded = 0L;
+
+            try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmpFile)) {
+                byte[] buf = new byte[64 * 1024];
+                int len;
+                while ((len = in.read(buf)) != -1) {
+                    if (cancelRequested || Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedException("Update cancelled");
+                    }
+                    out.write(buf, 0, len);
+                    downloaded += len;
+                    double percent = totalBytes > 0 ? (downloaded * 100.0 / totalBytes) : 0;
+                    int intPercent = (int) Math.floor(Math.max(0, Math.min(100, percent)));
+                    long now = SystemClock.elapsedRealtime();
+                    if (now - lastNotifyTimeMs >= PROGRESS_THROTTLE_MS
+                            || (totalBytes > 0 && intPercent != lastNotifyPercent)) {
+                        lastNotifyTimeMs = now;
+                        lastNotifyPercent = intPercent;
+                        notifyProgress(percent, downloaded, totalBytes > 0 ? totalBytes : 0, "downloading");
+                    }
+                }
+                out.flush();
+            }
+            notifyProgress(totalBytes > 0 ? 100.0 : 0, downloaded, totalBytes > 0 ? totalBytes : 0, "downloading");
         } finally {
-            conn.disconnect();
+            try {
+                conn.disconnect();
+            } catch (Exception ignore) {}
             currentConnection = null;
             currentDownloadFile = null;
         }
+    }
 
-        return apkFile;
+    private HttpURLConnection openSecureHttpsConnection(String startUrl) throws Exception {
+        URL currentUrl = new URL(startUrl);
+        for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+            if (!"https".equalsIgnoreCase(currentUrl.getProtocol())) {
+                throw new SecurityException("Only HTTPS URLs are allowed");
+            }
+            HttpURLConnection conn = (HttpURLConnection) currentUrl.openConnection();
+            currentConnection = conn;
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setInstanceFollowRedirects(false);
+            conn.connect();
+
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307
+                    || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.trim().isEmpty()) {
+                    throw new IllegalStateException("Redirect missing Location header");
+                }
+                currentUrl = new URL(currentUrl, location.trim());
+                if (!"https".equalsIgnoreCase(currentUrl.getProtocol())) {
+                    throw new SecurityException("Redirect to non-HTTPS URL is not allowed");
+                }
+                continue;
+            }
+            return conn;
+        }
+        throw new IllegalStateException("Too many redirects");
     }
 
     private String sha256(File file) throws Exception {
@@ -198,19 +328,107 @@ public class FmoUpdaterPlugin extends Plugin {
         return hex.toString();
     }
 
-    private void installApk(File apkFile) {
+    public static boolean verifyApkSignatureMatchesSelf(Context ctx, File apkFile) {
+        if (ctx == null || apkFile == null || !apkFile.exists()) {
+            return false;
+        }
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            if (pm == null) return false;
+            Set<String> selfDigests;
+            Set<String> apkDigests;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageInfo selfInfo = pm.getPackageInfo(
+                        ctx.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+                PackageInfo apkInfo = pm.getPackageArchiveInfo(
+                        apkFile.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+                if (selfInfo == null || apkInfo == null) return false;
+                SigningInfo selfSigningInfo = selfInfo.signingInfo;
+                SigningInfo apkSigningInfo = apkInfo.signingInfo;
+                if (selfSigningInfo == null || apkSigningInfo == null) return false;
+                Signature[] selfSigs = selfSigningInfo.getApkContentsSigners();
+                if (selfSigs == null || selfSigs.length == 0) {
+                    selfSigs = selfSigningInfo.getSigningCertificateHistory();
+                }
+                Signature[] apkSigs = apkSigningInfo.getApkContentsSigners();
+                if (apkSigs == null || apkSigs.length == 0) {
+                    apkSigs = apkSigningInfo.getSigningCertificateHistory();
+                }
+                selfDigests = signatureDigests(selfSigs);
+                apkDigests = signatureDigests(apkSigs);
+            } else {
+                selfDigests = extractLegacySigningDigests(pm, ctx.getPackageName(), null);
+                apkDigests = extractLegacySigningDigests(pm, null, apkFile.getAbsolutePath());
+            }
+            return selfDigests != null && !selfDigests.isEmpty()
+                    && apkDigests != null && !apkDigests.isEmpty()
+                    && selfDigests.equals(apkDigests);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to verify APK signature", e);
+            return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Set<String> extractLegacySigningDigests(PackageManager pm, String packageName, String apkPath)
+            throws Exception {
+        PackageInfo info = packageName != null
+                ? pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                : pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES);
+        if (info == null) return null;
+        return signatureDigests(info.signatures);
+    }
+
+    private static Set<String> signatureDigests(Signature[] signatures) throws Exception {
+        if (signatures == null || signatures.length == 0) return null;
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        Set<String> digests = new HashSet<>(signatures.length);
+        for (Signature sig : signatures) {
+            if (sig == null) continue;
+            md.reset();
+            byte[] hash = md.digest(sig.toByteArray());
+            StringBuilder hex = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                hex.append(String.format("%02x", b));
+            }
+            digests.add(hex.toString());
+        }
+        return digests;
+    }
+
+    private boolean installApk(File apkFile) {
+        Context ctx = getContext();
+        if (ctx == null || apkFile == null || !apkFile.exists()) {
+            return false;
+        }
+        if (!verifyApkSignatureMatchesSelf(ctx, apkFile)) {
+            Log.e(TAG, "Refusing to install APK: signing certificate mismatch");
+            //noinspection ResultOfMethodCallIgnored
+            apkFile.delete();
+            if (apkFile.equals(downloadedApkFile)) {
+                downloadedApkFile = null;
+            }
+            clearNotification();
+            return false;
+        }
+
         Uri uri = FileProvider.getUriForFile(
-                getContext(),
-                getContext().getPackageName() + ".fileprovider",
+                ctx,
+                ctx.getPackageName() + ".fileprovider",
                 apkFile
         );
 
-        Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-        intent.setData(uri);
-        intent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, APK_MIME_TYPE);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        getContext().startActivity(intent);
+        try {
+            ctx.startActivity(intent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.e(TAG, "Failed to start APK installer activity", e);
+            return false;
+        }
     }
 
     private void notifyProgress(double percent, long downloadedBytes, long totalBytes, String status) {

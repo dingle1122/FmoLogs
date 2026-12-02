@@ -46,6 +46,7 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
   let listenersInstalled = false
   let visibilityBound = false
   let awaitingStartStatus = false
+  let startRequestSeq = 0
 
   // 非响应式：记录用户设置的音量（用于 hostMuted 恢复/取消静音）
   let currentVolumePercent = 100
@@ -89,13 +90,32 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
   }
 
   // ========== 公共 actions ==========
+  async function stopAudioInternal() {
+    try {
+      await getPlatform().audio.stop()
+    } catch {
+      /* ignore */
+    }
+    isPlaying.value = false
+    isMuted.value = false
+    hostMuted.value = false
+    audioStatus.value = ''
+    try {
+      await getPlatform().background.disable()
+    } catch {
+      /* ignore */
+    }
+  }
+
   async function startAudio(host: string, protocol: string, muted = false, volumePercent = 100) {
     if (!host) return
     installListeners()
 
+    const seq = ++startRequestSeq
     // 先停旧的
     awaitingStartStatus = true
-    await stopAudio()
+    await stopAudioInternal()
+    if (seq !== startRequestSeq) return
 
     const client = getPooledFmoClient(host, protocol)
     const url = client.getAudioStreamUrl?.() || ''
@@ -118,9 +138,22 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
     } catch {
       /* ignore */
     }
+    if (seq !== startRequestSeq) {
+      getPlatform()
+        .background.disable()
+        .catch(() => {})
+      return
+    }
     try {
       await getPlatform().audio.start({ url, volumePercent: safeVolume, muted })
+      if (seq !== startRequestSeq) {
+        await getPlatform()
+          .audio.stop()
+          .catch(() => {})
+        return
+      }
     } catch (e) {
+      if (seq !== startRequestSeq) return
       awaitingStartStatus = false
       console.warn('[Audio] start failed', e)
       audioStatus.value = t('runtime.audio.error')
@@ -135,20 +168,9 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
   }
 
   async function stopAudio() {
-    try {
-      await getPlatform().audio.stop()
-    } catch {
-      /* ignore */
-    }
-    isPlaying.value = false
-    isMuted.value = false
-    hostMuted.value = false
-    audioStatus.value = ''
-    try {
-      await getPlatform().background.disable()
-    } catch {
-      /* ignore */
-    }
+    startRequestSeq++
+    awaitingStartStatus = false
+    await stopAudioInternal()
   }
 
   async function toggleAudio(host: string, protocol: string, volumePercent = 100) {
@@ -165,37 +187,42 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
     isMuted.value = true
   }
 
-  async function unmuteAudio(volumePercent = 100) {
+  async function unmuteAudio(volumePercent?: number) {
     if (!isPlaying.value) return
-    currentVolumePercent = volumePercent
+    const targetVolume = volumePercent !== undefined ? volumePercent : currentVolumePercent
+    currentVolumePercent = targetVolume
     await getPlatform().audio.setMuted(false)
     // host 静音期间不恢复实际音量
     if (!hostMuted.value) {
-      await getPlatform().audio.setVolume(volumePercent)
+      await getPlatform().audio.setVolume(targetVolume)
     }
     isMuted.value = false
   }
 
   async function setVolume(volumePercent: number) {
-    if (!isPlaying.value || isMuted.value) return
     currentVolumePercent = volumePercent
-    if (hostMuted.value) return // host 静音期间只记录，不下发
+    if (!isPlaying.value || isMuted.value || hostMuted.value) return
     await getPlatform().audio.setVolume(volumePercent)
   }
 
   /**
    * 当前用户（host）发言时自动静音。
    * - 原生音频：由原生侧监听 events 自行处理，此处 no-op
-   * - Web：通过 setVolume(0) 叠加实现，不影响用户的 isMuted
+   * - Web：优先走独立 hostMuted 开关，避免覆盖 WebAudioService.lastVolumePercent
    */
   async function setHostMuted(m: boolean) {
     if (hasNativeAudio) return
     hostMuted.value = m
     if (!isPlaying.value) return
+    const audio = getPlatform().audio
+    if (typeof audio.setHostMuted === 'function') {
+      await audio.setHostMuted(m)
+      return
+    }
     if (m) {
-      await getPlatform().audio.setVolume(0)
+      await audio.setVolume(0)
     } else if (!isMuted.value) {
-      await getPlatform().audio.setVolume(currentVolumePercent)
+      await audio.setVolume(currentVolumePercent)
     }
   }
 

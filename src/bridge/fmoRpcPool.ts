@@ -17,7 +17,37 @@ export interface BackupProgressState {
   message: string
 }
 
-const transientClients = new Map<string, ISourceClient>()
+const TRANSIENT_CLIENT_IDLE_TTL_MS = 5 * 60 * 1000
+
+interface TransientClientEntry {
+  client: ISourceClient
+  timer: ReturnType<typeof setTimeout>
+}
+
+const transientClients = new Map<string, TransientClientEntry>()
+
+function scheduleTransientExpiry(
+  key: string,
+  client: ISourceClient
+): ReturnType<typeof setTimeout> {
+  const timer = setTimeout(() => {
+    const entry = transientClients.get(key)
+    if (entry && entry.client === client) {
+      transientClients.delete(key)
+      void client.dispose()
+    }
+  }, TRANSIENT_CLIENT_IDLE_TTL_MS)
+  if (typeof (timer as { unref?: () => void }).unref === 'function') {
+    ;(timer as { unref?: () => void }).unref?.()
+  }
+  return timer
+}
+
+function touchTransientClient(key: string, entry: TransientClientEntry): ISourceClient {
+  clearTimeout(entry.timer)
+  entry.timer = scheduleTransientExpiry(key, entry.client)
+  return entry.client
+}
 
 function resolveEndpoint(
   addressOrUrl: string,
@@ -44,32 +74,37 @@ export function getPooledFmoClient(addressOrUrl: string, fallbackProtocol = 'ws'
   const managed = bridge.engine.connections.findClientByEndpoint(key)
   if (managed) {
     const stale = transientClients.get(key)
-    if (stale && stale !== managed) {
+    if (stale && stale.client !== managed) {
+      clearTimeout(stale.timer)
       transientClients.delete(key)
-      void stale.dispose()
+      void stale.client.dispose()
     }
     return managed
   }
 
-  let client = transientClients.get(key)
-  if (!client) {
-    const now = Date.now()
-    const created = bridge.engine.connections.createTransientClient({
-      id: `probe:${key}`,
-      type: 'fmo',
-      name: host,
-      enabled: true,
-      config: { host, protocol },
-      createdAt: now,
-      updatedAt: now
-    })
-    if (!created) {
-      throw new Error('No source client factory registered for type "fmo"')
-    }
-    transientClients.set(key, created)
-    client = created
+  const existingEntry = transientClients.get(key)
+  if (existingEntry) {
+    return touchTransientClient(key, existingEntry)
   }
-  return client
+
+  const now = Date.now()
+  const created = bridge.engine.connections.createTransientClient({
+    id: `probe:${key}`,
+    type: 'fmo',
+    name: host,
+    enabled: true,
+    config: { host, protocol },
+    createdAt: now,
+    updatedAt: now
+  })
+  if (!created) {
+    throw new Error('No source client factory registered for type "fmo"')
+  }
+  transientClients.set(key, {
+    client: created,
+    timer: scheduleTransientExpiry(key, created)
+  })
+  return created
 }
 
 export function getFmoDeviceConfig(
@@ -191,16 +226,18 @@ export async function downloadFmoBackupToFile(
 
 export function disposePooledFmoClient(addressOrUrl: string, fallbackProtocol = 'ws'): void {
   const { key } = resolveEndpoint(addressOrUrl, fallbackProtocol)
-  const client = transientClients.get(key)
-  if (client) {
+  const entry = transientClients.get(key)
+  if (entry) {
+    clearTimeout(entry.timer)
     transientClients.delete(key)
-    void client.dispose()
+    void entry.client.dispose()
   }
 }
 
 export function disposeAllPooledFmoClients(): void {
-  for (const client of transientClients.values()) {
-    void client.dispose()
+  for (const entry of transientClients.values()) {
+    clearTimeout(entry.timer)
+    void entry.client.dispose()
   }
   transientClients.clear()
 }

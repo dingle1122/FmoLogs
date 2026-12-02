@@ -9,6 +9,7 @@ import { CapacitorHttp } from '@capacitor/core'
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import { getEffectivePlatform } from '../platform/runtime'
+import { isSafeHttpUrl, sanitizeFilename } from './urlUtils'
 
 // 原生端统一写入到 Documents/FmoLogs 子目录，便于用户查找
 const NATIVE_SUBDIR = 'FmoLogs'
@@ -36,14 +37,26 @@ function blobToBase64(blob) {
  * @param {Blob} blob
  */
 function downloadInBrowser(filename, blob) {
+  const safeName = sanitizeFilename(filename)
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = filename
+  link.download = safeName
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 100)
+}
+
+function triggerDirectAnchorDownload(url) {
+  if (!isSafeHttpUrl(url)) {
+    throw new Error('Unsupported download URL protocol')
+  }
+  const link = document.createElement('a')
+  link.href = url
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
 }
 
 function base64ToUint8Array(base64) {
@@ -85,16 +98,17 @@ function toBlob(data, mimeType) {
  */
 export async function exportFile(filename, data, mimeType) {
   const platform = getEffectivePlatform()
+  const safeFilename = sanitizeFilename(filename)
 
   // ========== Web 端：保持原有浏览器下载体验 ==========
   if (platform === 'web') {
-    downloadInBrowser(filename, toBlob(data, mimeType))
+    downloadInBrowser(safeFilename, toBlob(data, mimeType))
     return { platform }
   }
 
   // ========== Android/iOS：直接保存到 Documents 目录 ==========
   const base64 = await blobToBase64(toBlob(data, mimeType))
-  const relativePath = `${NATIVE_SUBDIR}/${filename}`
+  const relativePath = `${NATIVE_SUBDIR}/${safeFilename}`
 
   let result
   try {
@@ -149,7 +163,8 @@ export async function shareFile(uri, filename) {
  * @param {Record<string,string>} headers
  * @param {string} fallback
  */
-export function parseFilenameFromHeaders(headers, fallback) {
+export function parseFilenameFromHeaders(headers, fallback = 'download') {
+  const safeFallback = sanitizeFilename(fallback, 'download')
   const getHeader = (name) => {
     const lower = name.toLowerCase()
     for (const key of Object.keys(headers || {})) {
@@ -162,13 +177,13 @@ export function parseFilenameFromHeaders(headers, fallback) {
   const matchPlain = disposition.match(/filename="?([^";]+)"?/i)
   if (matchStar && matchStar[1]) {
     try {
-      return decodeURIComponent(matchStar[1].trim())
+      return sanitizeFilename(decodeURIComponent(matchStar[1].trim()), safeFallback)
     } catch {
-      return matchStar[1].trim()
+      return sanitizeFilename(matchStar[1].trim(), safeFallback)
     }
   }
-  if (matchPlain && matchPlain[1]) return matchPlain[1].trim()
-  return fallback
+  if (matchPlain && matchPlain[1]) return sanitizeFilename(matchPlain[1].trim(), safeFallback)
+  return safeFallback
 }
 
 export function fallbackFilenameFromUrl(url, fallback = 'download') {
@@ -195,11 +210,7 @@ export async function downloadRemoteFile(url, fallbackFilename) {
 
   if (platform === 'web') {
     if (!isSameOriginUrl(url)) {
-      const link = document.createElement('a')
-      link.href = url
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
+      triggerDirectAnchorDownload(url)
       return { platform }
     }
 
@@ -221,11 +232,7 @@ export async function downloadRemoteFile(url, fallbackFilename) {
       return { platform }
     } catch (err) {
       console.warn('[exportFile] web download fetch failed, fallback to direct navigation:', err)
-      const link = document.createElement('a')
-      link.href = url
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
+      triggerDirectAnchorDownload(url)
     }
     return { platform }
   }

@@ -142,7 +142,7 @@ export class DashboardRepository {
     const unifiedRaw = await this.storage.getItem(DASHBOARD_KEYS.CONFIG)
     if (unifiedRaw) {
       const parsed = tryParseJson(unifiedRaw)
-      if (parsed && typeof parsed === 'object') {
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const obj = parsed as Record<string, unknown>
         return {
           layout: normalizeOrderedLayout(obj.layout, DASHBOARD_PANEL_IDS),

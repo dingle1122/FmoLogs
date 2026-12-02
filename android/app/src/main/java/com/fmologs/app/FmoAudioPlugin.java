@@ -59,7 +59,9 @@ public class FmoAudioPlugin extends Plugin {
 
     private OkHttpClient httpClient;
     private WebSocket webSocket;
+    private final Object audioTrackLock = new Object();
     private AudioTrack audioTrack;
+    private final Object wakeLockLock = new Object();
     private PowerManager.WakeLock wakeLock;
     private final AtomicBoolean serviceStarted = new AtomicBoolean(false);
     /** 是否曾经成功连接过。用于区分"首次连接失败→停止"与"已连接后的断线→重连"。 */
@@ -83,7 +85,7 @@ public class FmoAudioPlugin extends Plugin {
 
     // 连接代次：每次 openWebSocket 自增。旧 WS 的回调若 gen 对不上则整段丢弃，
     // 避免 cancel 旧 ws 触发的 onFailure 去调度新一轮重连，形成连接风暴。
-    private volatile int connGen = 0;
+    private final AtomicInteger connGen = new AtomicInteger(0);
     // 专用 main looper Handler，替代原来匿名 new Handler()，生命周期可控。
     private final Handler reconnectHandler = new Handler(Looper.getMainLooper());
     private Runnable pendingReconnect;
@@ -121,27 +123,31 @@ public class FmoAudioPlugin extends Plugin {
     private void acquireWakeLock() {
         Context ctx = getContext();
         if (ctx == null) return;
-        if (wakeLock != null && wakeLock.isHeld()) return;
-        PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
-        if (pm == null) return;
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FmoAudio:wakelock");
-        wakeLock.setReferenceCounted(false);
-        try {
-            wakeLock.acquire(24 * 60 * 60 * 1000L); // 上限 24h
-            Log.i(TAG, "WakeLock acquired");
-        } catch (Exception e) {
-            Log.w(TAG, "WakeLock acquire failed", e);
+        synchronized (wakeLockLock) {
+            if (wakeLock != null && wakeLock.isHeld()) return;
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm == null) return;
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FmoAudio:wakelock");
+            wakeLock.setReferenceCounted(false);
+            try {
+                wakeLock.acquire(24 * 60 * 60 * 1000L); // 上限 24h
+                Log.i(TAG, "WakeLock acquired");
+            } catch (Exception e) {
+                Log.w(TAG, "WakeLock acquire failed", e);
+            }
         }
     }
 
     private void releaseWakeLock() {
-        try {
-            if (wakeLock != null && wakeLock.isHeld()) {
-                wakeLock.release();
-                Log.i(TAG, "WakeLock released");
-            }
-        } catch (Exception ignore) {}
-        wakeLock = null;
+        synchronized (wakeLockLock) {
+            try {
+                if (wakeLock != null && wakeLock.isHeld()) {
+                    wakeLock.release();
+                    Log.i(TAG, "WakeLock released");
+                }
+            } catch (Exception ignore) {}
+            wakeLock = null;
+        }
     }
 
     @PluginMethod
@@ -277,6 +283,14 @@ public class FmoAudioPlugin extends Plugin {
     protected void handleOnDestroy() {
         manualStop.set(true);
         releaseInternal();
+        reconnectHandler.removeCallbacksAndMessages(null);
+        if (httpClient != null) {
+            try {
+                httpClient.dispatcher().executorService().shutdown();
+                httpClient.connectionPool().evictAll();
+            } catch (Exception ignore) {}
+        }
+        if (sInstance == this) sInstance = null;
         super.handleOnDestroy();
     }
 
@@ -300,23 +314,25 @@ public class FmoAudioPlugin extends Plugin {
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                 .build();
 
-        if (audioTrack != null) {
-            try { audioTrack.release(); } catch (Exception ignore) {}
-            audioTrack = null;
-        }
+        synchronized (audioTrackLock) {
+            if (audioTrack != null) {
+                try { audioTrack.release(); } catch (Exception ignore) {}
+                audioTrack = null;
+            }
 
-        audioTrack = new AudioTrack.Builder()
-                .setAudioAttributes(attrs)
-                .setAudioFormat(fmt)
-                .setBufferSizeInBytes(bufferSize)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build();
-        audioTrack.play();
+            audioTrack = new AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(fmt)
+                    .setBufferSizeInBytes(bufferSize)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build();
+            audioTrack.play();
+        }
     }
 
     private void openWebSocket(@NonNull String url) {
         // 先把 gen 递增：这样下面 cancel 旧 ws 产生的回调，gen 会对不上而被直接忽略。
-        final int myGen = ++connGen;
+        final int myGen = connGen.incrementAndGet();
         WebSocket old = webSocket;
         webSocket = null;
         if (old != null) {
@@ -328,7 +344,7 @@ public class FmoAudioPlugin extends Plugin {
         webSocket = httpClient.newWebSocket(request, new WebSocketListener() {
             @Override
             public void onOpen(@NonNull WebSocket ws, @NonNull Response response) {
-                if (myGen != connGen) return;
+                if (myGen != connGen.get()) return;
                 Log.i(TAG, "WS onOpen gen=" + myGen);
                 firstChunk.set(true);
                 reconnectAttempts.set(0);
@@ -337,38 +353,42 @@ public class FmoAudioPlugin extends Plugin {
                 Context ctx = getContext();
                 if (ctx != null) {
                     FmoSpeakerNotification.setAudioPlaying(ctx, true);
-                    FmoAudioService.startService(ctx);
-                    serviceStarted.set(true);
-                    FmoAudioService.setConnected(ctx, true);
+                    try {
+                        FmoAudioService.startService(ctx);
+                        serviceStarted.set(true);
+                        FmoAudioService.setConnected(ctx, true);
+                    } catch (Exception e) {
+                        Log.w(TAG, "FmoAudioService.startService failed", e);
+                    }
                 }
                 emitStatus("connected");
             }
 
             @Override
             public void onMessage(@NonNull WebSocket ws, @NonNull ByteString bytes) {
-                if (myGen != connGen) return;
+                if (myGen != connGen.get()) return;
                 capturePcm(bytes, myGen);
                 handlePcm(bytes);
             }
 
             @Override
             public void onClosing(@NonNull WebSocket ws, int code, @NonNull String reason) {
-                if (myGen != connGen) return;
+                if (myGen != connGen.get()) return;
                 Log.w(TAG, "WS onClosing gen=" + myGen + " code=" + code + " reason=" + reason);
                 try { ws.close(1000, null); } catch (Exception ignore) {}
             }
 
             @Override
             public void onClosed(@NonNull WebSocket ws, int code, @NonNull String reason) {
-                if (myGen != connGen) return;
+                if (myGen != connGen.get()) return;
                 Log.w(TAG, "WS onClosed gen=" + myGen + " code=" + code + " reason=" + reason);
                 handleDisconnect();
             }
 
             @Override
             public void onFailure(@NonNull WebSocket ws, @NonNull Throwable t, Response response) {
-                if (myGen != connGen) {
-                    Log.d(TAG, "WS onFailure ignored (stale gen=" + myGen + " curr=" + connGen + "): " + t.getMessage());
+                if (myGen != connGen.get()) {
+                    Log.d(TAG, "WS onFailure ignored (stale gen=" + myGen + " curr=" + connGen.get() + "): " + t.getMessage());
                     return;
                 }
                 Log.w(TAG, "WS onFailure gen=" + myGen + ": " + t.getMessage(), t);
@@ -407,7 +427,7 @@ public class FmoAudioPlugin extends Plugin {
     }
 
     private void handlePcm(ByteString bytes) {
-        if (!running.get() || audioTrack == null) return;
+        if (!running.get()) return;
 
         byte[] src = bytes.toByteArray();
         int len = src.length - (src.length & 1); // 16-bit 对齐
@@ -454,22 +474,24 @@ public class FmoAudioPlugin extends Plugin {
     private final AtomicBoolean firstChunk = new AtomicBoolean(true);
 
     private void safeWrite(byte[] data, int len) {
-        AudioTrack track = audioTrack;
-        if (track == null) return;
+        synchronized (audioTrackLock) {
+            AudioTrack track = audioTrack;
+            if (track == null) return;
 
-        int offset = 0;
-        try {
-            while (offset < len) {
-                int written = track.write(data, offset, len - offset);
-                if (written <= 0) {
-                    Log.w(TAG, "AudioTrack.write incomplete: written=" + written
-                            + " offset=" + offset + " len=" + len);
-                    return;
+            int offset = 0;
+            try {
+                while (offset < len) {
+                    int written = track.write(data, offset, len - offset);
+                    if (written <= 0) {
+                        Log.w(TAG, "AudioTrack.write incomplete: written=" + written
+                                + " offset=" + offset + " len=" + len);
+                        return;
+                    }
+                    offset += written;
                 }
-                offset += written;
+            } catch (Exception e) {
+                Log.w(TAG, "audioTrack.write failed", e);
             }
-        } catch (Exception e) {
-            Log.w(TAG, "audioTrack.write failed", e);
         }
     }
 
@@ -524,7 +546,7 @@ public class FmoAudioPlugin extends Plugin {
         firstChunk.set(true);
         hostMuted.set(false);
         // 作废所有在途 WS 回调，防止停止后仍触发重连链。
-        connGen++;
+        connGen.incrementAndGet();
         if (pendingReconnect != null) {
             reconnectHandler.removeCallbacks(pendingReconnect);
             pendingReconnect = null;
@@ -534,11 +556,13 @@ public class FmoAudioPlugin extends Plugin {
             try { webSocket.cancel(); } catch (Exception ignore) {}
             webSocket = null;
         }
-        if (audioTrack != null) {
-            try { audioTrack.pause(); } catch (Exception ignore) {}
-            try { audioTrack.flush(); } catch (Exception ignore) {}
-            try { audioTrack.release(); } catch (Exception ignore) {}
-            audioTrack = null;
+        synchronized (audioTrackLock) {
+            if (audioTrack != null) {
+                try { audioTrack.pause(); } catch (Exception ignore) {}
+                try { audioTrack.flush(); } catch (Exception ignore) {}
+                try { audioTrack.release(); } catch (Exception ignore) {}
+                audioTrack = null;
+            }
         }
         releaseWakeLock();
         wasEverConnected.set(false);

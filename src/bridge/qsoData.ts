@@ -9,6 +9,8 @@ import {
 } from '@fmologs/qso-core'
 import { getBridge } from './engineInstance'
 import { readBlobAsArrayBuffer, readBlobAsText } from '@/utils/blobReader'
+// @ts-ignore - legacy JS
+import { sanitizeFilename } from '@/utils/urlUtils'
 
 export interface QsoViewRow {
   id: string
@@ -154,6 +156,8 @@ export async function saveFmoSourceList(storage: Partial<FmoAddressStorage>): Pr
     selectedSourceIds: Array.isArray(storage?.selectedIds) ? [...storage.selectedIds] : [],
     multiSelectMode: Boolean(storage?.multiSelectMode)
   })
+  const updatedSources = await bridge.engine.listSources()
+  await bridge.viewScope.hydrate(updatedSources)
   await bridge.refreshSources()
 }
 
@@ -613,12 +617,25 @@ export async function repairQsoRecords(): Promise<{
 
 // ==================== 导出（QsoEngine ExportService） ====================
 
+function buildExportCallsignLabel(fromCallsign?: string | string[] | null): string {
+  const list = toCallsignList(fromCallsign)
+  if (!list || list.length === 0) return 'all'
+  if (list.length === 1) {
+    return sanitizeFilename(list[0].replace(/[\\/]+/g, '_'), 'all')
+  }
+  return `multi_${list.length}`
+}
+
 export async function exportQsoToDb(fromCallsign?: string | string[] | null) {
   const bridge = await ensureBridge()
   const res = await bridge.engine.exportService.run('fmo-db', {
     fromCallsigns: toCallsignList(fromCallsign)
   })
-  const filename = `qso_${normCallsign(fromCallsign) || 'all'}_${Date.now()}.db`
+  const ts = Date.now()
+  const filename = sanitizeFilename(
+    `qso_${buildExportCallsignLabel(fromCallsign)}_${ts}.db`,
+    `qso_all_${ts}.db`
+  )
   const saved = (await bridge.engine.hooks.saveFile(filename, res.data, res.mimeType)) as
     | { displayPath?: string }
     | undefined
@@ -630,7 +647,11 @@ export async function exportQsoToFmoZip(fromCallsign?: string | string[] | null)
   const res = await bridge.engine.exportService.run('fmo-zip', {
     fromCallsigns: toCallsignList(fromCallsign)
   })
-  const filename = `qso_${normCallsign(fromCallsign) || 'all'}_${Date.now()}.zip`
+  const ts = Date.now()
+  const filename = sanitizeFilename(
+    `qso_${buildExportCallsignLabel(fromCallsign)}_${ts}.zip`,
+    `qso_all_${ts}.zip`
+  )
   const saved = (await bridge.engine.hooks.saveFile(filename, res.data, res.mimeType)) as
     | { displayPath?: string }
     | undefined
@@ -642,7 +663,11 @@ export async function exportQsoToAdif(fromCallsign?: string | string[] | null) {
   const res = await bridge.engine.exportService.run('adif', {
     fromCallsigns: toCallsignList(fromCallsign)
   })
-  const filename = `qso_${normCallsign(fromCallsign) || 'all'}_${Date.now()}.adi`
+  const ts = Date.now()
+  const filename = sanitizeFilename(
+    `qso_${buildExportCallsignLabel(fromCallsign)}_${ts}.adi`,
+    `qso_all_${ts}.adi`
+  )
   const saved = (await bridge.engine.hooks.saveFile(filename, res.data, res.mimeType)) as
     | { displayPath?: string }
     | undefined

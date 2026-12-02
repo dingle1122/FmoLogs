@@ -295,11 +295,18 @@ export class FmoSourceClient implements ISourceClient {
       throw new CoreError('ERR_WS_DISPOSED', { sourceId: this.sourceId })
     }
     this.manualDisconnect = false
-    this.setStatus('connecting')
 
     if (this.isNativeEventsManaged) {
+      this.setStatus('connecting')
       await this.attachNativeEventsProxy()
     } else {
+      if (this.eventsSocket && this.eventsSocket.readyState === WS_READY_STATE.OPEN) {
+        if (this.state.status !== 'connected') {
+          this.setStatus('connected')
+        }
+        return
+      }
+      this.setStatus('connecting')
       this.openEventsSocket()
     }
   }
@@ -526,6 +533,16 @@ export class FmoSourceClient implements ISourceClient {
         const err = new CoreError('ERR_WS_DISCONNECTED', { sourceId: this.sourceId })
         settleReject(err)
         if (this.rpcSocket === socket) {
+          this.rpcSocket = null
+          try {
+            socket.onopen = null
+            socket.onmessage = null
+            socket.onerror = null
+            socket.onclose = null
+            socket.close()
+          } catch {
+            /* ignore */
+          }
           this.rejectAllRpc(err)
         }
       }
@@ -632,11 +649,15 @@ export class FmoSourceClient implements ISourceClient {
     }
 
     const pageSize = 20
+    const maxPages = 500
     let page = 0
     let maxSeenTimestamp = lastTimestamp
+    let earliestFailedTimestamp: number | null = null
+    let hasUnknownFailedTimestamp = false
+    const seenLogIds = new Set<string>()
     const rawRecords: FmoRawQsoRecord[] = []
 
-    while (true) {
+    while (page < maxPages) {
       const listRes = await this.request<{ list?: Array<{ logId: number; timestamp?: number }> }>(
         'qso',
         'getList',
@@ -646,9 +667,18 @@ export class FmoSourceClient implements ISourceClient {
       if (list.length === 0) break
 
       let reachedCursor = false
+      let newIdsInPage = 0
       for (const summary of list) {
+        const idKey =
+          summary.logId !== undefined && summary.logId !== null ? String(summary.logId) : ''
+        if (idKey) {
+          if (seenLogIds.has(idKey)) continue
+          seenLogIds.add(idKey)
+        }
+        newIdsInPage++
+
         const summaryTs = typeof summary.timestamp === 'number' ? summary.timestamp : 0
-        if (!ctx.fullSync && lastTimestamp > 0 && summaryTs > 0 && summaryTs <= lastTimestamp) {
+        if (!ctx.fullSync && lastTimestamp > 0 && summaryTs > 0 && summaryTs < lastTimestamp) {
           reachedCursor = true
           break
         }
@@ -662,7 +692,15 @@ export class FmoSourceClient implements ISourceClient {
             }
           )
         } catch {
-          // 单条详情拉取失败跳过，不中断整次同步
+          // 单条详情拉取失败跳过，不中断整次同步，同时限制游标不越过最早失败时间戳
+          if (summaryTs > 0) {
+            earliestFailedTimestamp =
+              earliestFailedTimestamp === null
+                ? summaryTs
+                : Math.min(earliestFailedTimestamp, summaryTs)
+          } else {
+            hasUnknownFailedTimestamp = true
+          }
           continue
         }
         const record: FmoRawQsoRecord | undefined =
@@ -686,15 +724,25 @@ export class FmoSourceClient implements ISourceClient {
         ctx.onProgress?.(rawRecords.length, rawRecords.length)
       }
 
-      if (reachedCursor || list.length < pageSize) break
+      if (reachedCursor || newIdsInPage === 0 || list.length < pageSize) break
       page++
+    }
+
+    let nextTimestamp = maxSeenTimestamp
+    if (hasUnknownFailedTimestamp) {
+      nextTimestamp = lastTimestamp
+    } else if (earliestFailedTimestamp !== null) {
+      nextTimestamp = Math.min(maxSeenTimestamp, earliestFailedTimestamp)
+      if (nextTimestamp < lastTimestamp) {
+        nextTimestamp = lastTimestamp
+      }
     }
 
     return {
       records: rawRecords.map(normalizeFmoRecord),
       dedupPolicy: 'daily-per-device',
       sourceUid,
-      nextCursor: { lastTimestamp: maxSeenTimestamp }
+      nextCursor: { lastTimestamp: nextTimestamp }
     }
   }
 
@@ -817,6 +865,10 @@ export class FmoSourceClient implements ISourceClient {
 
   private openEventsSocket(): void {
     if (this.disposed || this.manualDisconnect || this.isNativeEventsManaged) return
+    if (this.eventsReconnectTimer) {
+      clearTimeout(this.eventsReconnectTimer)
+      this.eventsReconnectTimer = null
+    }
     if (
       this.eventsSocket &&
       (this.eventsSocket.readyState === WS_READY_STATE.OPEN ||
@@ -992,6 +1044,12 @@ export class FmoSourceClient implements ISourceClient {
         const d = msg.data ?? {}
         const rawUnread = d.unreadCount ?? d.unread
         const unreadNum = rawUnread !== undefined ? Number(rawUnread) : undefined
+        const rawTs =
+          typeof d.timestamp === 'number' && Number.isFinite(d.timestamp) && d.timestamp > 0
+            ? d.timestamp < 1e12
+              ? d.timestamp * 1000
+              : d.timestamp
+            : now
         this.emitRealtime({
           kind: 'messageSummary',
           sourceId: this.sourceId,
@@ -1005,7 +1063,7 @@ export class FmoSourceClient implements ISourceClient {
           isRead: d.isRead === undefined ? undefined : d.isRead === true || d.isRead === 1,
           unreadCount:
             unreadNum !== undefined && Number.isFinite(unreadNum) ? unreadNum : undefined,
-          timestamp: typeof d.timestamp === 'number' ? d.timestamp : now,
+          timestamp: rawTs,
           raw: d
         })
       }

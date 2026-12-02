@@ -5,6 +5,7 @@ export interface IAudioService {
   stop(): Promise<void>
   setVolume(percent: number): Promise<void>
   setMuted(muted: boolean): Promise<void>
+  setHostMuted?(muted: boolean): Promise<void>
   /**
    * 恢复音频上下文（处理浏览器自动播放策略）。
    * Web：调用 AudioContext.resume()

@@ -19,9 +19,18 @@
 import { t } from '@/i18n'
 
 defineProps({
-  syncMessage: String,
-  loading: Boolean,
-  error: String
+  syncMessage: {
+    type: String,
+    default: ''
+  },
+  loading: {
+    type: Boolean,
+    default: false
+  },
+  error: {
+    type: String,
+    default: ''
+  }
 })
 </script>
 

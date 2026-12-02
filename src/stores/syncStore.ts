@@ -156,6 +156,28 @@ export const useSyncStore = defineStore('sync', () => {
     return updateCurrent ? normalizeCallsign(fallbackCallsign || cachedCallsign) : ''
   }
 
+  const MAX_SYNC_DIAGNOSTIC_RECORDS = 200
+
+  function appendFailedRecord(rec: SyncFailedRecord) {
+    syncFailedRecords.value.push(rec)
+    if (syncFailedRecords.value.length > MAX_SYNC_DIAGNOSTIC_RECORDS) {
+      syncFailedRecords.value.splice(
+        0,
+        syncFailedRecords.value.length - MAX_SYNC_DIAGNOSTIC_RECORDS
+      )
+    }
+  }
+
+  function appendSkippedRecord(rec: SyncSkippedRecord) {
+    syncSkippedRecords.value.push(rec)
+    if (syncSkippedRecords.value.length > MAX_SYNC_DIAGNOSTIC_RECORDS) {
+      syncSkippedRecords.value.splice(
+        0,
+        syncSkippedRecords.value.length - MAX_SYNC_DIAGNOSTIC_RECORDS
+      )
+    }
+  }
+
   function buildSyncContext(overrides?: Partial<SyncContext>): SyncContext {
     return {
       currentFromCallsign: getCurrentFromCallsign(),
@@ -163,10 +185,10 @@ export const useSyncStore = defineStore('sync', () => {
         syncStatus.value = msg
       },
       onFailed: (rec) => {
-        syncFailedRecords.value.push(rec)
+        appendFailedRecord(rec)
       },
       onSkipped: (rec) => {
-        syncSkippedRecords.value.push(rec)
+        appendSkippedRecord(rec)
       },
       isAborted: () => isAborted,
       ...overrides
@@ -181,10 +203,10 @@ export const useSyncStore = defineStore('sync', () => {
         // 后台自动同步不更新UI状态
       },
       onFailed: (rec) => {
-        syncFailedRecords.value.push(rec)
+        appendFailedRecord(rec)
       },
       onSkipped: (rec) => {
-        syncSkippedRecords.value.push(rec)
+        appendSkippedRecord(rec)
       },
       isAborted: () => isAborted,
       ...overrides
@@ -242,7 +264,7 @@ export const useSyncStore = defineStore('sync', () => {
     const host = normalizeHost(fmoAddress)
     const client = createPooledSyncClient(`${protocol}://${host}`)
     activeClients.add(client)
-    const skippedBefore = syncSkippedRecords.value.length
+    let skippedCount = 0
 
     try {
       if (isAborted) return
@@ -256,7 +278,11 @@ export const useSyncStore = defineStore('sync', () => {
       // 使用静默上下文，不更新UI状态
       const innerCtx = buildSilentSyncContext({
         currentFromCallsign: expectedCallsign,
-        sourceAddressId: addressId
+        sourceAddressId: addressId,
+        onSkipped: (rec) => {
+          skippedCount++
+          appendSkippedRecord(rec)
+        }
       })
       for (const item of list) {
         if (isAborted) break
@@ -265,7 +291,6 @@ export const useSyncStore = defineStore('sync', () => {
       }
 
       if (!isAborted) {
-        const skippedCount = syncSkippedRecords.value.length - skippedBefore
         await updateAfterSync(
           wasEmpty,
           newCallsigns.length,
@@ -295,7 +320,7 @@ export const useSyncStore = defineStore('sync', () => {
     const host = normalizeHost(fmoAddress)
     const client = createPooledSyncClient(`${protocol}://${host}`)
     activeClients.add(client)
-    const skippedBefore = syncSkippedRecords.value.length
+    let skippedCount = 0
 
     try {
       if (isAborted) return
@@ -307,12 +332,15 @@ export const useSyncStore = defineStore('sync', () => {
         1,
         buildSilentSyncContext({
           currentFromCallsign: expectedCallsign,
-          sourceAddressId: addressId
+          sourceAddressId: addressId,
+          onSkipped: (rec) => {
+            skippedCount++
+            appendSkippedRecord(rec)
+          }
         })
       )
 
       if (!isAborted) {
-        const skippedCount = syncSkippedRecords.value.length - skippedBefore
         await updateAfterSync(
           wasEmpty,
           totalSynced,
@@ -572,7 +600,7 @@ export const useSyncStore = defineStore('sync', () => {
         let syncedCount = 0
         let success = true
         let errorMsg = ''
-        const skippedBefore = syncSkippedRecords.value.length
+        let skippedCount = 0
 
         try {
           syncStatus.value = t('runtime.sync.multiSyncing', { name: address.name || address.host })
@@ -593,6 +621,10 @@ export const useSyncStore = defineStore('sync', () => {
             sourceAddressId: address.id,
             statusCallback: (msg) => {
               syncStatus.value = `${label}: ${msg}`
+            },
+            onSkipped: (rec) => {
+              skippedCount++
+              appendSkippedRecord(rec)
             }
           })
 
@@ -620,7 +652,7 @@ export const useSyncStore = defineStore('sync', () => {
           success,
           syncedCount,
           error: errorMsg,
-          skippedCount: syncSkippedRecords.value.length - skippedBefore
+          skippedCount
         }
         allResults.push(result)
         multiSyncProgress.value.results.push(result)

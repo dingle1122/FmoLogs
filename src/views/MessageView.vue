@@ -617,6 +617,7 @@ onMounted(async () => {
       await messageService.getList(fmoAddress.value, protocol.value, 0)
     } catch (err) {
       console.error('加载消息列表失败:', err)
+      toast.error(t('messages.toast.refreshFailed'))
     } finally {
       loading.value = false
     }

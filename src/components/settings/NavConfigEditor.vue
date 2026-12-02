@@ -212,18 +212,19 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   padding: 0.45rem 0.6rem;
   background: var(--bg-header, var(--bg-container));
   border: 1px solid var(--border-light);
   border-radius: 8px;
-  gap: 0.5rem;
-  overflow-x: auto;
+  gap: 0.45rem 0.5rem;
 }
 
 .nav-mock-left {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
   gap: 0.35rem;
   min-width: 0;
 }
@@ -232,9 +233,31 @@ defineExpose({
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  margin-left: auto;
   gap: 0.35rem;
   padding-left: 0.5rem;
   border-left: 1px solid var(--border-light);
+}
+
+@media (max-width: 600px) {
+  .nav-mock-bar {
+    padding: 0.45rem 0.5rem;
+  }
+
+  .nav-mock-tab {
+    padding: 0.34rem 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .nav-mock-more-btn {
+    padding: 0.34rem 0.45rem;
+    font-size: 0.8rem;
+  }
+
+  .nav-mock-right {
+    border-left: none;
+    padding-left: 0;
+  }
 }
 
 .nav-mock-slot {

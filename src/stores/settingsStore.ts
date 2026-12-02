@@ -475,13 +475,16 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     const activeTheme = customThemes.value.find((theme) => theme.id === activeThemeId.value)
-    if (!activeTheme) {
+    if (!activeTheme || !validateThemeCss(activeTheme.css).valid) {
       activeThemeId.value = DEFAULT_THEME_ID
       clearAppliedThemeCss()
       return
     }
 
-    applyThemeCss(activeTheme.css)
+    if (!applyThemeCss(activeTheme.css)) {
+      activeThemeId.value = DEFAULT_THEME_ID
+      clearAppliedThemeCss()
+    }
   }
 
   async function initThemeSettings() {

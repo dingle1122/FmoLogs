@@ -9,17 +9,35 @@ export interface CallsignParsed {
   ssid: number
 }
 
+const CALLSIGN_PATTERN = /^[A-Z0-9]{1,9}$/
+const ACTION_PATTERN = /^[A-Z0-9_-]{1,32}$/
+const CONTROL_CHAR_PATTERN = /[\r\n\0]/
+
 export function parseCallsignSsid(callsignWithSsid: string): CallsignParsed {
+  if (CONTROL_CHAR_PATTERN.test(callsignWithSsid || '')) {
+    throw new Error('呼号包含非法控制字符')
+  }
   const s = (callsignWithSsid || '').trim().toUpperCase()
   if (!s) throw new Error('呼号为空')
   if (s.includes('-')) {
-    const [call, ssidStr] = s.split('-')
+    const parts = s.split('-')
+    if (parts.length !== 2) throw new Error('呼号格式无效')
+    const [call, ssidStr] = parts
     if (!call) throw new Error('呼号缺失')
+    if (!CALLSIGN_PATTERN.test(call)) {
+      throw new Error('呼号格式无效，仅允许 1-9 位字母和数字')
+    }
+    if (!/^\d{1,2}$/.test(ssidStr)) {
+      throw new Error('SSID 必须是 0-15 的数字')
+    }
     const ssid = parseInt(ssidStr, 10)
     if (isNaN(ssid) || ssid < 0 || ssid > 15) {
       throw new Error('SSID 必须是 0-15 的数字')
     }
     return { call, ssid }
+  }
+  if (!CALLSIGN_PATTERN.test(s)) {
+    throw new Error('呼号格式无效，仅允许 1-9 位字母和数字')
   }
   return { call: s, ssid: 0 }
 }
@@ -86,6 +104,29 @@ export function buildAPRSPacket(params: {
   counter: number
 }): string {
   const { mycall, mySSID, tocall, toSSID, action, secret, timeSlot, counter } = params
+  if (
+    CONTROL_CHAR_PATTERN.test(mycall) ||
+    CONTROL_CHAR_PATTERN.test(tocall) ||
+    CONTROL_CHAR_PATTERN.test(action) ||
+    CONTROL_CHAR_PATTERN.test(secret)
+  ) {
+    throw new Error('APRS 数据包字段包含非法控制字符')
+  }
+  if (!CALLSIGN_PATTERN.test(mycall) || !CALLSIGN_PATTERN.test(tocall)) {
+    throw new Error('呼号格式无效，仅允许 1-9 位字母和数字')
+  }
+  if (!Number.isInteger(mySSID) || mySSID < 0 || mySSID > 15) {
+    throw new Error('源 SSID 必须是 0-15 的整数')
+  }
+  if (!Number.isInteger(toSSID) || toSSID < 0 || toSSID > 15) {
+    throw new Error('目标 SSID 必须是 0-15 的整数')
+  }
+  if (!ACTION_PATTERN.test(action)) {
+    throw new Error('APRS action 格式无效，仅允许 1-32 位大写字母、数字、下划线或连字符')
+  }
+  if (!Number.isInteger(timeSlot) || timeSlot < 0 || !Number.isInteger(counter) || counter < 0) {
+    throw new Error('APRS 时间槽或计数器无效')
+  }
   const sig = calcSignature(mycall, mySSID, 'CONTROL', action, timeSlot, counter, secret)
   const addressee = formatAddressee(tocall, toSSID)
   const payload = `CONTROL,${action},${timeSlot},${counter},${sig}`

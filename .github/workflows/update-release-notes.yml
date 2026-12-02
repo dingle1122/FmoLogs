@@ -8,8 +8,6 @@ on:
         required: false
         default: ''
   push:
-    branches:
-      - main
     tags:
       - 'v*'
 
@@ -39,13 +37,20 @@ jobs:
       - name: Resolve release tag
         id: release
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          if [ -n "${{ github.event.inputs.release_tag }}" ]; then
-            echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          if [ -n "$RELEASE_TAG" ]; then
+            if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+              echo "Invalid release_tag: $RELEASE_TAG" >&2
+              exit 1
+            fi
+            TAG="$RELEASE_TAG"
           else
-            echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+            TAG="v${VERSION}"
           fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Generate release body
         id: body
@@ -84,42 +89,48 @@ jobs:
           BODY_FILE: release_body.md
         run: |
           # 先尝试获取已存在的 release
-          EXISTING_RELEASE=$(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" \
-            "https://api.github.com/repos/${{ github.repository }}/releases/tags/$RELEASE_TAG")
-          
-          RELEASE_ID=$(echo "$EXISTING_RELEASE" | jq -r '.id // empty')
-          
+          HTTP_STATUS=$(curl -sS -o existing_release.json -w "%{http_code}" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")
+
+          if [ "$HTTP_STATUS" -eq 200 ]; then
+            RELEASE_ID=$(jq -r '.id // empty' existing_release.json)
+          elif [ "$HTTP_STATUS" -eq 404 ]; then
+            RELEASE_ID=""
+          else
+            echo "Failed to query existing release (HTTP $HTTP_STATUS):" >&2
+            cat existing_release.json >&2
+            exit 1
+          fi
+
           if [ -n "$RELEASE_ID" ] && [ "$RELEASE_ID" != "null" ]; then
             echo "Release exists, updating..."
+            PAYLOAD=$(jq -n \
+              --arg name "$RELEASE_NAME" \
+              --rawfile body "$BODY_FILE" \
+              '{name: $name, body: $body, draft: false, prerelease: false, make_latest: "true"}')
             # 更新已存在的 release
-            curl -s -X PATCH \
+            curl --fail-with-body -sS -X PATCH \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               -H "Content-Type: application/json" \
-              -d "{
-                \"name\": \"$RELEASE_NAME\",
-                \"body\": $(cat $BODY_FILE | jq -Rs .),
-                \"draft\": false,
-                \"prerelease\": false,
-                \"make_latest\": \"true\"
-              }" \
-              "https://api.github.com/repos/${{ github.repository }}/releases/$RELEASE_ID"
+              -d "$PAYLOAD" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}"
             echo "Release updated successfully"
           else
             echo "Release not found, creating..."
+            PAYLOAD=$(jq -n \
+              --arg tag "$RELEASE_TAG" \
+              --arg name "$RELEASE_NAME" \
+              --rawfile body "$BODY_FILE" \
+              '{tag_name: $tag, name: $name, body: $body, draft: false, prerelease: false, make_latest: "true"}')
             # 创建新的 release
-            curl -s -X POST \
+            curl --fail-with-body -sS -X POST \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               -H "Content-Type: application/json" \
-              -d "{
-                \"tag_name\": \"$RELEASE_TAG\",
-                \"name\": \"$RELEASE_NAME\",
-                \"body\": $(cat $BODY_FILE | jq -Rs .),
-                \"draft\": false,
-                \"prerelease\": false,
-                \"make_latest\": \"true\"
-              }" \
-              "https://api.github.com/repos/${{ github.repository }}/releases"
+              -d "$PAYLOAD" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases"
             echo "Release created successfully"
           fi

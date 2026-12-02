@@ -96,7 +96,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed, watch, reactive } from 'vue'
+import { ref, onUnmounted, computed, watch, reactive } from 'vue'
 import { t } from '@/i18n'
 import { formatTimeAgo, formatDurationMmSs } from '../constants'
 import { gridToAddress } from '@/platform/gridService'
@@ -124,15 +124,16 @@ function formatAddress(data) {
   return full
 }
 
-// 异步加载历史记录中 grid 对应的地址（实时请求，不走缓存）
+// 异步加载历史记录中 grid 对应的地址（跳过已缓存网格）
 async function loadGridAddresses(records) {
   const grids = new Set()
   for (const record of records) {
-    if (record.grid) {
+    if (record.grid && !Object.prototype.hasOwnProperty.call(gridAddressMap, record.grid)) {
       grids.add(record.grid)
     }
   }
   for (const grid of grids) {
+    if (Object.prototype.hasOwnProperty.call(gridAddressMap, grid)) continue
     try {
       const result = await gridToAddress(grid)
       const formatted = formatAddress(result)
@@ -144,17 +145,15 @@ async function loadGridAddresses(records) {
   }
 }
 
-onMounted(() => {
-  nowTimer = setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
-})
-
-onUnmounted(() => {
+function stopNowTimer() {
   if (nowTimer) {
     clearInterval(nowTimer)
     nowTimer = null
   }
+}
+
+onUnmounted(() => {
+  stopNowTimer()
 })
 
 const props = defineProps({
@@ -220,15 +219,30 @@ const displayHistory = computed(() => {
   return props.history
 })
 
-// 监听历史记录变化，自动加载 grid 地址
+// 仅在弹窗可见时运行 1s 定时器
 watch(
-  () => displayHistory.value,
-  (records) => {
-    if (records?.length > 0) {
+  () => props.visible,
+  (visible) => {
+    stopNowTimer()
+    if (visible) {
+      now.value = Date.now()
+      nowTimer = setInterval(() => {
+        now.value = Date.now()
+      }, 1000)
+    }
+  },
+  { immediate: true }
+)
+
+// 仅在弹窗可见且历史记录变化时加载 grid 地址
+watch(
+  [() => props.visible, displayHistory],
+  ([visible, records]) => {
+    if (visible && records?.length > 0) {
       loadGridAddresses(records)
     }
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 // 根据 addressId 获取服务器显示名称

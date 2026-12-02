@@ -61,6 +61,8 @@ export class IncrementalStatsTracker {
   private todayCount = 0
   private readonly byCallsign = new Map<string, CallsignBucket>()
   private readonly seenIds = new Set<string>()
+  private cachedSnapshot: QsoStatsSummary | null = null
+  private cachedSnapshotRevision = -1
 
   rebuild(
     records: StandardQsoRecord[],
@@ -73,6 +75,8 @@ export class IncrementalStatsTracker {
     this.todayCount = 0
     this.byCallsign.clear()
     this.seenIds.clear()
+    this.cachedSnapshot = null
+    this.cachedSnapshotRevision = -1
 
     for (const rec of records) {
       this.applyRecord(rec, true)
@@ -85,7 +89,7 @@ export class IncrementalStatsTracker {
     record: StandardQsoRecord,
     revision: number,
     nowSeconds = Math.floor(Date.now() / 1000)
-  ): QsoStatsSummary | null {
+  ): boolean {
     const today = formatUtcDate(nowSeconds)
     if (
       this.revision < 0 ||
@@ -94,11 +98,13 @@ export class IncrementalStatsTracker {
       this.seenIds.has(record.id)
     ) {
       // 未初始化、跳过了中间 revision、跨日或原地更新已有记录时，由调用方下次查询全量重建
-      return null
+      return false
     }
     this.revision = revision
     this.applyRecord(record, true)
-    return this.getSnapshot()
+    this.cachedSnapshot = null
+    this.cachedSnapshotRevision = -1
+    return true
   }
 
   private applyRecord(rec: StandardQsoRecord, trackId: boolean): void {
@@ -145,6 +151,10 @@ export class IncrementalStatsTracker {
   }
 
   getSnapshot(): QsoStatsSummary {
+    if (this.cachedSnapshot && this.cachedSnapshotRevision === this.revision) {
+      return this.cachedSnapshot
+    }
+
     const all = Array.from(this.byCallsign.values())
 
     const top20: TopCallsignItem[] = [...all]
@@ -179,7 +189,7 @@ export class IncrementalStatsTracker {
         lastRelayName: item.lastRelayName
       }))
 
-    return {
+    const snapshot: QsoStatsSummary = {
       revision: this.revision,
       totalCount: this.totalCount,
       todayCount: this.todayCount,
@@ -188,5 +198,8 @@ export class IncrementalStatsTracker {
       top20,
       oldFriends
     }
+    this.cachedSnapshot = snapshot
+    this.cachedSnapshotRevision = this.revision
+    return snapshot
   }
 }

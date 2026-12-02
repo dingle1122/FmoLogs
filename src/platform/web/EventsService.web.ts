@@ -45,12 +45,21 @@ export class WebEventsService implements IEventsService {
   // ========== 公有 API ==========
   async connect(cfg: EventsConnectConfig): Promise<void> {
     const existing = this.connections.get(cfg.addressId)
+    const prevCfg = this.configs.get(cfg.addressId)
+    const configChanged = !prevCfg || prevCfg.url !== cfg.url || prevCfg.apiUrl !== cfg.apiUrl
+
     if (
       existing &&
+      !configChanged &&
       (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)
     ) {
       return
     }
+
+    if (existing || configChanged) {
+      await this.disconnect(cfg.addressId)
+    }
+
     this.configs.set(cfg.addressId, cfg)
     this.manualDisconnect.delete(cfg.addressId)
     this.openSocket(cfg.addressId)
@@ -63,14 +72,18 @@ export class WebEventsService implements IEventsService {
 
     const ws = this.connections.get(addressId)
     if (ws) {
+      this.connections.delete(addressId)
       try {
+        ws.onopen = null
+        ws.onmessage = null
+        ws.onclose = null
+        ws.onerror = null
         if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
           ws.close()
         }
       } catch {
         /* ignore */
       }
-      this.connections.delete(addressId)
     }
     this.configs.delete(addressId)
     if (this.primaryAddressId === addressId) this.primaryAddressId = null
@@ -129,15 +142,18 @@ export class WebEventsService implements IEventsService {
     this.connections.set(addressId, ws)
 
     ws.onopen = () => {
+      if (this.connections.get(addressId) !== ws) return
       console.log(`[Events][${addressId}] WebSocket connected`)
       this.clearReconnectTimer(addressId)
       this.emitStatus(addressId, 'connected')
       this.startServerInfoPolling(addressId)
     }
     ws.onmessage = (ev) => {
+      if (this.connections.get(addressId) !== ws) return
       this.emitMessage(addressId, String(ev.data))
     }
     ws.onclose = () => {
+      if (this.connections.get(addressId) !== ws) return
       console.warn(`[Events][${addressId}] WebSocket closed`)
       this.stopServerInfoPolling(addressId)
       if (this.manualDisconnect.has(addressId)) {
@@ -148,6 +164,7 @@ export class WebEventsService implements IEventsService {
       }
     }
     ws.onerror = () => {
+      if (this.connections.get(addressId) !== ws) return
       console.warn(`[Events][${addressId}] WebSocket error`)
     }
   }

@@ -66,8 +66,6 @@ export default defineConfig(({ mode, command }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url))
       }
     },
-    server: {
-      host: '0.0.0.0'
-    }
+    server: env.VITE_DEV_HOST ? { host: env.VITE_DEV_HOST } : {}
   }
 })

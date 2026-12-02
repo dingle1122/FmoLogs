@@ -33,6 +33,9 @@ def hasReleaseKeystore = releaseKsPath && releaseKsPassword && releaseKsAlias &&
 android {
     namespace = "com.fmologs.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         applicationId "com.fmologs.app"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -72,8 +75,6 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             if (hasReleaseKeystore) {
                 signingConfig signingConfigs.release
-            } else {
-                signingConfig signingConfigs.debug
             }
         }
     }

@@ -41,6 +41,15 @@ async function fetchJson(url, { retries = MAX_RETRIES } = {}) {
   throw lastError
 }
 
+function isValidHttpUrl(value) {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 function normalizeConfig(raw) {
   if (raw == null) {
     return { sponsors: [], thanks: [], coffee: [] }
@@ -74,10 +83,14 @@ function normalizeConfig(raw) {
     coffee != null &&
     (!Array.isArray(coffee) ||
       coffee.some(
-        (item) => !item || typeof item.label !== 'string' || typeof item.url !== 'string'
+        (item) =>
+          !item ||
+          typeof item.label !== 'string' ||
+          typeof item.url !== 'string' ||
+          !isValidHttpUrl(item.url)
       ))
   ) {
-    throw new Error('coffee 每项必须包含 label 和 url 字符串字段')
+    throw new Error('coffee 每项必须包含 label 和合法的 http(s) url 字符串字段')
   }
 
   return {
@@ -107,17 +120,19 @@ export function aboutConfigPlugin(env = {}) {
       if (id !== RESOLVED_ID) return null
 
       if (!cache) {
-        let raw = null
         if (url) {
           try {
-            raw = await fetchJson(url)
+            const raw = await fetchJson(url)
+            cache = normalizeConfig(raw)
           } catch (error) {
             console.warn(
-              `[fmo-about-config] 拉取关于页配置失败，将使用空配置继续构建：${error.message}`
+              `[fmo-about-config] 加载或校验关于页配置失败，将使用空配置继续构建：${error.message}`
             )
+            cache = normalizeConfig(null)
           }
+        } else {
+          cache = normalizeConfig(null)
         }
-        cache = normalizeConfig(raw)
       }
 
       return [`export const aboutConfig = ${JSON.stringify(cache)}`, ''].join('\n')

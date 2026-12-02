@@ -37,6 +37,7 @@ export function convertLegacyFmoFreqToHz(rawFreq: unknown): number | null {
   const num = typeof rawFreq === 'number' ? rawFreq : Number(rawFreq)
   if (!Number.isFinite(num) || num <= 0) return null
   const rounded = Math.round(num)
+  if (rounded < 1) return null
   if (rounded < 10_000_000) {
     return rounded * 100
   }

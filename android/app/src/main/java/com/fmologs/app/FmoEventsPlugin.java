@@ -89,6 +89,7 @@ public class FmoEventsPlugin extends Plugin {
         ConnectionState existing = connections.get(addressId);
         if (existing != null) {
             existing.manualClose.set(true);
+            existing.connGen.incrementAndGet();
             existing.cancelReconnect();
             stopServerInfoPolling(existing);
             if (existing.ws != null) {
@@ -214,7 +215,8 @@ public class FmoEventsPlugin extends Plugin {
         }
         String addr = "";
         if (grid != null && !grid.isEmpty()) {
-            JSONObject cached = GridAddressResolver.get(getContext()).getCached(grid);
+            GridAddressResolver resolver = GridAddressResolver.get(getContext());
+            JSONObject cached = resolver != null ? resolver.getCached(grid) : null;
             if (cached != null) {
                 addr = GridAddressResolver.formatCity(cached);
             }
@@ -233,7 +235,7 @@ public class FmoEventsPlugin extends Plugin {
     private void scheduleGridResolveIfNeeded(String addressId, String callsign, String grid) {
         if (grid == null || grid.isEmpty()) return;
         GridAddressResolver resolver = GridAddressResolver.get(getContext());
-        if (resolver.getCached(grid) != null) return; // 已有，pushPrimary 当场已经用上
+        if (resolver == null || resolver.getCached(grid) != null) return; // 已有或无可用 Context
         resolver.resolveAsync(grid, new GridAddressResolver.Callback() {
             @Override
             public void onSuccess(JSONObject data) {
@@ -261,6 +263,13 @@ public class FmoEventsPlugin extends Plugin {
         for (String id : connections.keySet().toArray(new String[0])) {
             closeConnection(id);
         }
+        handler.removeCallbacksAndMessages(null);
+        if (httpClient != null) {
+            try {
+                httpClient.dispatcher().executorService().shutdown();
+                httpClient.connectionPool().evictAll();
+            } catch (Exception ignore) {}
+        }
         super.handleOnDestroy();
     }
 
@@ -269,6 +278,7 @@ public class FmoEventsPlugin extends Plugin {
         business.remove(addressId);
         if (state == null) return;
         state.manualClose.set(true);
+        state.connGen.incrementAndGet();
         state.cancelReconnect();
         stopServerInfoPolling(state);
         if (state.ws != null) {
@@ -278,14 +288,21 @@ public class FmoEventsPlugin extends Plugin {
 
     private void openWebSocket(final ConnectionState state) {
         if (state.manualClose.get()) return;
+        final int myGen = state.connGen.incrementAndGet();
+        WebSocket oldWs = state.ws;
+        state.ws = null;
+        if (oldWs != null) {
+            try { oldWs.cancel(); } catch (Exception ignore) {}
+        }
         Request.Builder builder = new Request.Builder().url(state.url);
         WebViewAuthHelper.addAuthHeaders(getContext(), builder, state.url);
         Request request = builder.build();
-        Log.i(TAG, "[" + state.addressId + "] opening WS: " + state.url);
+        Log.i(TAG, "[" + state.addressId + "] opening WS gen=" + myGen + ": " + state.url);
         state.ws = httpClient.newWebSocket(request, new WebSocketListener() {
             @Override
             public void onOpen(@NonNull WebSocket ws, @NonNull Response response) {
-                Log.i(TAG, "[" + state.addressId + "] onOpen");
+                if (myGen != state.connGen.get()) return;
+                Log.i(TAG, "[" + state.addressId + "] onOpen gen=" + myGen);
                 state.reconnectAttempts.set(0);
                 emitStatus(state.addressId, "connected");
                 if (state.addressId.equals(primaryAddressId)) pushPrimaryToNotification();
@@ -295,6 +312,7 @@ public class FmoEventsPlugin extends Plugin {
 
             @Override
             public void onMessage(@NonNull WebSocket ws, @NonNull String text) {
+                if (myGen != state.connGen.get()) return;
                 Log.i(TAG, "[" + state.addressId + "] recv len=" + text.length()
                         + " preview=" + text.substring(0, Math.min(120, text.length())));
                 processBusinessMessage(state.addressId, text);
@@ -303,6 +321,7 @@ public class FmoEventsPlugin extends Plugin {
 
             @Override
             public void onMessage(@NonNull WebSocket ws, @NonNull ByteString bytes) {
+                if (myGen != state.connGen.get()) return;
                 String s = bytes.utf8();
                 Log.i(TAG, "[" + state.addressId + "] recv(bytes) len=" + s.length()
                         + " preview=" + s.substring(0, Math.min(120, s.length())));
@@ -312,18 +331,21 @@ public class FmoEventsPlugin extends Plugin {
 
             @Override
             public void onClosing(@NonNull WebSocket ws, int code, @NonNull String reason) {
+                if (myGen != state.connGen.get()) return;
                 try { ws.close(1000, null); } catch (Exception ignore) {}
             }
 
             @Override
             public void onClosed(@NonNull WebSocket ws, int code, @NonNull String reason) {
-                Log.w(TAG, "[" + state.addressId + "] onClosed code=" + code + " reason=" + reason);
+                if (!state.connGen.compareAndSet(myGen, myGen + 1)) return;
+                Log.w(TAG, "[" + state.addressId + "] onClosed gen=" + myGen + " code=" + code + " reason=" + reason);
                 scheduleReconnect(state);
             }
 
             @Override
             public void onFailure(@NonNull WebSocket ws, @NonNull Throwable t, Response response) {
-                Log.w(TAG, "[" + state.addressId + "] onFailure: " + t.getMessage());
+                if (!state.connGen.compareAndSet(myGen, myGen + 1)) return;
+                Log.w(TAG, "[" + state.addressId + "] onFailure gen=" + myGen + ": " + t.getMessage());
                 scheduleReconnect(state);
             }
         });
@@ -731,6 +753,7 @@ public class FmoEventsPlugin extends Plugin {
         final String url;
         volatile String apiUrl = ""; // ws://host/ws，用于 getCurrent 短命请求
         volatile WebSocket ws;
+        final AtomicInteger connGen = new AtomicInteger(0);
         final AtomicInteger reconnectAttempts = new AtomicInteger(0);
         final AtomicBoolean manualClose = new AtomicBoolean(false);
         volatile Runnable reconnectTask;

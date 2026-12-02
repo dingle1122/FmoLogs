@@ -1,4 +1,7 @@
+import { validateThemeCss } from '@fmologs/app-data'
 import { exportFile } from './exportFile'
+// @ts-ignore - legacy JS
+import { sanitizeFilename } from './urlUtils'
 
 const ACTIVE_THEME_STYLE_ID = 'fmo-custom-theme-style'
 
@@ -30,10 +33,19 @@ function ensureThemeStyleElement(): HTMLStyleElement | null {
   return styleEl
 }
 
-export function applyThemeCss(cssText: string) {
+export function applyThemeCss(cssText: string): boolean {
+  const normalized = normalizeThemeCss(cssText)
+  const check = validateThemeCss(normalized)
+  if (!check.valid) {
+    console.warn('[themeManager] 拒绝应用非法自定义主题 CSS:', check.errorCode || 'INVALID_CSS')
+    clearAppliedThemeCss()
+    return false
+  }
+
   const styleEl = ensureThemeStyleElement()
-  if (!styleEl) return
-  styleEl.textContent = cssText
+  if (!styleEl) return false
+  styleEl.textContent = normalized
+  return true
 }
 
 export function clearAppliedThemeCss() {
@@ -58,7 +70,9 @@ export function fileNameToThemeName(fileName: string) {
 }
 
 export function buildThemeFileName(themeName: string) {
-  return `${themeName.trim().replace(/\s+/g, '-').toLowerCase() || 'custom-theme'}.css`
+  const base = themeName.trim().replace(/\s+/g, '-').toLowerCase() || 'custom-theme'
+  const safeBase = sanitizeFilename(base, 'custom-theme').replace(/\.css$/i, '') || 'custom-theme'
+  return `${safeBase}.css`
 }
 
 export async function downloadThemeCss(themeName: string, cssText: string) {

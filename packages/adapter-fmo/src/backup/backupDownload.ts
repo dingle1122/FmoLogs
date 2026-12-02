@@ -25,6 +25,19 @@ export interface DownloadFmoBackupOptions {
   onProgress?: (progress: FmoBackupProgress) => void
 }
 
+function sanitizeBackupFilename(raw: string, fallback: string): string {
+  // eslint-disable-next-line no-control-regex
+  const noCtrl = raw.replace(/[\x00-\x1f\x7f]/g, '').trim()
+  if (!noCtrl) return fallback
+  const parts = noCtrl.split(/[\\/]+/).filter(Boolean)
+  const base = parts[parts.length - 1] ?? ''
+  const cleaned = base.replace(/\.\.+/g, '').replace(/[\\/]/g, '').trim()
+  if (!cleaned || cleaned === '.' || cleaned === '..') {
+    return fallback
+  }
+  return cleaned
+}
+
 export function parseBackupFilenameFromHeaders(
   headers: Record<string, string>,
   fallback = 'fmo-backup.db'
@@ -32,15 +45,17 @@ export function parseBackupFilenameFromHeaders(
   const disposition = headers['content-disposition'] || headers['Content-Disposition'] || ''
   const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(disposition)
   if (utf8Match && utf8Match[1]) {
+    let decoded = utf8Match[1]
     try {
-      return decodeURIComponent(utf8Match[1])
+      decoded = decodeURIComponent(utf8Match[1])
     } catch {
-      return utf8Match[1]
+      /* keep raw */
     }
+    return sanitizeBackupFilename(decoded, fallback)
   }
   const plainMatch = /filename="?([^";\n]+)"?/i.exec(disposition)
   if (plainMatch && plainMatch[1]) {
-    return plainMatch[1].trim()
+    return sanitizeBackupFilename(plainMatch[1], fallback)
   }
   return fallback
 }

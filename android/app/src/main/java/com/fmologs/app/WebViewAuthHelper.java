@@ -56,7 +56,9 @@ public final class WebViewAuthHelper {
                 if (cookies == null || cookies.isEmpty()) {
                     Log.d(TAG, "CookieManager.getCookie(" + httpUrl + ") 返回空 — 该域名下无 Cookie（需先在 WebView 中访问 FMO 页面并登录）");
                 } else {
-                    Log.i(TAG, "注入 Cookie 头 (len=" + cookies.length() + "): " + cookies);
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "注入 Cookie 头 (len=" + cookies.length() + ")");
+                    }
                     builder.addHeader("Cookie", cookies);
                 }
             }
@@ -83,7 +85,9 @@ public final class WebViewAuthHelper {
                         creds = wvDb.getHttpAuthUsernamePassword(host, "FMO");
                     }
                     if (creds != null && creds.length == 2 && creds[0] != null && creds[1] != null) {
-                        Log.i(TAG, "注入 Basic Auth 头, user=" + creds[0] + " host=" + host);
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "注入 Basic Auth 头, host=" + host + " (userLen=" + creds[0].length() + ")");
+                        }
                         String basic = Base64.encodeToString(
                                 (creds[0] + ":" + creds[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8),
                                 Base64.NO_WRAP);

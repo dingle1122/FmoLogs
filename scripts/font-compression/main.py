@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import tempfile
 from pathlib import Path
 
 from fontTools import subset
@@ -17,21 +18,28 @@ DEFAULT_CHARSET_FILE = DEFAULT_RESOURCE_DIR / "3500常用字.txt"
 def read_text_with_fallback(path: Path) -> str:
     for encoding in ("utf-8-sig", "gbk"):
         try:
-            return path.read_text(encoding=encoding, errors="ignore")
+            return path.read_text(encoding=encoding)
         except UnicodeError:
             continue
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
-def normalize_charset_file(charset_file: Path) -> int:
+def write_normalized_charset_temp(charset_file: Path) -> tuple[Path, int]:
     content = read_text_with_fallback(charset_file)
     cleaned_content = re.sub(r"\s+", "", content)
     sorted_chars = "".join(sorted(set(cleaned_content)))
 
-    tmp_file = charset_file.with_suffix(charset_file.suffix + ".tmp")
-    tmp_file.write_text(sorted_chars, encoding="utf-8")
-    tmp_file.replace(charset_file)
-    return len(sorted_chars)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        suffix=".txt",
+        prefix="fmo_charset_",
+        delete=False,
+    ) as tmp_file:
+        tmp_file.write(sorted_chars)
+        tmp_path = Path(tmp_file.name)
+
+    return tmp_path, len(sorted_chars)
 
 
 def subset_font(input_font: Path, output_font: Path, charset_file: Path) -> None:
@@ -104,26 +112,29 @@ def main() -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"正在整理字符集: {charset_file}")
-    char_count = normalize_charset_file(charset_file)
-    print(f"字符集整理完成，共 {char_count} 个唯一字符")
+    normalized_charset_file, char_count = write_normalized_charset_temp(charset_file)
+    try:
+        print(f"字符集整理完成，共 {char_count} 个唯一字符")
 
-    ttf_files = find_ttf_fonts(font_dir)
-    if not ttf_files:
-        print(f"没有找到任何 .ttf 文件: {font_dir}")
-        return 1
+        ttf_files = find_ttf_fonts(font_dir)
+        if not ttf_files:
+            print(f"没有找到任何 .ttf 文件: {font_dir}")
+            return 1
 
-    print(f"找到 {len(ttf_files)} 个 .ttf 文件，准备压缩")
-    print("----------------------------------------")
-
-    for input_font in ttf_files:
-        output_font = output_dir / f"{input_font.stem}{args.suffix}.woff2"
-        print(f"正在压缩: {input_font.name} -> {output_font.name}")
-        subset_font(input_font, output_font, charset_file)
-        print(f"完成: {output_font}")
+        print(f"找到 {len(ttf_files)} 个 .ttf 文件，准备压缩")
         print("----------------------------------------")
 
-    print("所有 TTF 字体已全部批量压缩完毕")
-    return 0
+        for input_font in ttf_files:
+            output_font = output_dir / f"{input_font.stem}{args.suffix}.woff2"
+            print(f"正在压缩: {input_font.name} -> {output_font.name}")
+            subset_font(input_font, output_font, normalized_charset_file)
+            print(f"完成: {output_font}")
+            print("----------------------------------------")
+
+        print("所有 TTF 字体已全部批量压缩完毕")
+        return 0
+    finally:
+        normalized_charset_file.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

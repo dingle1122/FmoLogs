@@ -29,6 +29,9 @@ export function useDataQuery() {
   const todayLogs = ref(0)
   const uniqueCallsigns = ref(0)
 
+  let querySeq = 0
+  let isLoadingMore = false
+
   // 计算总页数
   const totalPages = computed(() => {
     if (queryResult.value && queryResult.value.totalPages) {
@@ -59,6 +62,7 @@ export function useDataQuery() {
   async function executeQuery(selectedFromCallsign, dbLoaded) {
     if (!dbLoaded || !selectedFromCallsign) return
 
+    const seq = ++querySeq
     loading.value = true
     error.value = null
 
@@ -66,12 +70,15 @@ export function useDataQuery() {
       const fromCallsign = selectedFromCallsign
 
       if (currentQueryType.value === QueryTypes.TOP20_SUMMARY) {
-        top20Result.value = await queryTop20Stats(fromCallsign)
+        const res = await queryTop20Stats(fromCallsign)
+        if (seq !== querySeq) return
+        top20Result.value = res
         queryResult.value = null
         oldFriendsResult.value = null
       } else if (currentQueryType.value === QueryTypes.OLD_FRIENDS) {
         // 全量加载老朋友数据，前端排序后再懒加载展示
         const allData = await queryOldFriends(oldFriendsSearchKeyword.value.trim(), fromCallsign)
+        if (seq !== querySeq) return
         oldFriendsAllData.value = allData
         oldFriendsDisplayCount.value = OLD_FRIENDS_PAGE_SIZE
         // 构建分页结构（首次展示 displayCount 条）
@@ -85,35 +92,43 @@ export function useDataQuery() {
         queryResult.value = null
         top20Result.value = null
       } else if (currentQueryType.value === QueryTypes.ALL) {
-        queryResult.value = await queryQsoRecordsPage(
+        const res = await queryQsoRecordsPage(
           currentPage.value,
           PAGE_SIZE,
           searchKeyword.value.trim(),
           fromCallsign,
           filterDate.value
         )
+        if (seq !== querySeq) return
+        queryResult.value = res
         top20Result.value = null
         oldFriendsResult.value = null
       } else {
         currentPage.value = 1
-        queryResult.value = await queryQsoRecordsPage(1, PAGE_SIZE, '', fromCallsign, null)
+        const res = await queryQsoRecordsPage(1, PAGE_SIZE, '', fromCallsign, null)
+        if (seq !== querySeq) return
+        queryResult.value = res
         top20Result.value = null
         oldFriendsResult.value = null
       }
 
       // 更新统计数据
       const stats = await queryQsoSummaryCounts(fromCallsign)
+      if (seq !== querySeq) return
       totalLogs.value = stats.totalCount
       todayLogs.value = stats.todayCount
       uniqueCallsigns.value = stats.uniqueCallsigns
     } catch (err) {
+      if (seq !== querySeq) return
       error.value = t('runtime.db.queryFailed', { error: err.message })
       queryResult.value = null
       top20Result.value = null
       oldFriendsResult.value = null
+    } finally {
+      if (seq === querySeq) {
+        loading.value = false
+      }
     }
-
-    loading.value = false
   }
 
   // 页面跳转
@@ -146,11 +161,14 @@ export function useDataQuery() {
   // 加载更多数据（用于移动端滚动加载）
   async function loadMoreData(selectedFromCallsign, dbLoaded) {
     if (!dbLoaded || !selectedFromCallsign) return
+    if (isLoadingMore) return
     if (currentQueryType.value !== QueryTypes.ALL) return
     if (!queryResult.value) return
     if (currentPage.value >= queryResult.value.totalPages) return
 
+    const seq = querySeq
     const nextPage = currentPage.value + 1
+    isLoadingMore = true
     try {
       const moreData = await queryQsoRecordsPage(
         nextPage,
@@ -160,6 +178,7 @@ export function useDataQuery() {
         filterDate.value
       )
 
+      if (seq !== querySeq || !queryResult.value) return
       if (moreData && moreData.data && moreData.data.length > 0) {
         // 追加数据到现有结果
         queryResult.value = {
@@ -170,6 +189,8 @@ export function useDataQuery() {
       }
     } catch (err) {
       console.error('加载更多数据失败:', err)
+    } finally {
+      isLoadingMore = false
     }
   }
 

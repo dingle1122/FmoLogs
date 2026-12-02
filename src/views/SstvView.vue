@@ -347,6 +347,11 @@ let liveGeneration = 0
 let ownedAudioStart: Promise<void> | null = null
 let stopPromise: Promise<void> | null = null
 let mounted = false
+let historyRequestId = 0
+let previewRenderId = 0
+let previewObjectUrl = ''
+let previewCanvas: HTMLCanvasElement | null = null
+let previewContext: CanvasRenderingContext2D | null = null
 let microphoneStream: MediaStream | null = null
 let microphoneContext: AudioContext | null = null
 let microphoneSource: MediaStreamAudioSourceNode | null = null
@@ -418,10 +423,18 @@ function microphoneLabel(device: { label: string; type?: string; deviceId: strin
   return device.type ? `${device.type} · ${name}` : name
 }
 
+function revokePreviewObjectUrl() {
+  if (previewObjectUrl) {
+    URL.revokeObjectURL(previewObjectUrl)
+    previewObjectUrl = ''
+  }
+}
+
 async function refreshHistory() {
+  const requestId = ++historyRequestId
   try {
     const entries = await listSstvHistory()
-    if (!mounted) return
+    if (!mounted || requestId !== historyRequestId) return
     const previous = history.value
     history.value = entries.map((entry) => ({
       ...entry,
@@ -434,8 +447,11 @@ async function refreshHistory() {
     }
     if (selectedHistoryId.value !== null) {
       const selected = history.value.find((item) => item.id === selectedHistoryId.value)
-      if (selected) imageUrl.value = selected.preview
-      else {
+      if (selected) {
+        revokePreviewObjectUrl()
+        imageUrl.value = selected.preview
+      } else {
+        revokePreviewObjectUrl()
         imageUrl.value = ''
         result.value = null
         selectedHistoryId.value = null
@@ -444,6 +460,7 @@ async function refreshHistory() {
     for (const item of previous) URL.revokeObjectURL(item.preview)
     historyError.value = ''
   } catch (err) {
+    if (requestId !== historyRequestId) return
     historyError.value = err instanceof Error ? err.message : t('sstv.errors.loadHistoryFailed')
   }
 }
@@ -456,6 +473,11 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   mounted = false
+  historyRequestId++
+  previewRenderId++
+  revokePreviewObjectUrl()
+  previewCanvas = null
+  previewContext = null
   window.removeEventListener('keydown', handleGlobalKeydown)
   _unregisterMobileHistory()
   void stopLive()
@@ -487,6 +509,7 @@ const _unregisterMobileHistory = registerModal(
 
 function stopLive(message = t('sstv.status.stopped')): Promise<void> {
   if (stopPromise) return stopPromise
+  const activeSourceName = inputSourceName.value
   liveGeneration++
   liveActive.value = false
   liveStarting.value = false
@@ -510,7 +533,7 @@ function stopLive(message = t('sstv.status.stopped')): Promise<void> {
           }, 15000)
           worker.onmessage = (event) => {
             if (event.data.type === 'result')
-              saves.push(displayAndSave(event.data.result as DecodedImage, t('sstv.sourceFmo')))
+              saves.push(displayAndSave(event.data.result as DecodedImage, activeSourceName))
             else if (event.data.type === 'stopped') {
               clearTimeout(timer)
               worker.terminate()
@@ -588,22 +611,55 @@ async function toggleLive() {
       else if (message.type === 'started') {
         livePreview.value = true
         selectedHistoryId.value = null
+        previewRenderId++
+        revokePreviewObjectUrl()
         imageUrl.value = ''
         result.value = null
         resultFileName.value = inputSourceName.value
       } else if (message.type === 'preview') {
-        try {
-          displayPreview(message.result as DecodedImage, inputSourceName.value)
-          livePreview.value = true
-        } catch (err) {
-          error.value = err instanceof Error ? err.message : t('sstv.errors.previewFailed')
-        }
+        void displayPreview(message.result as DecodedImage, inputSourceName.value)
+          .then(() => {
+            if (run === liveGeneration) livePreview.value = true
+          })
+          .catch((err) => {
+            if (run === liveGeneration) {
+              error.value = err instanceof Error ? err.message : t('sstv.errors.previewFailed')
+            }
+          })
       } else if (message.type === 'result')
         void displayAndSave(message.result as DecodedImage, inputSourceName.value)
     }
     worker.onerror = () => {
       error.value = t('sstv.errors.workerError')
       void stopLive(t('sstv.status.stopped'))
+    }
+    const postPcmChunk = (
+      samplesBuffer: ArrayBuffer,
+      rate: number,
+      generation: number,
+      sampleOffset: number
+    ) => {
+      if (run !== liveGeneration) return
+      if (queuedChunks >= 32) {
+        if (!dropping) {
+          dropping = true
+          worker.postMessage({ type: 'reset' })
+          liveStatus.value = t('sstv.status.backlogDropped')
+        }
+        return
+      }
+      dropping = false
+      queuedChunks++
+      worker.postMessage(
+        {
+          type: 'pcm',
+          samples: samplesBuffer,
+          sampleRate: rate,
+          generation,
+          sampleOffset
+        },
+        [samplesBuffer]
+      )
     }
     unsubscribeStatus =
       inputSource.value === 'fmo'
@@ -619,44 +675,32 @@ async function toggleLive() {
         ? await getPlatform().audio.onPcmChunk((chunk) => {
             if (run !== liveGeneration) return
             if (queuedChunks >= 32) {
-              if (!dropping) {
-                dropping = true
-                worker.postMessage({ type: 'reset' })
-                liveStatus.value = t('sstv.status.backlogDropped')
-              }
+              postPcmChunk(
+                new ArrayBuffer(0),
+                chunk.sampleRate,
+                chunk.generation,
+                chunk.sampleOffset
+              )
               return
             }
-            dropping = false
-            const samples = chunk.samples.slice().buffer
-            queuedChunks++
-            worker.postMessage(
-              {
-                type: 'pcm',
-                samples,
-                sampleRate: chunk.sampleRate,
-                generation: chunk.generation,
-                sampleOffset: chunk.sampleOffset
-              },
-              [samples]
-            )
+            const samplesBuffer = chunk.samples.slice().buffer
+            postPcmChunk(samplesBuffer, chunk.sampleRate, chunk.generation, chunk.sampleOffset)
           })
         : await startMicrophoneCapture((samples, sampleRate, generation = 1, sampleOffset) => {
             if (run !== liveGeneration) return
+            if (queuedChunks >= 32) {
+              postPcmChunk(
+                new ArrayBuffer(0),
+                sampleRate,
+                generation,
+                sampleOffset ?? microphoneOffset
+              )
+              return
+            }
             const pcm = new Int16Array(samples.length)
             for (let i = 0; i < samples.length; i++)
               pcm[i] = Math.max(-1, Math.min(1, samples[i])) * 32767
-            const buffer = pcm.buffer
-            queuedChunks++
-            worker.postMessage(
-              {
-                type: 'pcm',
-                samples: buffer,
-                sampleRate,
-                generation,
-                sampleOffset: sampleOffset ?? microphoneOffset
-              },
-              [buffer]
-            )
+            postPcmChunk(pcm.buffer, sampleRate, generation, sampleOffset ?? microphoneOffset)
             // Browser capture supplies the authoritative offset; native capture
             // already includes sampleOffset in its event payload.
           })
@@ -1056,6 +1100,8 @@ async function downloadHistoryItems(selected: SstvHistoryEntry[]) {
 function showHistory(item: SstvHistoryEntry & { preview: string }) {
   livePreview.value = false
   selectedHistoryId.value = item.id ?? null
+  previewRenderId++
+  revokePreviewObjectUrl()
   imageUrl.value = item.preview
   resultFileName.value = item.fileName
   result.value = {
@@ -1082,6 +1128,8 @@ async function loadFile(event: Event) {
   fileName.value = ''
   duration.value = 0
   error.value = ''
+  previewRenderId++
+  revokePreviewObjectUrl()
   imageUrl.value = ''
   result.value = null
   startInput.value = ''
@@ -1104,6 +1152,8 @@ async function decode() {
   selectedHistoryId.value = null
   busy.value = true
   error.value = ''
+  previewRenderId++
+  revokePreviewObjectUrl()
   imageUrl.value = ''
   result.value = null
   await new Promise((resolve) => setTimeout(resolve, 20))
@@ -1119,34 +1169,54 @@ async function decode() {
   }
 }
 
-function displayPreview(decoded: DecodedImage, sourceName: string): HTMLCanvasElement {
+function getPreviewCanvas(
+  width: number,
+  height: number
+): {
+  canvas: HTMLCanvasElement
+  context: CanvasRenderingContext2D
+} {
+  if (!previewCanvas) {
+    previewCanvas = document.createElement('canvas')
+    previewContext = previewCanvas.getContext('2d')
+  }
+  if (!previewContext) throw new Error(t('sstv.errors.canvasCreateFailed'))
+  if (previewCanvas.width !== width || previewCanvas.height !== height) {
+    previewCanvas.width = width
+    previewCanvas.height = height
+  }
+  return { canvas: previewCanvas, context: previewContext }
+}
+
+async function displayPreview(decoded: DecodedImage, sourceName: string): Promise<Blob> {
   selectedHistoryId.value = null
-  const canvas = document.createElement('canvas')
-  canvas.width = decoded.width
-  canvas.height = decoded.height
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error(t('sstv.errors.canvasCreateFailed'))
+  const renderId = ++previewRenderId
+  const { canvas, context } = getPreviewCanvas(decoded.width, decoded.height)
   const image = context.createImageData(decoded.width, decoded.height)
   image.data.set(decoded.pixels)
   context.putImageData(image, 0, 0)
-  imageUrl.value = canvas.toDataURL('image/png')
   result.value = decoded
   resultFileName.value = sourceName
-  return canvas
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (value) => (value ? resolve(value) : reject(new Error(t('sstv.errors.pngGenerateFailed')))),
+      'image/png'
+    )
+  )
+  if (mounted && renderId === previewRenderId) {
+    const nextUrl = URL.createObjectURL(blob)
+    revokePreviewObjectUrl()
+    previewObjectUrl = nextUrl
+    imageUrl.value = nextUrl
+  }
+  return blob
 }
 
 async function displayAndSave(decoded: DecodedImage, sourceName: string) {
   try {
-    const canvas = displayPreview(decoded, sourceName)
+    const blob = await displayPreview(decoded, sourceName)
     livePreview.value = false
     try {
-      const blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (value) =>
-            value ? resolve(value) : reject(new Error(t('sstv.errors.pngGenerateFailed'))),
-          'image/png'
-        )
-      )
       await saveSstvHistory({
         createdAt: Date.now(),
         fileName: sourceName,
@@ -1172,6 +1242,8 @@ async function displayAndSave(decoded: DecodedImage, sourceName: string) {
 function clearResult() {
   livePreview.value = false
   selectedHistoryId.value = null
+  previewRenderId++
+  revokePreviewObjectUrl()
   imageUrl.value = ''
   result.value = null
   resultFileName.value = ''

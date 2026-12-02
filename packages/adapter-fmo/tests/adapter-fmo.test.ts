@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { deflateRawSync } from 'node:zlib'
+import { crc32 as zlibCrc32, deflateRawSync } from 'node:zlib'
 // @ts-expect-error sql.js has no bundled type declarations
 import initSqlJs from 'sql.js'
 import { describe, expect, it } from 'vitest'
@@ -17,7 +17,12 @@ import {
   FmoStationControl,
   WS_READY_STATE,
   createFmoPlugin,
+  createStoreZip,
+  decodeFmoSqliteDb,
   downloadFmoBackup,
+  encodeFmoSqliteDb,
+  extractZipEntries,
+  isZipBuffer,
   parseBackupFilenameFromHeaders,
   splitStickyJsonFrames,
   type MinimalWebSocket
@@ -279,12 +284,14 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
         // 4. 构造标准 DEFLATE (method=8) 压缩的 .zip 并验证无损解压导入
         const dbBytes = dbExport.data as Uint8Array
         const compressed = new Uint8Array(deflateRawSync(dbBytes))
+        const checksum = zlibCrc32(dbBytes) >>> 0
         const nameBytes = new TextEncoder().encode('qso_logs.db')
         const lh = new Uint8Array(30)
         const lv = new DataView(lh.buffer)
         lv.setUint32(0, 0x04034b50, true)
         lv.setUint16(4, 20, true)
         lv.setUint16(8, 8, true) // DEFLATE
+        lv.setUint32(14, checksum, true)
         lv.setUint32(18, compressed.length, true)
         lv.setUint32(22, dbBytes.length, true)
         lv.setUint16(26, nameBytes.length, true)
@@ -295,6 +302,7 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
         cv.setUint16(4, 20, true)
         cv.setUint16(6, 20, true)
         cv.setUint16(10, 8, true) // DEFLATE
+        cv.setUint32(16, checksum, true)
         cv.setUint32(20, compressed.length, true)
         cv.setUint32(24, dbBytes.length, true)
         cv.setUint16(28, nameBytes.length, true)
@@ -613,22 +621,24 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
                 data: {
                   list: [
                     { logId: 102, timestamp: 1759968200 },
-                    { logId: 101, timestamp: 1759968100 }
+                    { logId: 101, timestamp: 1759968100 },
+                    { logId: 100, timestamp: 1759968099 }
                   ]
                 }
               })
             } else if (req.type === 'qso' && req.subType === 'getDetail') {
               // 真实 FMO 设备的 getDetailResponse 把详情包在 data.log 中，freqHz 为百赫兹
+              const logId = req.data?.logId
               ws.receive({
                 type: 'qso',
                 subType: 'getDetailResponse',
                 code: 0,
                 data: {
                   log: {
-                    logId: 102,
-                    timestamp: 1759968200,
+                    logId,
+                    timestamp: logId === 102 ? 1759968200 : 1759968100,
                     fromCallsign: 'BG5ABC',
-                    toCallsign: 'BD4REAL',
+                    toCallsign: logId === 102 ? 'BD4REAL' : 'BD4SAME',
                     freqHz: 1454500,
                     toComment: '真实协议解包'
                   }
@@ -646,12 +656,226 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
       source: sampleSource,
       cursor: { lastTimestamp: 1759968100 }
     })
-    expect(res.records.length).toBe(1)
+    // summaryTs < lastTimestamp 才停止，同秒 (1759968100) 会拉取交由去重处理，1759968099 停止
+    expect(res.records.length).toBe(2)
     expect(res.records[0]?.toCallsign).toBe('BD4REAL')
     expect(res.records[0]?.freqHz).toBe(145450000)
     expect(res.records[0]?.comment).toBe('真实协议解包')
+    expect(res.records[1]?.toCallsign).toBe('BD4SAME')
     expect(res.nextCursor).toEqual({ lastTimestamp: 1759968200 })
 
     await client.dispose()
+  })
+
+  it('10. zipCodec 防 Zip Bomb/CRC32/魔数/EOCD 校验，backupDownload 文件名净化，fmoBackupCodec 事务与防污染', async () => {
+    // 魔数精确校验
+    expect(isZipBuffer(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))).toBe(true)
+    expect(isZipBuffer(new Uint8Array([0x50, 0x4b, 0x05, 0x06]))).toBe(true)
+    expect(isZipBuffer(new Uint8Array([0x50, 0x4b, 0x03, 0x06]))).toBe(false)
+    expect(isZipBuffer(new Uint8Array([0x50, 0x4b, 0x05, 0x04]))).toBe(false)
+
+    // STORE zip CRC32 篡改校验 & 大小上限保护
+    const validZip = createStoreZip([
+      { name: 'a.txt', data: new TextEncoder().encode('hello world') }
+    ])
+    const extracted = await extractZipEntries(validZip)
+    expect(extracted.length).toBe(1)
+
+    await expect(extractZipEntries(validZip, { maxEntryBytes: 5 })).rejects.toSatisfy(
+      (err: unknown) => err instanceof CoreError && err.code === 'ERR_ZIP_INVALID'
+    )
+
+    // 篡改 EOCD 后的尾部垃圾字节，EOCD 注释长度不匹配应拒绝
+    const trailingGarbage = new Uint8Array(validZip.length + 4)
+    trailingGarbage.set(validZip, 0)
+    await expect(extractZipEntries(trailingGarbage)).rejects.toSatisfy(
+      (err: unknown) => err instanceof CoreError && err.code === 'ERR_ZIP_INVALID'
+    )
+
+    // 篡改数据区字节触发 CRC32 校验失败
+    const badCrcZip = new Uint8Array(validZip)
+    badCrcZip[30 + 5] = badCrcZip[30 + 5]! ^ 0xff
+    await expect(extractZipEntries(badCrcZip)).rejects.toSatisfy(
+      (err: unknown) => err instanceof CoreError && err.code === 'ERR_ZIP_INVALID'
+    )
+
+    // 文件名净化
+    expect(
+      parseBackupFilenameFromHeaders({
+        'content-disposition': 'attachment; filename="../../etc/passwd"'
+      })
+    ).toBe('passwd')
+    expect(
+      parseBackupFilenameFromHeaders({
+        'content-disposition': 'attachment; filename="..\\..\\evil.db"'
+      })
+    ).toBe('evil.db')
+    expect(
+      parseBackupFilenameFromHeaders({ 'content-disposition': 'attachment; filename=".."' })
+    ).toBe('fmo-backup.db')
+    expect(
+      parseBackupFilenameFromHeaders({
+        'content-disposition': "attachment; filename*=UTF-8''dir%2Fsub%2Fclean%0D%0A.db"
+      })
+    ).toBe('clean.db')
+
+    // encodeFmoSqliteDb 使用事务，decodeFmoSqliteDb 防止 __proto__ 列名污染
+    const ranSqls: string[] = []
+    const fakeSql = {
+      Database: class {
+        run(sql: string) {
+          ranSqls.push(sql.trim())
+        }
+        exec(sql: string) {
+          if (sql.includes('sqlite_master')) return [{ columns: ['name'], values: [['qso_logs']] }]
+          return [
+            {
+              columns: ['__proto__', 'timestamp', 'fromCallsign', 'toCallsign'],
+              values: [[{ polluted: true }, 1759968100, 'BG5ABC', 'BD4XYZ']]
+            }
+          ]
+        }
+        export() {
+          return new Uint8Array([1, 2, 3])
+        }
+        close() {}
+      }
+    }
+    encodeFmoSqliteDb(fakeSql, [])
+    expect(ranSqls).toContain('BEGIN TRANSACTION')
+    expect(ranSqls).toContain('COMMIT')
+
+    const decoded = decodeFmoSqliteDb(fakeSql, new Uint8Array([1, 2, 3]))
+    expect(decoded.length).toBe(1)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+
+  it('11. FmoSourceClient connect 不降级、RPC onerror 清理、pullQsoLogs 游标保护、台站分页去重与 messageSummary 毫秒统一', async () => {
+    const sockets: MockWebSocket[] = []
+    const client = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url) => {
+        const ws = new MockWebSocket(url)
+        sockets.push(ws)
+        return ws
+      }
+    })
+
+    // connect() 在 eventsSocket 已 OPEN 时保持 connected 不降级
+    await client.connect()
+    const eventsWs = sockets[0]!
+    eventsWs.open()
+    expect(client.getState().status).toBe('connected')
+    const statuses: string[] = []
+    client.onStateChange((s) => statuses.push(s.status))
+    await client.connect()
+    expect(client.getState().status).toBe('connected')
+    expect(statuses).not.toContain('connecting')
+
+    // realtime:messageSummary 秒级时间戳自动转毫秒
+    const receivedMsgs: Array<{ timestamp: number }> = []
+    client.onRealtimeEvent((ev) => {
+      if (ev.kind === 'messageSummary') receivedMsgs.push({ timestamp: ev.timestamp })
+    })
+    eventsWs.receive({
+      type: 'message',
+      subType: 'summary',
+      data: { messageId: 1, timestamp: 1759968100 }
+    })
+    eventsWs.receive({
+      type: 'message',
+      subType: 'summary',
+      data: { messageId: 2, timestamp: 1759968100123 }
+    })
+    expect(receivedMsgs).toEqual([{ timestamp: 1759968100000 }, { timestamp: 1759968100123 }])
+
+    await client.dispose()
+
+    // pullQsoLogs: getDetail 失败时不推进游标越过最早失败时间戳，且重复页去重不死循环
+    let pullListCalls = 0
+    const pullClient = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url) => {
+        const ws = new MockWebSocket(url)
+        const origSend = ws.send.bind(ws)
+        ws.send = (data: string) => {
+          origSend(data)
+          const req = JSON.parse(data)
+          queueMicrotask(() => {
+            if (req.type === 'qso' && req.subType === 'getList') {
+              pullListCalls++
+              ws.receive({
+                type: 'qso',
+                subType: 'getListResponse',
+                code: 0,
+                data: {
+                  list: [
+                    { logId: 202, timestamp: 1759968300 },
+                    { logId: 201, timestamp: 1759968200 }
+                  ]
+                }
+              })
+            } else if (req.type === 'qso' && req.subType === 'getDetail') {
+              if (req.data?.logId === 201) {
+                ws.receive({
+                  type: 'qso',
+                  subType: 'getDetailResponse',
+                  code: 500,
+                  data: null
+                })
+              } else {
+                ws.receive({
+                  type: 'qso',
+                  subType: 'getDetailResponse',
+                  code: 0,
+                  data: {
+                    log: {
+                      logId: 202,
+                      timestamp: 1759968300,
+                      fromCallsign: 'BG5ABC',
+                      toCallsign: 'BD4OK',
+                      freqHz: 1454500
+                    }
+                  }
+                })
+              }
+            } else if (
+              req.type === 'station' &&
+              (req.subType === 'getListRange' || req.subType === 'getPinnedList')
+            ) {
+              // 模拟设备不断返回满页重复台站，验证去重后立即终止不死循环
+              const count = req.data?.count ?? 20
+              const repeated = Array.from({ length: count }, (_, idx) => ({
+                uid: idx + 1,
+                name: `ST-${idx + 1}`
+              }))
+              ws.receive({
+                type: 'station',
+                subType:
+                  req.subType === 'getListRange' ? 'getListResponse' : 'getPinnedListResponse',
+                code: 0,
+                data: { list: repeated }
+              })
+            }
+          })
+        }
+        queueMicrotask(() => ws.open())
+        return ws
+      }
+    })
+
+    const pullRes = await pullClient.pullQsoLogs({
+      source: sampleSource,
+      cursor: { lastTimestamp: 1759968100 }
+    })
+    expect(pullListCalls).toBe(1)
+    expect(pullRes.records.length).toBe(1)
+    // logId 202 (1759968300) 成功，但 logId 201 (1759968200) 失败，游标不得越过 1759968200
+    expect(pullRes.nextCursor).toEqual({ lastTimestamp: 1759968200 })
+
+    const stations = await pullClient.stationControl.getAllStations()
+    expect(stations.length).toBe(20)
+    const pinned = await pullClient.stationControl.getPinnedStations()
+    expect(pinned.length).toBe(10)
+
+    await pullClient.dispose()
   })
 })

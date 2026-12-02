@@ -58,13 +58,34 @@ import PaginationControl from '../components/home/PaginationControl.vue'
 import { DEFAULT_COLUMNS } from '../components/home/constants'
 
 const props = defineProps({
-  dbLoaded: Boolean,
-  selectedFromCallsign: String,
-  loading: Boolean,
-  error: String,
-  importProgress: Object,
-  fmoSyncMessage: String,
-  dataQuery: Object,
+  dbLoaded: {
+    type: Boolean,
+    default: false
+  },
+  selectedFromCallsign: {
+    type: String,
+    default: ''
+  },
+  loading: {
+    type: Boolean,
+    default: false
+  },
+  error: {
+    type: String,
+    default: ''
+  },
+  importProgress: {
+    type: Object,
+    default: null
+  },
+  fmoSyncMessage: {
+    type: String,
+    default: ''
+  },
+  dataQuery: {
+    type: Object,
+    default: null
+  },
   contactCounts: {
     type: Map,
     default: () => new Map()

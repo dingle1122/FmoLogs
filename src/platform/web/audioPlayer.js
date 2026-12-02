@@ -150,7 +150,7 @@ export class AudioStreamPlayer {
 
     // 尝试恢复 AudioContext（可能因为无用户手势而失败，后续通过用户交互恢复）
     if (this.audioCtx?.state === 'suspended') {
-      this.audioCtx.resume()
+      this.audioCtx.resume().catch(() => {})
     }
 
     const socket = new WebSocket(this.url)
@@ -164,7 +164,9 @@ export class AudioStreamPlayer {
       // 清除重连定时器
       this._clearReconnect()
       // 如果音频上下文被暂停，恢复它
-      if (this.audioCtx?.state === 'suspended') this.audioCtx.resume()
+      if (this.audioCtx?.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {})
+      }
     }
 
     socket.onclose = () => {
@@ -221,7 +223,9 @@ export class AudioStreamPlayer {
     // 停止调度并清空缓冲
     this.resetBuffers()
     // 可选：暂停音频上下文以节省 CPU
-    if (this.audioCtx?.state === 'running') this.audioCtx.suspend()
+    if (this.audioCtx?.state === 'running') {
+      this.audioCtx.suspend().catch(() => {})
+    }
     this.setStatus('音频未连接')
   }
 
@@ -280,7 +284,7 @@ export class AudioStreamPlayer {
    */
   resumeAudioContext() {
     if (this.audioCtx?.state === 'suspended') {
-      this.audioCtx.resume()
+      this.audioCtx.resume().catch(() => {})
     }
   }
 
@@ -309,7 +313,9 @@ export class AudioStreamPlayer {
    * @private
    */
   _ingestPCM16(arrayBuffer) {
-    const view = new Int16Array(arrayBuffer)
+    const sampleCount = Math.floor(arrayBuffer.byteLength / 2)
+    if (sampleCount <= 0) return
+    const view = new Int16Array(arrayBuffer, 0, sampleCount)
     if (this.onPCMChunk) {
       try {
         this.onPCMChunk({

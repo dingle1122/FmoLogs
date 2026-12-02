@@ -14,7 +14,11 @@ function readAscii(view: DataView, offset: number, length: number): string {
 /** 读取未压缩 PCM WAV，支持 8/16/24/32-bit 和多声道输入。 */
 export function readPcmWav(buffer: ArrayBuffer): WavAudio {
   const view = new DataView(buffer)
-  if (readAscii(view, 0, 4) !== 'RIFF' || readAscii(view, 8, 4) !== 'WAVE') {
+  if (
+    view.byteLength < 12 ||
+    readAscii(view, 0, 4) !== 'RIFF' ||
+    readAscii(view, 8, 4) !== 'WAVE'
+  ) {
     throw new Error('不是有效的 WAV 文件')
   }
 
@@ -30,6 +34,9 @@ export function readPcmWav(buffer: ArrayBuffer): WavAudio {
     const size = view.getUint32(offset + 4, true)
     const body = offset + 8
     if (id === 'fmt ') {
+      if (size < 16 || body + 16 > view.byteLength) {
+        throw new Error('WAV 格式块不完整')
+      }
       format = view.getUint16(body, true)
       channels = view.getUint16(body + 2, true)
       sampleRate = view.getUint32(body + 4, true)
@@ -79,6 +86,15 @@ export function resampleLinear(
   inputRate: number,
   outputRate: number
 ): Float32Array {
+  if (
+    !Number.isFinite(inputRate) ||
+    !Number.isFinite(outputRate) ||
+    inputRate <= 0 ||
+    outputRate <= 0
+  ) {
+    throw new Error('无效的采样率参数')
+  }
+  if (samples.length === 0) return new Float32Array(0)
   if (inputRate === outputRate) return samples.slice()
   const outputLength = Math.max(1, Math.round((samples.length * outputRate) / inputRate))
   const output = new Float32Array(outputLength)

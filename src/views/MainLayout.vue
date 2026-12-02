@@ -312,8 +312,10 @@ const supportsPullToRefresh = 'ontouchstart' in window
 const isRefreshing = ref(false)
 const pullDistance = ref(0)
 const PULL_THRESHOLD = 80
+let pullTouchStartX = 0
 let pullTouchStartY = 0
 let pullTouchCurrentY = 0
+let pullTargetEl = null
 let isPullTracking = false
 
 // 判断触摸目标是否为 range 滑块（避免与下拉刷新冲突）
@@ -330,29 +332,67 @@ function isRangeSliderTarget(target) {
   return false
 }
 
+// 检查触摸点到内容区之间的所有可滚动容器是否均处于顶部
+function isAtScrollTop(target) {
+  const container = contentAreaRef.value
+  if (container && container.scrollTop > 0) return false
+  if (typeof document !== 'undefined') {
+    const docScrollTop = document.scrollingElement?.scrollTop || window.scrollY || 0
+    if (docScrollTop > 0) return false
+  }
+  let el = target instanceof Element ? target : target?.parentElement
+  while (el && el !== container) {
+    if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) {
+      return false
+    }
+    el = el.parentElement
+  }
+  return true
+}
+
 function handleTouchStart(e) {
   if (isRefreshing.value) return
-  // 仅当内容区滚动到顶部时触发
-  if (contentAreaRef.value?.scrollTop > 0) return
+  // 仅当内容区及内部滚动容器全部处于顶部时触发
+  if (!isAtScrollTop(e.target)) return
   // 如果触摸目标是 range 滑块，跳过下拉刷新，让滑块正常响应
   if (isRangeSliderTarget(e.target)) return
-  pullTouchStartY = e.touches[0].clientY
+  const touch = e.touches?.[0]
+  if (!touch) return
+  pullTouchStartX = touch.clientX
+  pullTouchStartY = touch.clientY
   pullTouchCurrentY = pullTouchStartY
+  pullTargetEl = e.target
   isPullTracking = true
 }
 
 function handleTouchMove(e) {
   if (!isPullTracking || isRefreshing.value) return
-  pullTouchCurrentY = e.touches[0].clientY
-  const dist = pullTouchCurrentY - pullTouchStartY
-  if (dist > 0) {
-    pullDistance.value = Math.min(dist * 0.4, 140)
+  const touch = e.touches?.[0]
+  if (!touch) return
+  // 若滚动容器离开顶部，立即取消下拉刷新跟踪
+  if (!isAtScrollTop(pullTargetEl)) {
+    isPullTracking = false
+    pullDistance.value = 0
+    return
   }
+  pullTouchCurrentY = touch.clientY
+  const distY = pullTouchCurrentY - pullTouchStartY
+  const distX = Math.abs(touch.clientX - pullTouchStartX)
+  if (distY <= 0) {
+    pullDistance.value = 0
+    return
+  }
+  if (pullDistance.value === 0 && distX > distY) {
+    isPullTracking = false
+    return
+  }
+  pullDistance.value = Math.min(distY * 0.4, 140)
 }
 
 function handleTouchEnd() {
   if (!isPullTracking) return
   isPullTracking = false
+  pullTargetEl = null
 
   if (pullDistance.value >= PULL_THRESHOLD) {
     doPullRefresh()
@@ -633,11 +673,6 @@ const routeToQueryType = {
   oldFriends: 'oldFriends'
 }
 
-const currentQueryType = computed(() => {
-  const routeName = route.name
-  return routeToQueryType[routeName] || 'all'
-})
-
 async function refreshContactIndicators(callsign = selectedFromCallsign.value) {
   await Promise.all([
     settings.loadTodayContactedCallsigns(callsign),
@@ -645,17 +680,19 @@ async function refreshContactIndicators(callsign = selectedFromCallsign.value) {
   ])
 }
 
-// 同步路由变化到 dataQuery
-watch(currentQueryType, (newType) => {
-  if (dataQuery.currentQueryType.value !== newType) {
-    dataQuery.currentQueryType.value = newType
-  }
-})
-
+// 统一监听路由变化：关闭非仪表盘全屏，并同步查询类型与执行查询
 watch(
   () => route.name,
-  (routeName) => {
-    if (routeName !== 'dashboard') isDashboardFullscreen.value = false
+  async (newName, oldName) => {
+    if (newName !== 'dashboard') isDashboardFullscreen.value = false
+    const queryType = routeToQueryType[newName]
+    if (queryType && dataQuery.currentQueryType.value !== queryType) {
+      dataQuery.currentQueryType.value = queryType
+      dataQuery.handleQueryTypeChange()
+      if (newName !== oldName && dbLoaded.value) {
+        await executeQuery()
+      }
+    }
   }
 )
 
@@ -700,6 +737,7 @@ async function handleStationPrev() {
     }
   } catch (err) {
     console.error('切换上一个服务器失败:', err)
+    toast.error(err?.message ? `切换上一个信道失败: ${err.message}` : '切换上一个信道失败')
   } finally {
     stationBusy.value = false
   }
@@ -721,6 +759,7 @@ async function handleStationNext() {
     }
   } catch (err) {
     console.error('切换下一个服务器失败:', err)
+    toast.error(err?.message ? `切换下一个信道失败: ${err.message}` : '切换下一个信道失败')
   } finally {
     stationBusy.value = false
   }
@@ -771,6 +810,7 @@ async function fetchAllStations() {
     return mergedList
   } catch (e) {
     console.error('获取服务器列表失败:', e)
+    toast.error(e?.message ? `刷新信道列表失败: ${e.message}` : '刷新信道列表失败')
     return null
   } finally {
     stationListLoading.value = false
@@ -966,6 +1006,7 @@ async function handleStationSelect(uid) {
     }
   } catch (err) {
     console.error('设置当前服务器失败:', err)
+    toast.error(err?.message ? `切换信道失败: ${err.message}` : '切换信道失败')
   } finally {
     stationBusy.value = false
   }
@@ -1556,22 +1597,6 @@ watch(
   }
 )
 
-// 路由变化时执行查询
-watch(
-  () => route.name,
-  async (newName, oldName) => {
-    if (newName !== oldName && dbLoaded.value) {
-      // 更新 dataQuery 的查询类型
-      const queryType = routeToQueryType[newName]
-      if (queryType && dataQuery.currentQueryType.value !== queryType) {
-        dataQuery.currentQueryType.value = queryType
-        dataQuery.handleQueryTypeChange()
-        await executeQuery()
-      }
-    }
-  }
-)
-
 // 监听 activeAddress 变化，自动推断呼号
 watch(
   () => settings.activeAddress.value,
@@ -1813,6 +1838,7 @@ async function handleStationRefresh() {
     toast.success(t('common.app.stationRefreshed'))
   } catch (err) {
     console.error('刷新信道信息失败:', err)
+    toast.error(err?.message ? `刷新信道信息失败: ${err.message}` : '刷新信道信息失败')
   } finally {
     stationBusy.value = false
   }

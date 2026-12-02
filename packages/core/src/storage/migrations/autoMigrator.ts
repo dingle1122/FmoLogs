@@ -238,6 +238,9 @@ export async function acquireMigrationLease(
   ttlMs = DEFAULT_LOCK_TTL_MS,
   nowMs = Date.now()
 ): Promise<boolean> {
+  if (typeof storage.acquireLease === 'function') {
+    return storage.acquireLease(META_MIGRATION_LOCK, ownerId, ttlMs, nowMs)
+  }
   const existing = await storage.getMeta<MigrationLease>(META_MIGRATION_LOCK)
   if (existing && existing.ownerId !== ownerId && existing.expiresAt > nowMs) {
     return false
@@ -300,6 +303,7 @@ export async function runAutoMigration(
   try {
     // 双检避免在抢锁窗口内另一标签页已完成迁移
     if ((await storage.getMeta<boolean>(META_MIGRATED_FROM_V1)) === true) {
+      options.onProgress?.({ status: 'done', processed: 0, total: 0, quarantined: 0 })
       return {
         skipped: true,
         reason: 'already-migrated',
@@ -365,7 +369,7 @@ export async function runAutoMigration(
         if (!existing) {
           const uidVal =
             addr.userInfo?.uid !== undefined && addr.userInfo?.uid !== null
-              ? String(addr.userInfo.uid)
+              ? String(addr.userInfo.uid).trim() || undefined
               : undefined
           const sourceConfig: SourceConfig = {
             id: addr.id,
@@ -414,6 +418,10 @@ export async function runAutoMigration(
     })
     throw err
   } finally {
-    await releaseMigrationLease(storage, ownerId)
+    try {
+      await releaseMigrationLease(storage, ownerId)
+    } catch {
+      /* ignore lease release errors */
+    }
   }
 }

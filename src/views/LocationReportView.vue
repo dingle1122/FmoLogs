@@ -156,7 +156,7 @@ const iconAngles = new WeakMap()
  * 保证动画在 isProcessing 结束后，一定会平滑过渡到 360° 的整数倍，
  * 然后完美停在原点，绝对不会出现任何 CSS 造成的「回跳」或「单次强制停止」问题。
  */
-function startSpinning(iconRef, isProcessingRef) {
+function startSpinning(iconRef, isProcessing) {
   const el = iconRef.value
   if (!el) return
 
@@ -180,7 +180,7 @@ function startSpinning(iconRef, isProcessingRef) {
     currentAngle += speed * dt
 
     // 停止逻辑：当处理结束时，计算下一个 360 的整数倍
-    if (!isProcessingRef.value) {
+    if (!isProcessing()) {
       const nextStop = Math.ceil(currentAngle / 360) * 360
       // 如果当前角度已经非常接近目标（或刚好跨过），就直接吸附过去并停止
       if (currentAngle >= nextStop - speed * dt) {
@@ -204,10 +204,7 @@ watch(
   () => store.isFetchingFmo,
   (val) => {
     if (val) {
-      startSpinning(
-        fmoIconRef,
-        computed(() => store.isFetchingFmo)
-      )
+      startSpinning(fmoIconRef, () => store.isFetchingFmo)
     }
   }
 )
@@ -216,10 +213,7 @@ watch(
   () => store.isRefreshingGps,
   (val) => {
     if (val) {
-      startSpinning(
-        gpsIconRef,
-        computed(() => store.isRefreshingGps)
-      )
+      startSpinning(gpsIconRef, () => store.isRefreshingGps)
     }
   }
 )
