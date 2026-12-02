@@ -318,8 +318,9 @@ describe('DexieQsoStorage、去重策略、统计与 AutoMigrator', () => {
       expect(summary.uniqueCallsigns).toBe(2)
       expect(summary.top20[0]?.callsign).toBe('BD4AAA')
       expect(summary.top20[0]?.count).toBe(2)
-      expect(summary.oldFriends.length).toBe(1)
+      expect(summary.oldFriends.length).toBe(2)
       expect(summary.oldFriends[0]?.callsign).toBe('BD4AAA')
+      expect(summary.oldFriends[1]?.callsign).toBe('BD4BBB')
     } finally {
       await storage.close()
       await storage.db.delete()

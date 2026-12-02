@@ -14,14 +14,14 @@ export const logs: MessageSchema['logs'] = {
     last7days: 'Last 7 Days',
     last30days: 'Last 30 Days',
     thisMonth: 'This Month',
-    oldFriendsCount: 'Old Friends: {count}',
+    oldFriendsCount: 'OMs: {count}',
     prioritizeToday: 'Today First'
   },
   stats: {
     total: 'Total QSOs',
     today: 'Today QSOs',
     uniqueCallsigns: 'Callsigns',
-    peopleCount: '({count} op)',
+    peopleCount: '({count} OM)',
     todayLogsAlt: 'Today logs'
   },
   columns: {
@@ -54,8 +54,8 @@ export const logs: MessageSchema['logs'] = {
   oldFriends: {
     firstContact: 'First: ',
     latestContact: 'Latest: ',
-    emptyTitle: 'No Old Friends Yet',
-    emptyDesc: 'Import data to view old friends statistics'
+    emptyTitle: 'No OMs Yet',
+    emptyDesc: 'Import data to view OM statistics'
   },
   recordsModal: {
     date: 'Date: ',

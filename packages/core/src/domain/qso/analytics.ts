@@ -172,8 +172,7 @@ export class IncrementalStatsTracker {
         lastRelayName: item.lastRelayName
       }))
 
-    const oldFriends: OldFriendItem[] = all
-      .filter((item) => item.count >= 2)
+    const oldFriends: OldFriendItem[] = [...all]
       .sort((a, b) => {
         if (b.count !== a.count) return b.count - a.count
         if (b.lastTimestamp !== a.lastTimestamp) return b.lastTimestamp - a.lastTimestamp
