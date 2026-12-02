@@ -709,8 +709,10 @@ onUnmounted(() => {
 
 <style scoped>
 .theme-settings-view {
+  position: relative;
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: 1.5rem;
 }
 
@@ -1146,6 +1148,8 @@ onUnmounted(() => {
 
 .hidden-input {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   padding: 0;
