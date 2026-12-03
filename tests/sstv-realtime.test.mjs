@@ -70,6 +70,7 @@ completeWorker.on('message', (message) => {
   if (message.type === 'preview') {
     previewCount++
     assert.ok(message.result.decodedRows > 0 && message.result.decodedRows < 240)
+    assert.equal(message.result.sampleRate, 8000)
   }
 })
 const completePromise = waitForResult(completeWorker)
@@ -80,6 +81,7 @@ send(completeWorker, padded, 1)
 const complete = await completePromise
 assert.equal(complete.mode, 'robot36')
 assert.equal(complete.decodedRows, 240)
+assert.equal(complete.sampleRate, 8000)
 assert.ok(previewCount > 0, '接收过程中应显示预览')
 await completeWorker.terminate()
 

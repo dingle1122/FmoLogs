@@ -11,6 +11,7 @@ export interface SstvHistoryEntry {
   height: number
   startSeconds: number
   frequencyOffsetHz: number
+  sampleRate?: number
   warnings: string[]
 }
 

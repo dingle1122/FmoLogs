@@ -153,7 +153,9 @@
                 <span>{{ t('sstv.advanced.freqOffset') }}</span
                 ><strong>{{ Math.round(result.frequencyOffsetHz) }} Hz</strong>
                 <span>{{ t('sstv.advanced.sampleRate') }}</span
-                ><strong>{{ sampleRate ? `${sampleRate} Hz` : t('sstv.advanced.unknown') }}</strong>
+                ><strong>{{
+                  result.sampleRate ? `${result.sampleRate} Hz` : t('sstv.advanced.unknown')
+                }}</strong>
               </div>
               <div v-if="visibleWarnings.length" class="diagnostics-warnings">
                 <div class="diagnostics-title">{{ t('sstv.advanced.warningsTitle') }}</div>
@@ -1126,6 +1128,7 @@ function showHistory(item: SstvHistoryEntry & { preview: string }) {
     detectedMode: null,
     startSeconds: item.startSeconds,
     frequencyOffsetHz: item.frequencyOffsetHz,
+    sampleRate: item.sampleRate,
     decodedRows: item.decodedRows,
     warnings: item.warnings
   }
@@ -1261,6 +1264,7 @@ async function displayAndSave(decoded: DecodedImage, sourceName: string) {
         height: decoded.height,
         startSeconds: decoded.startSeconds,
         frequencyOffsetHz: decoded.frequencyOffsetHz,
+        sampleRate: decoded.sampleRate,
         warnings: decoded.warnings
       })
       await refreshHistory()

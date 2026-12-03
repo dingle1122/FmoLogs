@@ -9,6 +9,7 @@ export interface DecodedImage {
   detectedMode: SstvModeId | null
   startSeconds: number
   frequencyOffsetHz: number
+  sampleRate?: number
   decodedRows: number
   warnings: string[]
 }
@@ -402,6 +403,7 @@ export function decodeSstv(
     detectedMode: header?.mode ?? null,
     startSeconds: start,
     frequencyOffsetHz: offset,
+    sampleRate: rate,
     decodedRows: rows,
     warnings
   }

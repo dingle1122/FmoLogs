@@ -42,6 +42,7 @@ const audio = Float32Array.from(samples)
 const full = decodeSstv(audio, rate, 'auto')
 assert.equal(full.mode, 'robot36')
 assert.equal(full.decodedRows, 240)
+assert.equal(full.sampleRate, rate)
 for (const row of [10, 100, 220]) {
   const pixel = (row * full.width + 160) * 4
   for (let channel = 0; channel < 3; channel++)
