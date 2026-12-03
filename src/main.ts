@@ -4,6 +4,7 @@ import App from './App.vue'
 import router from './router'
 import pinia from './stores'
 import { getBridge } from './bridge'
+import { setLocalePreference, type LocalePreference } from './i18n'
 import { useLocationStore } from './stores/locationStore'
 import { getPlatform, isAndroidNativeRuntimeAvailable } from './platform'
 import { applySafeAreaInsets } from './platform/native-capacitor/SystemUiService.native'
@@ -13,6 +14,22 @@ import {
   installDownloadedAndroidUpdate
 } from '@/features/misc/updateService'
 import './styles/main.css'
+
+function readInitialLocalePreference(): LocalePreference {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem('fmo_locale')
+      if (saved === 'zh-CN' || saved === 'en-US' || saved === 'auto') {
+        return saved
+      }
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return 'auto'
+}
+
+setLocalePreference(readInitialLocalePreference())
 
 applyViewportCssVars()
 

@@ -1,4 +1,5 @@
 import { formatRelativeTime } from '../../i18n/format'
+import { formatDateTime, isTodayInUtc, unixSecondsToDate } from '../../utils/dateTime'
 
 export const QueryTypes = {
   ALL: 'all',
@@ -16,15 +17,7 @@ export function formatFreqHz(freqHz) {
 }
 
 export function formatTimestamp(timestamp) {
-  if (!timestamp) return ''
-  const date = new Date(timestamp * 1000)
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  const seconds = String(date.getSeconds()).padStart(2, '0')
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+  return formatDateTime(unixSecondsToDate(timestamp))
 }
 
 export const DEFAULT_COLUMNS = [
@@ -40,25 +33,11 @@ export const PAGE_SIZE = 20
 export const OLD_FRIENDS_PAGE_SIZE = 25
 
 export function isTodayContact(timestamp) {
-  if (!timestamp) return false
-  const contactDate = new Date(timestamp * 1000)
-  const today = new Date()
-  return (
-    contactDate.getUTCFullYear() === today.getUTCFullYear() &&
-    contactDate.getUTCMonth() === today.getUTCMonth() &&
-    contactDate.getUTCDate() === today.getUTCDate()
-  )
+  return isTodayInUtc(unixSecondsToDate(timestamp))
 }
 
 export function formatTimestampMinute(timestamp) {
-  if (!timestamp) return ''
-  const date = new Date(timestamp * 1000)
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${year}-${month}-${day} ${hours}:${minutes}`
+  return formatDateTime(unixSecondsToDate(timestamp), { timeFormat: 'HH:mm' })
 }
 
 export function formatTimeAgo(timestamp) {

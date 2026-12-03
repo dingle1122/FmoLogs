@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { validateThemeCss } from '@fmologs/app-data'
 import { t } from '@/i18n'
+import { getTodayUtcDateString } from '@/utils/dateTime'
 import {
   getBridge,
   saveFmoSourceList,
@@ -996,7 +997,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     try {
-      const todayUtc = new Date().toISOString().slice(0, 10)
+      const todayUtc = getTodayUtcDateString()
       const bridge = getBridge()
       await bridge.init()
       const fromList = Array.isArray(selectedFromCallsign)

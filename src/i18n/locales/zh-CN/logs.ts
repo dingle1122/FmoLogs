@@ -24,7 +24,7 @@ export const logs = {
   },
   columns: {
     dailyIndex: '序号',
-    utcTime: '日期',
+    timestamp: '日期',
     fromCallsign: '本台呼号',
     fromGrid: '发射网格',
     toCallsign: '对方呼号',
@@ -68,7 +68,7 @@ export const logs = {
   },
   calendar: {
     yearSuffix: '年',
-    monthSuffix: '月',
+    months: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
     weekdays: ['日', '一', '二', '三', '四', '五', '六'],
     selectDate: '选择日期'
   },

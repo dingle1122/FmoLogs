@@ -456,7 +456,7 @@ export const useSyncStore = defineStore('sync', () => {
         // v2: 已通过 onSyncComplete 刷新数据，不再整页 reload
       }
     } catch (err: any) {
-      syncStatus.value = t('runtime.sync.syncFailed', {
+      syncStatus.value = t('common.app.syncFailed', {
         reason: err?.message || String(err)
       })
       throw err

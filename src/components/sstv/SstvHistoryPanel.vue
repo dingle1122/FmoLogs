@@ -173,7 +173,7 @@
             <span class="history-row-meta">
               <span>{{ SSTV_MODES[item.mode].name }}</span>
               <span class="meta-separator">·</span>
-              <time :datetime="new Date(item.createdAt).toISOString()">{{
+              <time :datetime="formatIsoDateTime(item.createdAt, 'local')">{{
                 formatItemTime(item.createdAt)
               }}</time>
             </span>
@@ -199,6 +199,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { t } from '@/i18n'
+import { formatDateTime, formatIsoDateTime } from '@/utils/dateTime'
 import { SSTV_MODES } from '@/features/sstv/core/sstvModes'
 import type { SstvHistoryEntry } from '@/features/sstv/services/sstvHistory'
 
@@ -275,9 +276,7 @@ function formatGroupLabel(timestamp: number) {
 }
 
 function formatItemTime(timestamp: number) {
-  const date = new Date(timestamp)
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return formatDateTime(timestamp, { dateFormat: 'none', timeFormat: 'HH:mm' })
 }
 
 function historyName(item: SstvHistoryEntry) {

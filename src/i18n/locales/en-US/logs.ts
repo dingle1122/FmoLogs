@@ -26,7 +26,7 @@ export const logs: MessageSchema['logs'] = {
   },
   columns: {
     dailyIndex: '#',
-    utcTime: 'Date',
+    timestamp: 'Date',
     fromCallsign: 'My Call',
     fromGrid: 'My Grid',
     toCallsign: 'Callsign',
@@ -70,7 +70,7 @@ export const logs: MessageSchema['logs'] = {
   },
   calendar: {
     yearSuffix: '',
-    monthSuffix: '',
+    months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     weekdays: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
     selectDate: 'Select date'
   },

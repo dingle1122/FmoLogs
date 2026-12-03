@@ -25,6 +25,8 @@ export interface ReportStatusResult {
   longitude: number
   /** 时间 HH:mm:ss */
   time: string
+  /** 上报时间毫秒时间戳（可选，兼容旧原生插件） */
+  timestamp?: number
   /** 状态描述 */
   message: string
   /** 该坐标是否为 FMO 服务端返回的坐标（getCordinate 回执） */

@@ -100,9 +100,9 @@ function interpolate(template: string, params?: MessageParams): string {
 }
 
 /**
- * 零 eval / 零 new Function 的类型安全翻译函数（Chrome 51 & Tauri CSP 安全）。
+ * 零 eval / 零 new Function 的动态查词函数：命中返回翻译文本，未命中返回 undefined。
  */
-export function t(key: MessageKey | (string & {}), params?: MessageParams): string {
+export function translateIfExists(key: string, params?: MessageParams): string | undefined {
   const locale = currentLocale.value
   const primary = lookupMessage(MESSAGES[locale], key)
   if (primary !== undefined) {
@@ -114,7 +114,14 @@ export function t(key: MessageKey | (string & {}), params?: MessageParams): stri
       return interpolate(fallback, params)
     }
   }
-  return key
+  return undefined
+}
+
+/**
+ * 零 eval / 零 new Function 的类型安全翻译函数（Chrome 51 & Tauri CSP 安全）。
+ */
+export function t(key: MessageKey, params?: MessageParams): string {
+  return translateIfExists(key, params) ?? key
 }
 
 export function useI18nState() {

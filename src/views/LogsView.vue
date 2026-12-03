@@ -56,6 +56,11 @@ import PaginationControl from '../components/home/PaginationControl.vue'
 
 // 常量
 import { DEFAULT_COLUMNS } from '../components/home/constants'
+import {
+  getTodayUtcDateString,
+  getUtcDateStringDaysAgo,
+  getUtcMonthStartDateString
+} from '@/utils/dateTime'
 
 const props = defineProps({
   dbLoaded: {
@@ -126,26 +131,15 @@ const displayFilterDate = computed(() => {
 })
 
 function getTodayDateStr() {
-  const d = new Date()
-  const y = d.getUTCFullYear()
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(d.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  return getTodayUtcDateString()
 }
 
 function getLast7DaysStartDateStr() {
-  const d = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000)
-  const y = d.getUTCFullYear()
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(d.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  return getUtcDateStringDaysAgo(6)
 }
 
 function getMonthStartDateStr() {
-  const d = new Date()
-  const y = d.getUTCFullYear()
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0')
-  return `${y}-${m}-01`
+  return getUtcMonthStartDateString()
 }
 
 function getDataQuery() {

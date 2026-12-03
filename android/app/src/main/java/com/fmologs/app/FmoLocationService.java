@@ -1221,6 +1221,7 @@ public class FmoLocationService extends Service {
             result.put("latitude", lat);
             result.put("longitude", lng);
             result.put("time", time);
+            result.put("timestamp", System.currentTimeMillis());
             result.put("message", message);
             plugin.notifyJsReportResult(result);
         } catch (Exception e) {

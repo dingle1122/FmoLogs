@@ -1,9 +1,15 @@
 import { watch } from 'vue'
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import { ensureNavConfigLoaded, getDefaultHomePath } from '@/bridge'
-import { t, useI18nState } from '@/i18n'
+import { t, useI18nState, type MessageKey } from '@/i18n'
 import { getPlatform } from '@/platform'
 import MainLayout from '@/views/MainLayout.vue'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    titleKey?: MessageKey
+  }
+}
 
 const children: RouteRecordRaw[] = [
   {
@@ -113,7 +119,7 @@ function syncDocumentTitle() {
   if (typeof document === 'undefined') return
   const titleKey = router.currentRoute.value.meta?.titleKey
   const appName = t('common.appName')
-  if (typeof titleKey === 'string' && titleKey) {
+  if (titleKey) {
     document.title = `${t(titleKey)} - ${appName}`
   } else {
     document.title = appName

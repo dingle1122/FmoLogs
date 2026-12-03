@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getBridge, getFmoDeviceConfig } from '@/bridge'
 import { t } from '@/i18n'
+import { formatCompactLocalDateTime, formatDateTime } from '@/utils/dateTime'
 // @ts-ignore - legacy JS
 import { normalizeHost } from '../utils/urlUtils'
 import { getPlatform } from '../platform'
@@ -47,7 +48,13 @@ export const useLocationStore = defineStore('location', () => {
   const currentGps = ref<{ lat: number; lng: number } | null>(null)
   const fmoCoordinate = ref<{ lat: number; lng: number } | null>(null)
   const isReporting = ref(false)
-  const lastReportTime = ref('')
+  const displayNow = ref(Date.now())
+  const lastReportTimestamp = ref<number | null>(null)
+  const lastReportTime = computed(() =>
+    lastReportTimestamp.value
+      ? formatCompactLocalDateTime(lastReportTimestamp.value, { now: displayNow.value })
+      : ''
+  )
   const lastReportResult = ref('')
   /** 定位权限是否已授予 */
   const permissionGranted = ref(false)
@@ -58,7 +65,12 @@ export const useLocationStore = defineStore('location', () => {
   /** 上一次成功上报的坐标（用于漂移过滤） */
   const lastReportedPos = ref<{ lat: number; lng: number } | null>(null)
   /** 最近一次检查时间（即使跳过上报也更新通知） */
-  const lastCheckTime = ref('')
+  const lastCheckTimestamp = ref<number | null>(null)
+  const lastCheckTime = computed(() =>
+    lastCheckTimestamp.value
+      ? formatCompactLocalDateTime(lastCheckTimestamp.value, { now: displayNow.value })
+      : ''
+  )
   /** 手动上报中标志（用于 UI 按钮 loading 状态） */
   const isManualReporting = ref(false)
   /**
@@ -106,15 +118,6 @@ export const useLocationStore = defineStore('location', () => {
     return getFmoDeviceConfig(normalizeHost(addr.host), addr.protocol)
   }
 
-  /** 格式化当前时间为 HH:mm:ss */
-  function formatNow(): string {
-    const now = new Date()
-    const hh = String(now.getHours()).padStart(2, '0')
-    const mm = String(now.getMinutes()).padStart(2, '0')
-    const ss = String(now.getSeconds()).padStart(2, '0')
-    return `${hh}:${mm}:${ss}`
-  }
-
   /** 计算两点间近似距离（米），适用于短距离 < 1km */
   function calcDistance(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
     const R = 111320 // meters per degree latitude
@@ -123,34 +126,12 @@ export const useLocationStore = defineStore('location', () => {
     return Math.sqrt(dLat * dLat + dLng * dLng)
   }
 
-  /** 将 "HH:mm:ss" 解析为当天对应的毫秒时间戳；解析失败返回 0 */
-  function parseTimeToMs(hhmmss: string): number {
-    if (!hhmmss) return 0
-    const m = /^(\d{1,2}):(\d{1,2}):(\d{1,2})$/.exec(hhmmss)
-    if (!m) return 0
-    const now = new Date()
-    const d = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      Number(m[1]),
-      Number(m[2]),
-      Number(m[3]),
-      0
-    )
-    let t = d.getTime()
-    // 处理跨日：若解析出的时间在未来超过 1 小时，认为是昨天
-    if (t - now.getTime() > 60 * 60 * 1000) {
-      t -= 24 * 60 * 60 * 1000
-    }
-    return t
-  }
-
   // ========== actions ==========
 
   /** 从持久化存储恢复状态，并自动处理权限与GPS */
   async function init(options: { requestPermissions?: boolean } = {}) {
     isTearingDown = false
+    displayNow.value = Date.now()
     const isColdStart = !_initCalled
     if (!_initCalled) {
       _initCalled = true
@@ -163,11 +144,18 @@ export const useLocationStore = defineStore('location', () => {
           fmoCoordinate.value = { lat: result.latitude, lng: result.longitude }
           return
         }
+        const eventTs =
+          typeof result.timestamp === 'number' &&
+          Number.isFinite(result.timestamp) &&
+          result.timestamp > 0
+            ? result.timestamp
+            : Date.now()
+        displayNow.value = Date.now()
         if (result.success) {
-          lastReportTime.value = result.time
+          lastReportTimestamp.value = eventTs
           currentGps.value = { lat: result.latitude, lng: result.longitude }
         }
-        lastCheckTime.value = result.time
+        lastCheckTimestamp.value = eventTs
       })
 
       // 恢复持久化设置（经 @fmologs/app-data LocationRepository，仅一次）
@@ -387,8 +375,9 @@ export const useLocationStore = defineStore('location', () => {
 
       // 阶段 1：获取 GPS
       const rawPos = await platform.location.getCurrentPosition()
-      const checkTime = formatNow()
-      lastCheckTime.value = checkTime
+      const checkTimestamp = Date.now()
+      displayNow.value = checkTimestamp
+      lastCheckTimestamp.value = checkTimestamp
 
       if (!rawPos) {
         lastReportResult.value = t('runtime.location.gpsFailed')
@@ -408,19 +397,16 @@ export const useLocationStore = defineStore('location', () => {
       }
 
       // --- 漂移过滤：与上次上报位置比较 ---
-      if (lastReportedPos.value && lastReportTime.value) {
+      if (lastReportedPos.value && lastReportTimestamp.value) {
         const dist = calcDistance(lastReportedPos.value, currentGps.value)
-        const lastTime = parseTimeToMs(lastReportTime.value)
-        if (lastTime > 0) {
-          const dtSec = (Date.now() - lastTime) / 1000
-          if (dtSec > 0) {
-            const speed = dist / dtSec
-            if (speed > MAX_REASONABLE_SPEED) {
-              lastReportResult.value = t('runtime.location.abnormalSpeed', {
-                speed: speed.toFixed(1)
-              })
-              return false
-            }
+        const dtSec = (Date.now() - lastReportTimestamp.value) / 1000
+        if (dtSec > 0) {
+          const speed = dist / dtSec
+          if (speed > MAX_REASONABLE_SPEED) {
+            lastReportResult.value = t('runtime.location.abnormalSpeed', {
+              speed: speed.toFixed(1)
+            })
+            return false
           }
         }
         if (dist < DRIFT_THRESHOLD) {
@@ -443,9 +429,11 @@ export const useLocationStore = defineStore('location', () => {
       }
       try {
         await client.setCoordinate(rawPos.latitude, rawPos.longitude)
-        lastReportTime.value = checkTime
+        lastReportTimestamp.value = checkTimestamp
         lastReportedPos.value = { lat: rawPos.latitude, lng: rawPos.longitude }
-        lastReportResult.value = t('runtime.location.reportSuccessTime', { time: checkTime })
+        lastReportResult.value = t('runtime.location.reportSuccessTime', {
+          time: formatDateTime(checkTimestamp, { dateFormat: 'none', timeFormat: 'HH:mm:ss' })
+        })
 
         // 阶段 3：等 FMO 回执（不阻塞 reportLocation 返回，但更新 UI 状态）
         reportingPhase.value = 'awaiting'
@@ -465,7 +453,7 @@ export const useLocationStore = defineStore('location', () => {
         return true
       } catch (err: any) {
         lastReportResult.value = t('runtime.location.reportFailedTime', {
-          time: formatNow(),
+          time: formatDateTime(Date.now(), { dateFormat: 'none', timeFormat: 'HH:mm:ss' }),
           error: err?.message || String(err)
         })
         return false
@@ -584,12 +572,14 @@ export const useLocationStore = defineStore('location', () => {
     currentGps,
     fmoCoordinate,
     isReporting,
+    lastReportTimestamp,
     lastReportTime,
     lastReportResult,
     permissionGranted,
     backgroundGranted,
     isRequestingPermission,
     lastReportedPos,
+    lastCheckTimestamp,
     lastCheckTime,
     isManualReporting,
     reportingPhase,

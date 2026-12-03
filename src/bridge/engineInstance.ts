@@ -19,7 +19,24 @@ import { createBridgeAppData } from './appDataHost'
 import { disposeAllPooledFmoClients } from './fmoRpcPool'
 import { bindHostLifecycleProbes, createHostHooks } from './hostHooks'
 import { createViewScopeController, type ViewScopeController } from './viewScope'
-import { setLocalePreference } from '@/i18n'
+import { setLocalePreference, type LocalePreference } from '@/i18n'
+
+/**
+ * 同步镜像写入 localStorage，保证 Android 原生持久化场景下冷启动首帧也可同步读取偏好。
+ */
+export function mirrorLocalePreference(pref: LocalePreference): void {
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      typeof localStorage !== 'undefined' &&
+      typeof localStorage.setItem === 'function'
+    ) {
+      localStorage.setItem('fmo_locale', pref)
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
 
 export interface BridgeContext {
   readonly engine: QsoEngine
@@ -396,6 +413,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
         }
         const savedLocale = await appData.preferences.getLocale()
         setLocalePreference(savedLocale)
+        mirrorLocalePreference(savedLocale)
         initialized.value = true
       } catch (err) {
         migrationState.status = 'error'

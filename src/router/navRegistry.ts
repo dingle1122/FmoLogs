@@ -1,10 +1,11 @@
+import type { MessageKey } from '@/i18n'
 import { getPlatform } from '@/platform'
 
 export interface NavRouteMeta {
   id: string
   path: string
-  titleKey: string
-  descKey?: string
+  titleKey: MessageKey
+  descKey?: MessageKey
   type: string
   icon: string
   defaultVisible: boolean

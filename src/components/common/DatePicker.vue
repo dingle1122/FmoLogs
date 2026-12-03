@@ -16,7 +16,7 @@
               <span v-if="yearStats > 0" class="stats-badge">&#9733; {{ yearStats }}</span>
             </div>
             <div class="nav-month">
-              {{ currentMonth + 1 }}{{ t('logs.calendar.monthSuffix') }}
+              {{ currentMonthLabel }}
               <span v-if="monthStats > 0" class="stats-badge">&#9733; {{ monthStats }}</span>
             </div>
           </div>
@@ -55,7 +55,8 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { t } from '@/i18n'
+import { t, useI18nState } from '@/i18n'
+import { formatUtcDateString, getTodayUtcDateString } from '@/utils/dateTime'
 import { queryMonthlyCalendarStats } from '@/bridge'
 import { useModalBackHandler, registerModal } from '../../composables/useModalBackHandler'
 
@@ -95,8 +96,36 @@ const monthStats = ref(0)
 const loading = ref(false)
 let statsRequestId = 0
 
+const WEEKDAY_KEYS = [
+  'logs.calendar.weekdays.0',
+  'logs.calendar.weekdays.1',
+  'logs.calendar.weekdays.2',
+  'logs.calendar.weekdays.3',
+  'logs.calendar.weekdays.4',
+  'logs.calendar.weekdays.5',
+  'logs.calendar.weekdays.6'
+]
+
+const MONTH_KEYS = [
+  'logs.calendar.months.0',
+  'logs.calendar.months.1',
+  'logs.calendar.months.2',
+  'logs.calendar.months.3',
+  'logs.calendar.months.4',
+  'logs.calendar.months.5',
+  'logs.calendar.months.6',
+  'logs.calendar.months.7',
+  'logs.calendar.months.8',
+  'logs.calendar.months.9',
+  'logs.calendar.months.10',
+  'logs.calendar.months.11'
+]
+
+const { locale } = useI18nState()
+const firstDayOfWeek = computed(() => (locale.value === 'zh-CN' ? 1 : 0))
+const currentMonthLabel = computed(() => t(MONTH_KEYS[currentMonth.value]))
 const weekDays = computed(() =>
-  ['0', '1', '2', '3', '4', '5', '6'].map((i) => t(`logs.calendar.weekdays.${i}`))
+  Array.from({ length: 7 }, (_, i) => t(WEEKDAY_KEYS[(firstDayOfWeek.value + i) % 7]))
 )
 
 const selectedDate = computed({
@@ -154,12 +183,12 @@ const calendarDays = computed(() => {
   const firstDay = new Date(Date.UTC(currentYear.value, currentMonth.value, 1))
   const lastDay = new Date(Date.UTC(currentYear.value, currentMonth.value + 1, 0))
 
-  // 获取当月第一天是星期几
-  const startDayOfWeek = firstDay.getUTCDay()
+  // 获取当月第一天相对于周起始日的偏移天数
+  const startOffset = (firstDay.getUTCDay() - firstDayOfWeek.value + 7) % 7
 
   // 填充上月日期
   const prevMonthLastDay = new Date(Date.UTC(currentYear.value, currentMonth.value, 0))
-  for (let i = startDayOfWeek - 1; i >= 0; i--) {
+  for (let i = startOffset - 1; i >= 0; i--) {
     const day = prevMonthLastDay.getUTCDate() - i
     const dateStr = formatDateStr(currentYear.value, currentMonth.value - 1, day)
     days.push({
@@ -172,8 +201,7 @@ const calendarDays = computed(() => {
   }
 
   // 当月日期
-  const today = new Date()
-  const todayStr = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`
+  const todayStr = getTodayUtcDateString()
 
   for (let day = 1; day <= lastDay.getUTCDate(); day++) {
     const dateStr = formatDateStr(currentYear.value, currentMonth.value, day)
@@ -204,11 +232,7 @@ const calendarDays = computed(() => {
 
 function formatDateStr(year, month, day) {
   // 处理跨年的情况
-  const date = new Date(Date.UTC(year, month, day))
-  const y = date.getUTCFullYear()
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(date.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+  return formatUtcDateString(new Date(Date.UTC(year, month, day)))
 }
 
 function toggleCalendar() {
@@ -263,6 +287,13 @@ watch(
     }
   }
 )
+
+// 切换语言时周起始日可能变化，若日历正打开则刷新可见范围统计
+watch(locale, () => {
+  if (showCalendar.value) {
+    loadMonthStats()
+  }
+})
 
 // 切换呼号时刷新或失效旧统计，避免不同台站的数据混用。
 watch(

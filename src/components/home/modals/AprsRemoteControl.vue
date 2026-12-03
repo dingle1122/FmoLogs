@@ -285,15 +285,14 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useI18nState } from '@/i18n'
+import { t } from '@/i18n'
+import { formatDateTime } from '@/utils/dateTime'
 import { storeToRefs } from 'pinia'
 import { getPlatform } from '../../../platform'
 import { useAprsStore } from '../../../stores/aprsStore'
 import confirmDialog from '../../../composables/useConfirm'
 import { useModalBackHandler, registerModal } from '../../../composables/useModalBackHandler'
 import CallsignInput from '../../common/CallsignInput.vue'
-
-const { t, locale } = useI18nState()
 
 // 原生 APRS 直连模式：隐藏服务器列表/添加/编辑/删除等中转相关 UI
 const isNativeAprs = getPlatform().capabilities.hasNativeAprs
@@ -657,15 +656,7 @@ async function handleRebootCommand() {
 
 // 格式化时间
 function formatHistoryTime(timestamp) {
-  if (!timestamp) return ''
-  const date = new Date(timestamp)
-  return date.toLocaleString(locale.value || 'zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  })
+  return formatDateTime(timestamp, { dateFormat: 'MM-DD' })
 }
 
 function formatMessage(message) {

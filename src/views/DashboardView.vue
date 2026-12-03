@@ -764,6 +764,14 @@ import { useSpeakingStatusStore } from '../stores/speakingStore'
 import { useAudioPlayerStore } from '../stores/audioPlayerStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatTimeAgo, formatDurationMmSs } from '../components/home/constants'
+import {
+  formatCompactLocalDateTime,
+  formatDateTime,
+  formatIsoDateTime,
+  formatUtcDateString,
+  getTodayUtcDateString,
+  unixSecondsToDate
+} from '@/utils/dateTime'
 import { queryQsoRecordsPage, getFmoDeviceConfig } from '@/bridge'
 import { gridToAddress } from '@/platform/gridService'
 import { normalizeHost } from '../utils/urlUtils'
@@ -900,10 +908,14 @@ const heroOwnCallsign = computed(
 )
 
 const currentDate = computed(() => new Date(now.value))
-const currentLocalIso = computed(() => currentDate.value.toISOString())
-const currentUtcIso = computed(() => currentDate.value.toISOString())
-const currentLocalTimeText = computed(() => formatDateTime(currentDate.value, 'local'))
-const currentUtcTimeText = computed(() => formatDateTime(currentDate.value, 'utc'))
+const currentLocalIso = computed(() => formatIsoDateTime(currentDate.value, 'local'))
+const currentUtcIso = computed(() => formatIsoDateTime(currentDate.value, 'utc'))
+const currentLocalTimeText = computed(() =>
+  formatDateTime(currentDate.value, { timeZone: 'local', showUtcOffset: true })
+)
+const currentUtcTimeText = computed(() =>
+  formatDateTime(currentDate.value, { timeZone: 'utc', showUtcOffset: true })
+)
 
 const displaySpeakerAddress = ref('')
 const hasMyCoordinate = computed(() => Number.isFinite(myLat.value) && Number.isFinite(myLng.value))
@@ -1193,46 +1205,7 @@ async function toggleDashboardAudioMute() {
 }
 
 function formatEventTime(utcTime) {
-  if (!utcTime) return ''
-  const date = new Date(utcTime * 1000)
-  const h = String(date.getHours()).padStart(2, '0')
-  const m = String(date.getMinutes()).padStart(2, '0')
-  const s = String(date.getSeconds()).padStart(2, '0')
-  return `${h}:${m}:${s}`
-}
-
-function formatDateTime(date, timezone = 'local') {
-  const timezoneOffset = timezone === 'utc' ? 0 : -date.getTimezoneOffset() / 60
-  const timezoneText =
-    timezoneOffset === 0
-      ? 'UTC+0'
-      : `UTC${timezoneOffset > 0 ? '+' : ''}${Number.isInteger(timezoneOffset) ? timezoneOffset : timezoneOffset.toFixed(1)}`
-  const getValue = (part) =>
-    timezone === 'utc'
-      ? {
-          year: date.getUTCFullYear(),
-          month: date.getUTCMonth() + 1,
-          day: date.getUTCDate(),
-          hours: date.getUTCHours(),
-          minutes: date.getUTCMinutes(),
-          seconds: date.getUTCSeconds()
-        }[part]
-      : {
-          year: date.getFullYear(),
-          month: date.getMonth() + 1,
-          day: date.getDate(),
-          hours: date.getHours(),
-          minutes: date.getMinutes(),
-          seconds: date.getSeconds()
-        }[part]
-
-  const year = getValue('year')
-  const month = String(getValue('month')).padStart(2, '0')
-  const day = String(getValue('day')).padStart(2, '0')
-  const hours = String(getValue('hours')).padStart(2, '0')
-  const minutes = String(getValue('minutes')).padStart(2, '0')
-  const seconds = String(getValue('seconds')).padStart(2, '0')
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds} ${timezoneText}`
+  return formatCompactLocalDateTime(unixSecondsToDate(utcTime), { now: now.value })
 }
 
 function formatCoordinate(value) {
@@ -1275,14 +1248,7 @@ function latLngToGrid(latitude, longitude) {
 }
 
 function formatContactTime(timestamp) {
-  if (!timestamp) return ''
-  const date = new Date(timestamp * 1000)
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  const seconds = String(date.getSeconds()).padStart(2, '0')
-  return `${month}-${day} ${hours}:${minutes}:${seconds}`
+  return formatDateTime(unixSecondsToDate(timestamp), { dateFormat: 'MM-DD' })
 }
 
 function gridToLatLng(grid) {
@@ -1374,14 +1340,6 @@ async function loadHistoryAddresses(records) {
   }
 }
 
-function getTodayUtcDate() {
-  const today = new Date()
-  const year = today.getUTCFullYear()
-  const month = String(today.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(today.getUTCDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 function getTodayContactAddress(record) {
   if (!record?.toGrid) return ''
   return todayContactAddressMap[record.toGrid] || record.toGrid
@@ -1411,18 +1369,12 @@ async function loadTodayContactRecords() {
   }
 
   try {
-    const result = await queryQsoRecordsPage(1, 999999, '', targetCallsign, getTodayUtcDate())
+    const result = await queryQsoRecordsPage(1, 999999, '', targetCallsign, getTodayUtcDateString())
     if (requestId !== todayContactRecordsRequestId || targetCallsign !== selectedFromCallsign.value)
       return
-    const todayUtcDate = getTodayUtcDate()
+    const todayUtcDate = getTodayUtcDateString()
     todayContactRecords.value = (result.data || []).filter((record) => {
-      if (!record.timestamp) return false
-      const date = new Date(record.timestamp * 1000)
-      const recordUtcDate = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(
-        2,
-        '0'
-      )}-${String(date.getUTCDate()).padStart(2, '0')}`
-      return recordUtcDate === todayUtcDate
+      return formatUtcDateString(unixSecondsToDate(record.timestamp)) === todayUtcDate
     })
     await loadTodayContactAddresses(todayContactRecords.value)
   } catch (error) {

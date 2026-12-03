@@ -67,9 +67,9 @@
             >
               <template v-if="col === 'timestamp'">
                 <div class="timestamp-div">
-                  <div>{{ formatDatePart(formatTimestamp(row[col])) }}</div>
+                  <div>{{ getTimestampParts(row[col]).date }}</div>
                   <div class="time-row">
-                    {{ formatTimePart(formatTimestamp(row[col])) }}
+                    {{ getTimestampParts(row[col]).time }}
                   </div>
                 </div>
               </template>
@@ -139,13 +139,14 @@
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, watch } from 'vue'
-import { formatTimestamp, formatFreqHz, isTodayContact } from './constants'
+import { formatFreqHz, isTodayContact } from './constants'
 import { gridToAddress } from '@/platform/gridService'
+import { formatDateTimeParts, unixSecondsToDate } from '@/utils/dateTime'
 import { t } from '@/i18n'
 
 const COLUMN_LABEL_KEYS = {
   dailyIndex: 'logs.columns.dailyIndex',
-  timestamp: 'logs.columns.utcTime',
+  timestamp: 'logs.columns.timestamp',
   freqHz: 'logs.columns.freq',
   fromCallsign: 'logs.columns.fromCallsign',
   fromGrid: 'logs.columns.fromGrid',
@@ -321,14 +322,8 @@ watch(
   }
 )
 
-function formatDatePart(dateTimeStr) {
-  if (!dateTimeStr) return ''
-  return dateTimeStr.split(' ')[0]
-}
-
-function formatTimePart(dateTimeStr) {
-  if (!dateTimeStr) return ''
-  return dateTimeStr.split(' ')[1]
+function getTimestampParts(timestamp) {
+  return formatDateTimeParts(unixSecondsToDate(timestamp))
 }
 </script>
 

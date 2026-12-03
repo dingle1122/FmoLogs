@@ -148,7 +148,7 @@
             </div>
             <div class="email-meta-line">
               <span class="email-label">{{ t('messages.timeLabel') }}</span>
-              <span class="email-time">{{ formatDateTime(currentDetail.timestamp) }}</span>
+              <span class="email-time">{{ formatMessageDetailTime(currentDetail.timestamp) }}</span>
             </div>
             <div v-if="currentDetail.to" class="email-meta-line">
               <span class="email-label">{{ t('messages.toLabel') }}</span>
@@ -264,7 +264,8 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
-import { t, getActiveLocale } from '@/i18n'
+import { t } from '@/i18n'
+import { formatCompactLocalDateTime, formatDateTime, unixSecondsToDate } from '@/utils/dateTime'
 import { useMessageStore, validateCallsign } from '../stores/messageStore'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'
@@ -325,30 +326,11 @@ const canSend = computed(() => {
 
 // 方法
 function formatTime(timestamp) {
-  if (!timestamp) return ''
-  const locale = getActiveLocale()
-  const date = new Date(timestamp * 1000)
-  const now = new Date()
-  const isToday = date.toDateString() === now.toDateString()
-
-  if (isToday) {
-    return date.toLocaleTimeString(locale, {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    })
-  }
-  return (
-    date.toLocaleDateString(locale, { month: 'short', day: 'numeric' }) +
-    ' ' +
-    date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  )
+  return formatCompactLocalDateTime(unixSecondsToDate(timestamp))
 }
 
-function formatDateTime(timestamp) {
-  if (!timestamp) return ''
-  const date = new Date(timestamp * 1000)
-  return date.toLocaleString(getActiveLocale())
+function formatMessageDetailTime(timestamp) {
+  return formatDateTime(unixSecondsToDate(timestamp))
 }
 
 async function selectMessage(msg) {

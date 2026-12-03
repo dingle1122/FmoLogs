@@ -200,7 +200,8 @@
 
 <script setup>
 import { ref, reactive, onUnmounted, watch, nextTick } from 'vue'
-import { t, getActiveLocale } from '@/i18n'
+import { t } from '@/i18n'
+import { formatDateTime } from '@/utils/dateTime'
 import { storeToRefs } from 'pinia'
 import confirmDialog from '../composables/useConfirm'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -469,13 +470,7 @@ function themeUrlToName(urlText) {
 }
 
 function formatThemeTime(timestamp) {
-  if (!timestamp) return ''
-  return new Intl.DateTimeFormat(getActiveLocale(), {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(new Date(timestamp))
+  return formatDateTime(timestamp, { dateFormat: 'MM-DD', timeFormat: 'HH:mm' })
 }
 
 async function startRenameTheme(theme) {

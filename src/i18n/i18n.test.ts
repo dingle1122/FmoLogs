@@ -5,7 +5,8 @@ import type { EngineHostHooks } from '@fmologs/qso-core'
 import { createBridgeContext, useLocale } from '@/bridge'
 import { resolveGridAddress } from '@/platform/gridService'
 import { formatFreqMhz, formatRelativeTime } from './format'
-import { resolveLocale, setLocalePreference, t } from './index'
+import { resolveLocale, setLocalePreference, t, translateIfExists } from './index'
+import type { MessageKey } from './types'
 
 const dummyHooks: EngineHostHooks = {
   httpFetch: fetch,
@@ -34,6 +35,74 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
     expect(t('errors.ERR_WS_API_ERROR', { code: 403 })).toBe('Device returned error (code: 403)')
 
     // 恢复默认
+    setLocalePreference('zh-CN')
+  })
+
+  it('formatRelativeTime 对非有限数或无效时间戳返回空字符串', () => {
+    const now = 1_760_000_000_000
+    setLocalePreference('zh-CN')
+    expect(formatRelativeTime(Number.NaN, now)).toBe('')
+    expect(formatRelativeTime(Number.POSITIVE_INFINITY, now)).toBe('')
+    expect(formatRelativeTime(0, now)).toBe('')
+    expect(formatRelativeTime(-1000, now)).toBe('')
+    expect(formatRelativeTime(now - 5000, Number.NaN)).toBe('')
+  })
+
+  it('translateIfExists 与日历 12 个月份字典在中英文下保持完整', () => {
+    const monthKeys: readonly MessageKey[] = [
+      'logs.calendar.months.0',
+      'logs.calendar.months.1',
+      'logs.calendar.months.2',
+      'logs.calendar.months.3',
+      'logs.calendar.months.4',
+      'logs.calendar.months.5',
+      'logs.calendar.months.6',
+      'logs.calendar.months.7',
+      'logs.calendar.months.8',
+      'logs.calendar.months.9',
+      'logs.calendar.months.10',
+      'logs.calendar.months.11'
+    ]
+
+    setLocalePreference('zh-CN')
+    expect(translateIfExists('nav.logs')).toBe('通联日志')
+    expect(translateIfExists('errors.ERR_WS_API_ERROR', { code: 500 })).toBe(
+      '设备返回错误 (code: 500)'
+    )
+    expect(translateIfExists('non.existent.key')).toBeUndefined()
+    expect(monthKeys.map((k) => t(k))).toEqual([
+      '1月',
+      '2月',
+      '3月',
+      '4月',
+      '5月',
+      '6月',
+      '7月',
+      '8月',
+      '9月',
+      '10月',
+      '11月',
+      '12月'
+    ])
+
+    setLocalePreference('en-US')
+    expect(translateIfExists('nav.logs')).toBe('Logs')
+    expect(translateIfExists('non.existent.key')).toBeUndefined()
+    expect(monthKeys.map((k) => t(k))).toEqual([
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ])
+
     setLocalePreference('zh-CN')
   })
 
