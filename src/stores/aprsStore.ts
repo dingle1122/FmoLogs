@@ -320,16 +320,24 @@ export const useAprsStore = defineStore('aprs', () => {
 
     return new Promise((resolve, reject) => {
       let settled = false
-      let testSocket: WebSocket
+      let testSocket: WebSocket | null = null
+      let timeoutTimer: ReturnType<typeof setTimeout> | null = null
       const cleanup = () => {
-        testSocket.onopen = null
-        testSocket.onmessage = null
-        testSocket.onerror = null
-        testSocket.onclose = null
+        if (timeoutTimer !== null) {
+          clearTimeout(timeoutTimer)
+          timeoutTimer = null
+        }
+        if (testSocket) {
+          testSocket.onopen = null
+          testSocket.onmessage = null
+          testSocket.onerror = null
+          testSocket.onclose = null
+        }
       }
       const finish = (err?: Error) => {
         if (settled) return
         settled = true
+        cleanup()
         if (err) reject(err)
         else resolve()
       }
@@ -343,12 +351,26 @@ export const useAprsStore = defineStore('aprs', () => {
         return
       }
 
+      timeoutTimer = setTimeout(() => {
+        statusMessage.value = t('runtime.aprs.connectionError')
+        statusType.value = 'info'
+        const sock = testSocket
+        cleanup()
+        try {
+          sock?.close()
+        } catch {
+          /* ignore */
+        }
+        finish(new Error(t('runtime.aprs.connectionError')))
+      }, 10000)
+
       testSocket.onopen = () => {
         statusMessage.value = t('runtime.aprs.testSuccess')
         statusType.value = 'success'
+        const sock = testSocket
         cleanup()
         try {
-          testSocket.close()
+          sock?.close()
         } catch {
           /* ignore */
         }
@@ -357,9 +379,10 @@ export const useAprsStore = defineStore('aprs', () => {
       testSocket.onerror = () => {
         statusMessage.value = t('runtime.aprs.connectionError')
         statusType.value = 'info'
+        const sock = testSocket
         cleanup()
         try {
-          testSocket.close()
+          sock?.close()
         } catch {
           /* ignore */
         }
@@ -701,7 +724,7 @@ export const useAprsStore = defineStore('aprs', () => {
   function selectServer(serverId: string) {
     activeServerId.value = serverId
     void saveActiveServerId(serverId)
-    if (wsConnected.value) disconnectWebSocket()
+    if (wsConnected.value || wsConnecting.value) disconnectWebSocket()
     statusMessage.value = t('runtime.aprs.testingConnection')
     statusType.value = 'info'
     connectWebSocket(true).catch((err) => {

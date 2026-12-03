@@ -3,6 +3,7 @@ import type { EngineHostHooks, NativeEventsBridge } from '@fmologs/qso-core'
 // @ts-ignore vite ?url asset import for Chrome 51 asm.js fallback
 import sqlJsAsmUrl from 'sql.js/dist/sql-asm.js?url'
 import { getPlatform } from '@/platform'
+import { isAndroidNativeRuntimeAvailable } from '@/platform/runtime'
 
 let cachedSqlJs: unknown = null
 let sqlJsAsmLoader: Promise<any> | null = null
@@ -226,7 +227,9 @@ async function nativeHttpFetch(input: RequestInfo | URL, init?: RequestInit): Pr
 
 export function createHostHooks(): EngineHostHooks {
   const platform = getPlatform()
-  const isNative = Capacitor.isNativePlatform()
+  const isNative =
+    Capacitor.isNativePlatform() &&
+    (Capacitor.getPlatform() !== 'android' || isAndroidNativeRuntimeAvailable())
 
   const nativeEventsBridge: NativeEventsBridge | undefined = platform.capabilities.hasNativeEvents
     ? {

@@ -180,11 +180,14 @@ export class SyncOrchestrator {
       )
 
       if (pulled.nextCursor) {
-        await this.storage.putSyncCursor({
-          sourceId: source.id,
-          cursor: pulled.nextCursor,
-          updatedAt: nowMs
-        })
+        const stillExists = await this.storage.getSource(source.id)
+        if (stillExists) {
+          await this.storage.putSyncCursor({
+            sourceId: source.id,
+            cursor: pulled.nextCursor,
+            updatedAt: nowMs
+          })
+        }
       }
 
       if (result.inserted + result.updated + result.upgraded > 0) {

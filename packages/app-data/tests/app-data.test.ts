@@ -192,6 +192,16 @@ describe('@fmologs/app-data 私有业务数据层', () => {
     expect(validateThemeCss('body { background: url(//evil.com/bg.png); }').valid).toBe(false)
     expect(validateThemeCss('body { background: url(javascript:alert(1)); }').valid).toBe(false)
     expect(validateThemeCss('body { background: url(data:text/html,abc); }').valid).toBe(false)
+    expect(validateThemeCss('@\\69 mport "https://evil.com/a.css";').valid).toBe(false)
+    expect(validateThemeCss('body { background: u\\72 l(https://evil.com/bg.png); }').valid).toBe(
+      false
+    )
+    expect(validateThemeCss('body { background: url(\\68 ttps://evil.com/bg.png); }').valid).toBe(
+      false
+    )
+    expect(
+      validateThemeCss('body { background-image: image-set("https://evil.com/p.png" 1x); }').valid
+    ).toBe(false)
     expect(validateThemeCss('body { color: red; } /* unclosed comment').valid).toBe(false)
     expect(validateThemeCss('body { content: "unclosed; }').valid).toBe(false)
     // 允许 data:image/*

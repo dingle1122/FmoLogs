@@ -49,7 +49,30 @@ export function validateThemeCss(cssText: string): CssValidationResult {
     }
   }
   const withoutComments = normalizedCss.replace(/\/\*[\s\S]*?\*\//g, '')
-  if (/@import\b/i.test(withoutComments) || /expression\s*\(/i.test(withoutComments)) {
+  const decodedCss = withoutComments
+    .replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (_m, hex: string) => {
+      const codePoint = parseInt(hex, 16)
+      if (!Number.isFinite(codePoint) || codePoint <= 0 || codePoint > 0x10ffff) {
+        return '\uFFFD'
+      }
+      try {
+        return String.fromCodePoint(codePoint)
+      } catch {
+        return '\uFFFD'
+      }
+    })
+    .replace(/\\([^\r\n\f])/g, '$1')
+
+  const isForbiddenCssUrl = (rawUrl: string): boolean => {
+    // eslint-disable-next-line no-control-regex
+    const compact = rawUrl.trim().replace(/[\x00-\x20]+/g, '')
+    return (
+      /^(https?:|\/\/|javascript:|vbscript:)/i.test(compact) ||
+      (/^data:/i.test(compact) && !/^data:image\//i.test(compact))
+    )
+  }
+
+  if (/@import\b/i.test(decodedCss) || /expression\s*\(/i.test(decodedCss)) {
     return {
       valid: false,
       normalizedCss,
@@ -59,19 +82,32 @@ export function validateThemeCss(cssText: string): CssValidationResult {
   }
   const urlPattern = /url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi
   let urlMatch: RegExpExecArray | null
-  while ((urlMatch = urlPattern.exec(withoutComments)) !== null) {
-    const rawUrl = (urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? '').trim()
-    // eslint-disable-next-line no-control-regex
-    const compact = rawUrl.replace(/[\x00-\x20]+/g, '')
-    if (
-      /^(https?:|\/\/|javascript:|vbscript:)/i.test(compact) ||
-      (/^data:/i.test(compact) && !/^data:image\//i.test(compact))
-    ) {
+  while ((urlMatch = urlPattern.exec(decodedCss)) !== null) {
+    const rawUrl = urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? ''
+    if (isForbiddenCssUrl(rawUrl)) {
       return {
         valid: false,
         normalizedCss,
         errorCode: 'CSS_FORBIDDEN_SCRIPT',
         error: 'CSS_FORBIDDEN_SCRIPT'
+      }
+    }
+  }
+  const imageSetPattern = /(?:-webkit-)?image-set\s*\(([^)]*)\)/gi
+  let imageSetMatch: RegExpExecArray | null
+  while ((imageSetMatch = imageSetPattern.exec(decodedCss)) !== null) {
+    const body = imageSetMatch[1] ?? ''
+    const stringUrlPattern = /"([^"]*)"|'([^']*)'/g
+    let strMatch: RegExpExecArray | null
+    while ((strMatch = stringUrlPattern.exec(body)) !== null) {
+      const rawUrl = strMatch[1] ?? strMatch[2] ?? ''
+      if (isForbiddenCssUrl(rawUrl)) {
+        return {
+          valid: false,
+          normalizedCss,
+          errorCode: 'CSS_FORBIDDEN_SCRIPT',
+          error: 'CSS_FORBIDDEN_SCRIPT'
+        }
       }
     }
   }

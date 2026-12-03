@@ -22,6 +22,12 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * FmoLocation: 原生 GPS 定位插件。
@@ -29,12 +35,33 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * - 定位结果通过 notifyListeners("location", ...) 推给 JS
  * - 前台服务 FmoLocationService 通过 Intent 启动/停止
  */
-@CapacitorPlugin(name = "FmoLocation")
+@CapacitorPlugin(
+        name = "FmoLocation",
+        permissions = {
+                @Permission(
+                        alias = "location",
+                        strings = {
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                        }
+                ),
+                @Permission(
+                        alias = "notifications",
+                        strings = {
+                                Manifest.permission.POST_NOTIFICATIONS
+                        }
+                ),
+                @Permission(
+                        alias = "backgroundLocation",
+                        strings = {
+                                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                        }
+                )
+        }
+)
 public class FmoLocationPlugin extends Plugin {
 
     private static final String TAG = "FmoLocationPlugin";
-    private static final int PERM_REQ_LOCATION = 2001;
-    private static final int PERM_REQ_BACKGROUND = 2002;
     private static final long LOCATION_MAX_AGE_MS = 60_000L;  // 缓存定位最大有效期 60s
 
     private static volatile FmoLocationPlugin sInstance;
@@ -44,6 +71,7 @@ public class FmoLocationPlugin extends Plugin {
     private LocationManager locationManager;
     private LocationListener watchingListener;
     private volatile Location lastLocation;
+    private final Set<LocationListener> activeSingleListeners = new CopyOnWriteArraySet<>();
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -58,6 +86,15 @@ public class FmoLocationPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
+        for (LocationListener listener : activeSingleListeners) {
+            try {
+                if (locationManager != null) {
+                    locationManager.removeUpdates(listener);
+                }
+            } catch (Exception ignore) {}
+        }
+        activeSingleListeners.clear();
         stopWatchingInternal();
         sInstance = null;
         super.handleOnDestroy();
@@ -183,27 +220,27 @@ public class FmoLocationPlugin extends Plugin {
             return;
         }
 
-        // 保存调用，等待 handleRequestPermissionsResult 中处理结果
-        saveCall(call);
-
-        java.util.ArrayList<String> perms = new java.util.ArrayList<>();
-        if (!fineGranted) perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        if (!coarseGranted) perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        java.util.ArrayList<String> aliases = new java.util.ArrayList<>();
+        if (!fineGranted || !coarseGranted) aliases.add("location");
         if (!notifGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.POST_NOTIFICATIONS);
+            aliases.add("notifications");
         }
+        requestPermissionForAliases(aliases.toArray(new String[0]), call, "locationPermsCallback");
+    }
 
-        act.runOnUiThread(() -> {
-            try {
-                ActivityCompat.requestPermissions(act, perms.toArray(new String[0]), PERM_REQ_LOCATION);
-            } catch (Exception e) {
-                Log.w(TAG, "requestPermissions failed", e);
-                PluginCall savedCall = getSavedCall();
-                if (savedCall != null) {
-                    savedCall.resolve(new JSObject().put("granted", false));
-                }
-            }
-        });
+    @PermissionCallback
+    private void locationPermsCallback(PluginCall call) {
+        Activity act = getActivity();
+        boolean locGranted = false;
+        if (act != null) {
+            locGranted = ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        JSObject result = new JSObject();
+        result.put("granted", locGranted);
+        call.resolve(result);
     }
 
     /**
@@ -224,50 +261,19 @@ public class FmoLocationPlugin extends Plugin {
             return;
         }
 
-        saveCall(call);
-        act.runOnUiThread(() -> {
-            try {
-                ActivityCompat.requestPermissions(act,
-                        new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION},
-                        PERM_REQ_BACKGROUND);
-            } catch (Exception e) {
-                Log.w(TAG, "requestBackgroundPermission failed", e);
-                PluginCall savedCall = getSavedCall();
-                if (savedCall != null) {
-                    savedCall.resolve(new JSObject().put("granted", false));
-                }
-            }
-        });
+        requestPermissionForAliases(new String[]{"backgroundLocation"}, call, "backgroundPermCallback");
     }
 
-    @Override
-    protected void handleRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.handleRequestPermissionsResult(requestCode, permissions, grantResults);
-
-        PluginCall savedCall = getSavedCall();
-        if (savedCall == null) return;
-
-        if (requestCode == PERM_REQ_LOCATION) {
-            // 前台定位：检查系统最新的权限状态
-            Activity act = getActivity();
-            boolean locGranted = false;
-            if (act != null) {
-                locGranted = ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_FINE_LOCATION)
-                        == PackageManager.PERMISSION_GRANTED
-                        || ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_COARSE_LOCATION)
-                        == PackageManager.PERMISSION_GRANTED;
-            }
-            JSObject result = new JSObject();
-            result.put("granted", locGranted);
-            savedCall.resolve(result);
-        } else if (requestCode == PERM_REQ_BACKGROUND) {
-            // 后台定位
-            boolean bgGranted = grantResults != null && grantResults.length > 0
-                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-            JSObject result = new JSObject();
-            result.put("granted", bgGranted);
-            savedCall.resolve(result);
-        }
+    @PermissionCallback
+    private void backgroundPermCallback(PluginCall call) {
+        Activity act = getActivity();
+        boolean bgGranted = act != null
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        JSObject result = new JSObject();
+        result.put("granted", bgGranted);
+        call.resolve(result);
     }
 
     // ---- 单次定位 ----
@@ -318,16 +324,22 @@ public class FmoLocationPlugin extends Plugin {
             Log.i(TAG, "getCurrentPosition: Service running but buffer empty, request single update");
         }
 
-        final boolean[] resolved = {false};
+        final AtomicBoolean resolved = new AtomicBoolean(false);
         final LocationListener[] activeListenerHolder = new LocationListener[1];
+        final Object listenerLock = new Object();
 
         // 内部辅助：解析并清理
         final Runnable cleanup = () -> {
-            if (activeListenerHolder[0] != null) {
-                try {
-                    locationManager.removeUpdates(activeListenerHolder[0]);
-                } catch (Exception ignore) {}
+            LocationListener listenerToRemove;
+            synchronized (listenerLock) {
+                listenerToRemove = activeListenerHolder[0];
                 activeListenerHolder[0] = null;
+            }
+            if (listenerToRemove != null) {
+                activeSingleListeners.remove(listenerToRemove);
+                try {
+                    locationManager.removeUpdates(listenerToRemove);
+                } catch (Exception ignore) {}
             }
         };
 
@@ -338,8 +350,7 @@ public class FmoLocationPlugin extends Plugin {
         LocationListener gpsListener = new LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
-                if (resolved[0] || location == null) return;
-                resolved[0] = true;
+                if (location == null || !resolved.compareAndSet(false, true)) return;
                 lastLocation = location;
                 cleanup.run();
                 JSObject result = new JSObject();
@@ -355,19 +366,23 @@ public class FmoLocationPlugin extends Plugin {
 
         try {
             if (gpsEnabled) {
-                activeListenerHolder[0] = gpsListener;
+                synchronized (listenerLock) {
+                    activeListenerHolder[0] = gpsListener;
+                }
+                activeSingleListeners.add(gpsListener);
                 locationManager.requestSingleUpdate(
                         LocationManager.GPS_PROVIDER, gpsListener, Looper.getMainLooper());
                 Log.i(TAG, "getCurrentPosition: requesting GPS first");
             } else if (networkEnabled) {
                 // 跳过 GPS 阶段，直接 NETWORK，并继续注册下方的总超时以防永久挂起与监听器泄漏
                 Log.i(TAG, "getCurrentPosition: GPS disabled, fallback to NETWORK");
-                startNetworkPhase(call, resolved, activeListenerHolder, cleanup);
+                startNetworkPhase(call, resolved, activeListenerHolder, listenerLock, cleanup);
             } else {
                 call.reject("No location provider available");
                 return;
             }
         } catch (SecurityException se) {
+            cleanup.run();
             call.reject("Location permission denied: " + se.getMessage());
             return;
         }
@@ -375,11 +390,11 @@ public class FmoLocationPlugin extends Plugin {
         // 阶段 1 超时 → 阶段 2：NETWORK 兜底（仅 GPS 启用时需要）
         if (gpsEnabled) {
             mainHandler.postDelayed(() -> {
-                if (resolved[0]) return;
+                if (resolved.get()) return;
                 cleanup.run();
                 if (networkEnabled) {
                     Log.i(TAG, "getCurrentPosition: GPS timed out, fallback to NETWORK");
-                    startNetworkPhase(call, resolved, activeListenerHolder, cleanup);
+                    startNetworkPhase(call, resolved, activeListenerHolder, listenerLock, cleanup);
                 } else {
                     // GPS 超时且无 NETWORK，等总超时再用 lastKnown 兜底
                     Log.w(TAG, "getCurrentPosition: GPS timed out and NETWORK disabled");
@@ -389,9 +404,8 @@ public class FmoLocationPlugin extends Plugin {
 
         // 总超时：lastKnownLocation 兜底
         mainHandler.postDelayed(() -> {
-            if (resolved[0]) return;
+            if (!resolved.compareAndSet(false, true)) return;
             cleanup.run();
-            resolved[0] = true;
             Location fallback = null;
             try {
                 if (gpsEnabled) {
@@ -421,15 +435,15 @@ public class FmoLocationPlugin extends Plugin {
 
     private void startNetworkPhase(
             PluginCall call,
-            boolean[] resolved,
+            AtomicBoolean resolved,
             LocationListener[] activeListenerHolder,
+            Object listenerLock,
             Runnable cleanup
     ) {
         LocationListener networkListener = new LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
-                if (resolved[0] || location == null) return;
-                resolved[0] = true;
+                if (location == null || !resolved.compareAndSet(false, true)) return;
                 lastLocation = location;
                 cleanup.run();
                 JSObject result = new JSObject();
@@ -443,12 +457,20 @@ public class FmoLocationPlugin extends Plugin {
             @Override public void onProviderDisabled(String provider) {}
         };
         try {
-            activeListenerHolder[0] = networkListener;
+            synchronized (listenerLock) {
+                activeListenerHolder[0] = networkListener;
+            }
+            activeSingleListeners.add(networkListener);
             locationManager.requestSingleUpdate(
                     LocationManager.NETWORK_PROVIDER, networkListener, Looper.getMainLooper());
         } catch (SecurityException se) {
             // 由总超时 lastKnown 兜底处理
-            activeListenerHolder[0] = null;
+            activeSingleListeners.remove(networkListener);
+            synchronized (listenerLock) {
+                if (activeListenerHolder[0] == networkListener) {
+                    activeListenerHolder[0] = null;
+                }
+            }
         }
     }
 

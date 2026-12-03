@@ -188,15 +188,21 @@ export const useLocationStore = defineStore('location', () => {
             await startReporting()
           }
         } else {
-          const unwatch = watch(
+          if (coldStartUnwatch) {
+            coldStartUnwatch()
+            coldStartUnwatch = null
+          }
+          coldStartUnwatch = watch(
             [() => settingsStore.fmoAddress, () => enabled.value],
             async ([addr, isEnabled]) => {
               if (!isEnabled || isReporting.value) {
-                unwatch()
+                coldStartUnwatch?.()
+                coldStartUnwatch = null
                 return
               }
               if (!addr) return
-              unwatch()
+              coldStartUnwatch?.()
+              coldStartUnwatch = null
               await checkPermission()
               if (enabled.value && !isReporting.value && permissionGranted.value) {
                 await startReporting()
@@ -553,10 +559,15 @@ export const useLocationStore = defineStore('location', () => {
   }
 
   let awaitingTimer: number | null = null
+  let coldStartUnwatch: (() => void) | null = null
 
   /** 组件卸载时清理 */
   function teardown() {
     isTearingDown = true
+    if (coldStartUnwatch) {
+      coldStartUnwatch()
+      coldStartUnwatch = null
+    }
     if (awaitingTimer !== null) {
       window.clearTimeout(awaitingTimer)
       awaitingTimer = null

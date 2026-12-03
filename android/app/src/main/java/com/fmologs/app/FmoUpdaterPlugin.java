@@ -138,7 +138,7 @@ public class FmoUpdaterPlugin extends Plugin {
                     JSObject ret = new JSObject();
                     ret.put("path", finalFile.getAbsolutePath());
                     call.resolve(ret);
-                    mainHandler.post(() -> installApk(finalFile));
+                    mainHandler.post(() -> installApk(finalFile, true));
                 } catch (Exception e) {
                     deleteUpdateFiles(tmpFile, finalFile);
                     clearNotification();
@@ -397,11 +397,15 @@ public class FmoUpdaterPlugin extends Plugin {
     }
 
     private boolean installApk(File apkFile) {
+        return installApk(apkFile, false);
+    }
+
+    private boolean installApk(File apkFile, boolean alreadyVerified) {
         Context ctx = getContext();
         if (ctx == null || apkFile == null || !apkFile.exists()) {
             return false;
         }
-        if (!verifyApkSignatureMatchesSelf(ctx, apkFile)) {
+        if (!alreadyVerified && !verifyApkSignatureMatchesSelf(ctx, apkFile)) {
             Log.e(TAG, "Refusing to install APK: signing certificate mismatch");
             //noinspection ResultOfMethodCallIgnored
             apkFile.delete();

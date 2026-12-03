@@ -379,6 +379,7 @@ export const useSyncStore = defineStore('sync', () => {
         const needsFullSync = now - lastFullSyncTime >= oneHour
 
         for (const address of addresses) {
+          if (isAborted) break
           if (!address || !address.host) continue
           try {
             if (needsFullSync) {
@@ -395,10 +396,11 @@ export const useSyncStore = defineStore('sync', () => {
           } catch (err) {
             console.error(`同步 ${address.host} 失败:`, err)
           }
+          if (isAborted) break
           await new Promise((r) => setTimeout(r, 300))
         }
 
-        if (needsFullSync) lastFullSyncTime = now
+        if (needsFullSync && !isAborted) lastFullSyncTime = now
       } catch (err) {
         console.error('定时同步失败:', err)
       } finally {
@@ -415,7 +417,7 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   async function syncToday(fmoAddress: string, protocol: string, days = 1, addressId?: string) {
-    if (!fmoAddress || syncing.value || isAborted) return
+    if (!fmoAddress || syncing.value || isAutoSyncing || isAborted) return
 
     syncing.value = true
     syncStatus.value = t('runtime.sync.connecting')
@@ -467,7 +469,7 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   async function syncIncremental(fmoAddress: string, protocol: string, addressId?: string) {
-    if (!fmoAddress || syncing.value || isAborted) return
+    if (!fmoAddress || syncing.value || isAutoSyncing || isAborted) return
 
     syncing.value = true
     syncStatus.value = t('runtime.sync.connecting')
@@ -517,7 +519,7 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   async function syncFull(fmoAddress: string, protocol: string, addressId?: string) {
-    if (!fmoAddress || syncing.value || isAborted) return
+    if (!fmoAddress || syncing.value || isAutoSyncing || isAborted) return
 
     syncing.value = true
     syncStatus.value = t('runtime.sync.connecting')
@@ -571,7 +573,7 @@ export const useSyncStore = defineStore('sync', () => {
     syncType: 'today' | 'incremental' | 'full',
     days = 1
   ) {
-    if (!addresses || addresses.length === 0 || syncing.value || isAborted) return
+    if (!addresses || addresses.length === 0 || syncing.value || isAutoSyncing || isAborted) return
 
     syncing.value = true
     syncFailedRecords.value = []

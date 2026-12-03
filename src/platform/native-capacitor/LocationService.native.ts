@@ -35,29 +35,37 @@ export class NativeLocationService implements ILocationService {
 
   constructor() {
     // 监听原生 location 事件，分发给所有注册的回调
-    Location.addListener('location', (data: { latitude: number; longitude: number }) => {
-      if (data && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-        for (const cb of this.locationCallbacks) {
-          try {
-            cb({ latitude: data.latitude, longitude: data.longitude })
-          } catch {
-            // 忽略回调异常
+    Promise.resolve(
+      Location.addListener('location', (data: { latitude: number; longitude: number }) => {
+        if (data && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+          for (const cb of this.locationCallbacks) {
+            try {
+              cb({ latitude: data.latitude, longitude: data.longitude })
+            } catch {
+              // 忽略回调异常
+            }
           }
         }
-      }
+      })
+    ).catch((err) => {
+      console.warn('[Location] addListener(location) failed', err)
     })
 
     // 监听原生 reportStatus 事件，分发给所有注册的回调
-    Location.addListener('reportStatus', (data: ReportStatusResult) => {
-      if (data && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-        for (const cb of this.reportStatusCallbacks) {
-          try {
-            cb(data)
-          } catch {
-            // 忽略回调异常
+    Promise.resolve(
+      Location.addListener('reportStatus', (data: ReportStatusResult) => {
+        if (data && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+          for (const cb of this.reportStatusCallbacks) {
+            try {
+              cb(data)
+            } catch {
+              // 忽略回调异常
+            }
           }
         }
-      }
+      })
+    ).catch((err) => {
+      console.warn('[Location] addListener(reportStatus) failed', err)
     })
   }
 

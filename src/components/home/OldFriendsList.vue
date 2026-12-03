@@ -192,10 +192,30 @@ function clearTimers() {
   }
 }
 
+function resolveScrollRoot(el) {
+  const container = el.closest('.old-friends-container')
+  const contentArea = el.closest('.content-area')
+  if (container && typeof window !== 'undefined') {
+    const style = window.getComputedStyle(container)
+    const isScrollable = style.overflowY === 'auto' || style.overflowY === 'scroll'
+    if (isScrollable && container.scrollHeight > container.clientHeight) {
+      return container
+    }
+    if (
+      isScrollable &&
+      container.clientHeight > 0 &&
+      (!contentArea || contentArea.scrollHeight <= contentArea.clientHeight)
+    ) {
+      return container
+    }
+  }
+  return contentArea || container || null
+}
+
 function setupObserver() {
   if (!loadMoreRef.value) return
 
-  scrollRoot = loadMoreRef.value.closest('.content-area')
+  scrollRoot = resolveScrollRoot(loadMoreRef.value)
   scrollRoot?.addEventListener('scroll', handleScrollLoad, { passive: true })
 
   if (typeof IntersectionObserver !== 'undefined') {

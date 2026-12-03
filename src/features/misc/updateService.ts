@@ -111,12 +111,26 @@ function setUpdateState(partial: Partial<typeof updateState>): void {
   Object.assign(updateState, partial)
 }
 
+let checkInFlight = false
+let updateCancelled = false
+
+function isAndroidWebViewShell(): boolean {
+  try {
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') return true
+  } catch {
+    /* ignore */
+  }
+  const ua = globalThis.navigator?.userAgent || ''
+  return /Android/i.test(ua) && /;\s*wv\)/i.test(ua)
+}
+
 async function installProgressListener(): Promise<void> {
   if (listenerInstalled || !isAndroidNative()) return
   if (listenerPromise) return listenerPromise
   listenerPromise = (async () => {
     try {
       _progressHandle = await FmoUpdater.addListener('progress', (payload) => {
+        if (updateCancelled || !updateState.active) return
         setUpdateState({
           visible: true,
           phase: payload.status === 'installing' ? 'installing' : 'downloading',
@@ -272,6 +286,8 @@ function buildUpdateMessage(current: CurrentVersion, manifest: UpdateManifest): 
 
 export async function cancelAndroidUpdate(): Promise<void> {
   if (!isAndroidNative()) return
+  updateCancelled = true
+  resetUpdateState()
   try {
     await FmoUpdater.cancelUpdate()
   } finally {
@@ -288,6 +304,11 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
     if (!options.silent) toast.info(t('settings.update.platformUnsupported'))
     return false
   }
+  if (checkInFlight || updateState.active) {
+    return false
+  }
+  checkInFlight = true
+  updateCancelled = false
 
   try {
     const useNativeUpdater = isAndroidNative()
@@ -359,6 +380,7 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
       apkUrl: manifest.apkUrl,
       sha256: manifest.sha256
     })
+    if (updateCancelled) return false
     setUpdateState({
       phase: 'installing',
       active: false,
@@ -372,15 +394,21 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
   } catch (err) {
     console.error('checkForAndroidUpdate failed:', err)
     resetUpdateState()
-    if (!options.silent) {
+    if (!options.silent && !updateCancelled) {
       toast.error(err instanceof Error ? err.message : t('settings.update.checkFailed'))
     }
     return false
+  } finally {
+    checkInFlight = false
   }
 }
 
 function openUpdateUrl(apkUrl: string): void {
-  window.location.assign(`fmologs://webview-download?url=${encodeURIComponent(apkUrl)}`)
+  if (isAndroidWebViewShell()) {
+    window.location.assign(`fmologs://webview-download?url=${encodeURIComponent(apkUrl)}`)
+    return
+  }
+  window.location.assign(apkUrl)
 }
 
 export async function checkAndroidUpdateOnStartup(): Promise<void> {

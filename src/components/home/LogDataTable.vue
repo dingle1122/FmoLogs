@@ -208,7 +208,7 @@ async function loadGridAddresses() {
     if (row.toGrid) grids.add(row.toGrid)
   }
   for (const grid of grids) {
-    if (gridAddressMap[grid]) continue
+    if (Object.prototype.hasOwnProperty.call(gridAddressMap, grid)) continue
     try {
       const result = await gridToAddress(grid)
       gridAddressMap[grid] = formatGridAddress(result)

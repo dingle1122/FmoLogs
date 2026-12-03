@@ -43,10 +43,14 @@ export async function queryFmoMapStationPackets(
     else options.signal.addEventListener('abort', abort, { once: true })
   }
 
-  const timeoutId = setTimeout(() => {
-    timedOut = true
-    abort()
-  }, timeout)
+  let timeoutId: ReturnType<typeof setTimeout> | null = null
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      timedOut = true
+      abort()
+      reject(new Error('ERR_HTTP_TIMEOUT'))
+    }, timeout)
+  })
 
   try {
     const fetchInit: RequestInit = {
@@ -55,7 +59,10 @@ export async function queryFmoMapStationPackets(
     if (controller) {
       fetchInit.signal = controller.signal
     }
-    const response = await fetch(`${getApiBaseUrl()}${path}`, fetchInit)
+    const response = await Promise.race([
+      fetch(`${getApiBaseUrl()}${path}`, fetchInit),
+      timeoutPromise
+    ])
     if (response.status === 404) return []
     if (!response.ok) throw new Error(`ERR_HTTP_DOWNLOAD_FAILED`)
 
@@ -71,7 +78,7 @@ export async function queryFmoMapStationPackets(
     if (timedOut) return []
     throw error
   } finally {
-    clearTimeout(timeoutId)
+    if (timeoutId !== null) clearTimeout(timeoutId)
     if (options.signal) {
       options.signal.removeEventListener('abort', abort)
     }

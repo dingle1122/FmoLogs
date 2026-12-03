@@ -263,6 +263,10 @@ public class FmoEventsPlugin extends Plugin {
         for (String id : connections.keySet().toArray(new String[0])) {
             closeConnection(id);
         }
+        Context ctx = getContext();
+        if (ctx != null) {
+            FmoSpeakerNotification.cancel(ctx);
+        }
         handler.removeCallbacksAndMessages(null);
         if (httpClient != null) {
             try {
@@ -283,6 +287,12 @@ public class FmoEventsPlugin extends Plugin {
         stopServerInfoPolling(state);
         if (state.ws != null) {
             try { state.ws.cancel(); } catch (Exception ignore) {}
+        }
+        if (connections.isEmpty() || addressId.equals(primaryAddressId)) {
+            Context ctx = getContext();
+            if (ctx != null) {
+                FmoSpeakerNotification.cancel(ctx);
+            }
         }
     }
 

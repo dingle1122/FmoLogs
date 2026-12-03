@@ -153,7 +153,13 @@ export class AudioStreamPlayer {
       this.audioCtx.resume().catch(() => {})
     }
 
-    const socket = new WebSocket(this.url)
+    let socket
+    try {
+      socket = new WebSocket(this.url)
+    } catch (err) {
+      this.disconnect()
+      throw err
+    }
     socket.binaryType = 'arraybuffer'
     this.ws = socket
 

@@ -101,7 +101,7 @@
                       @input="handleThemeNameInput(theme.id, $event)"
                       @keydown.enter.prevent="handleRenameTheme(theme.id)"
                     >
-                      {{ editingThemeId === theme.id ? themeNameDrafts[theme.id] : theme.name }}
+                      {{ theme.name }}
                     </h3>
                     <button
                       class="theme-inline-icon"
@@ -200,7 +200,7 @@
 
 <script setup>
 import { ref, reactive, onUnmounted, watch, nextTick } from 'vue'
-import { t } from '@/i18n'
+import { t, getActiveLocale } from '@/i18n'
 import { storeToRefs } from 'pinia'
 import confirmDialog from '../composables/useConfirm'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -470,7 +470,7 @@ function themeUrlToName(urlText) {
 
 function formatThemeTime(timestamp) {
   if (!timestamp) return ''
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat(getActiveLocale(), {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -485,6 +485,7 @@ async function startRenameTheme(theme) {
   await nextTick()
   const title = document.querySelector(`[data-theme-rename-id="${theme.id}"]`)
   if (title instanceof HTMLElement) {
+    title.textContent = theme.name
     title.focus()
     const selection = window.getSelection()
     const range = document.createRange()

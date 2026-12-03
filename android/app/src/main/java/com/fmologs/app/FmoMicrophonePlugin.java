@@ -138,12 +138,16 @@ public class FmoMicrophonePlugin extends Plugin {
     @PluginMethod
     public void stop(PluginCall call) { stopCapture(); call.resolve(); }
 
-    private synchronized void stopCapture() {
-        running = false;
-        AudioRecord rec = recorder;
-        recorder = null;
-        Thread thread = captureThread;
-        captureThread = null;
+    private void stopCapture() {
+        AudioRecord rec;
+        Thread thread;
+        synchronized (this) {
+            running = false;
+            rec = recorder;
+            recorder = null;
+            thread = captureThread;
+            captureThread = null;
+        }
         if (rec != null) {
             try { rec.stop(); } catch (Exception ignored) {}
         }

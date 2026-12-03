@@ -53,7 +53,7 @@ export class NativeAudioService implements IAudioService {
   private statusHandle: { remove: () => Promise<void> } | null = null
   private muteHandle: { remove: () => Promise<void> } | null = null
   private pcmHandle: { remove: () => Promise<void> } | null = null
-  private pcmStartPromise: Promise<void> | null = null
+  private pcmOpChain: Promise<void> = Promise.resolve()
   private listenersInstalled = false
 
   private installListeners() {
@@ -68,9 +68,13 @@ export class NativeAudioService implements IAudioService {
           console.warn('[Audio] status listener error', err)
         }
       }
-    }).then((h) => {
-      this.statusHandle = h
     })
+      .then((h) => {
+        this.statusHandle = h
+      })
+      .catch((err) => {
+        console.warn('[Audio] addListener(status) failed', err)
+      })
 
     FmoAudio.addListener('muteChanged', (payload: any) => {
       const muted = !!payload?.muted
@@ -81,9 +85,13 @@ export class NativeAudioService implements IAudioService {
           console.warn('[Audio] mute listener error', err)
         }
       }
-    }).then((h) => {
-      this.muteHandle = h
     })
+      .then((h) => {
+        this.muteHandle = h
+      })
+      .catch((err) => {
+        console.warn('[Audio] addListener(muteChanged) failed', err)
+      })
   }
 
   async start(cfg: AudioStartConfig): Promise<void> {
@@ -134,11 +142,16 @@ export class NativeAudioService implements IAudioService {
     return () => this.muteListeners.delete(cb)
   }
 
-  private async ensurePcmCaptureStarted(): Promise<void> {
-    if (this.pcmHandle) return
-    if (this.pcmStartPromise) return this.pcmStartPromise
+  private enqueuePcmOp(op: () => Promise<void>): Promise<void> {
+    const next = this.pcmOpChain.then(op, op)
+    this.pcmOpChain = next.catch(() => {})
+    return next
+  }
 
-    this.pcmStartPromise = (async () => {
+  private async ensurePcmCaptureStarted(): Promise<void> {
+    return this.enqueuePcmOp(async () => {
+      if (this.pcmHandle || this.pcmListeners.size === 0) return
+
       let handle: { remove: () => Promise<void> } | null = null
       try {
         handle = await FmoAudio.addListener('pcm', (payload: any) => {
@@ -169,30 +182,34 @@ export class NativeAudioService implements IAudioService {
         await FmoAudio.setPcmCaptureEnabled({ enabled: true })
         this.pcmHandle = handle
         if (this.pcmListeners.size === 0) {
-          await this.stopPcmCaptureIfIdle()
+          const staleHandle = this.pcmHandle
+          this.pcmHandle = null
+          try {
+            await FmoAudio.setPcmCaptureEnabled({ enabled: false })
+          } finally {
+            await staleHandle?.remove().catch(() => {})
+          }
         }
       } catch (err) {
         if (handle) {
           await handle.remove().catch(() => {})
         }
         throw err
-      } finally {
-        this.pcmStartPromise = null
       }
-    })()
-
-    return this.pcmStartPromise
+    })
   }
 
   private async stopPcmCaptureIfIdle(): Promise<void> {
-    if (this.pcmListeners.size > 0) return
-    const handle = this.pcmHandle
-    this.pcmHandle = null
-    try {
-      await FmoAudio.setPcmCaptureEnabled({ enabled: false })
-    } finally {
-      await handle?.remove().catch(() => {})
-    }
+    return this.enqueuePcmOp(async () => {
+      if (this.pcmListeners.size > 0 || !this.pcmHandle) return
+      const handle = this.pcmHandle
+      this.pcmHandle = null
+      try {
+        await FmoAudio.setPcmCaptureEnabled({ enabled: false })
+      } finally {
+        await handle.remove().catch(() => {})
+      }
+    })
   }
 
   async onPcmChunk(cb: (chunk: AudioPcmChunk) => void): Promise<() => Promise<void>> {

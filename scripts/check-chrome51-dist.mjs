@@ -132,8 +132,8 @@ function stripStringsCommentsAndRegex(code) {
       lastSigChar = '/'
       continue
     }
-    // 字符串字面量
-    if (ch === '"' || ch === "'" || ch === '`') {
+    // 字符串字面量（单引号/双引号）
+    if (ch === '"' || ch === "'") {
       const quote = ch
       out += ' '
       i++
@@ -149,6 +149,73 @@ function stripStringsCommentsAndRegex(code) {
         i++
       }
       lastSigChar = quote
+      continue
+    }
+    // 模板字符串：剥离纯文本段，但保留 ${...} 表达式供语法扫描
+    if (ch === '`') {
+      out += ' '
+      i++
+      let templateDepth = 1
+      const exprBraceStack = []
+      while (i < len && templateDepth > 0) {
+        if (exprBraceStack.length === 0) {
+          if (code[i] === '\\') {
+            i += 2
+            continue
+          }
+          if (code[i] === '`') {
+            templateDepth--
+            i++
+            continue
+          }
+          if (code[i] === '$' && code[i + 1] === '{') {
+            out += ' '
+            exprBraceStack.push(1)
+            i += 2
+            continue
+          }
+          i++
+        } else {
+          const c = code[i]
+          if (c === '"' || c === "'") {
+            const q = c
+            out += ' '
+            i++
+            while (i < len) {
+              if (code[i] === '\\') {
+                i += 2
+                continue
+              }
+              if (code[i] === q) {
+                i++
+                break
+              }
+              i++
+            }
+            continue
+          }
+          if (c === '{') {
+            exprBraceStack[exprBraceStack.length - 1]++
+            out += c
+            i++
+            continue
+          }
+          if (c === '}') {
+            exprBraceStack[exprBraceStack.length - 1]--
+            if (exprBraceStack[exprBraceStack.length - 1] === 0) {
+              exprBraceStack.pop()
+              out += ' '
+            } else {
+              out += c
+            }
+            i++
+            continue
+          }
+          out += c
+          i++
+        }
+      }
+      lastSigChar = '`'
       continue
     }
     out += ch

@@ -69,8 +69,12 @@ function finish(interrupted: boolean): Float32Array {
       current.inferredStart,
       current.inferredOffset
     )
-    if (current.inferredStart !== undefined)
+    if (
+      current.inferredStart !== undefined &&
+      !result.warnings.some((w) => w.includes('行同步推测'))
+    ) {
       result.warnings.push('未接收到图像头部，模式由行同步推测；缺失的顶部行数未知')
+    }
     if (interrupted) result.warnings.push('音频流中断，图像可能不完整')
     postWorkerMessage({ type: 'result', result }, [result.pixels.buffer])
   } catch (err) {
@@ -160,8 +164,12 @@ function process(samples: Float32Array) {
             PREVIEW_MIN_INTERVAL_MS,
             Math.round(elapsed * PREVIEW_ADAPTIVE_MULTIPLIER)
           )
-          if (session.inferredStart !== undefined)
+          if (
+            session.inferredStart !== undefined &&
+            !preview.warnings.some((w) => w.includes('行同步推测'))
+          ) {
             preview.warnings.push('未接收到图像头部，模式由行同步推测；缺失的顶部行数未知')
+          }
           postWorkerMessage({ type: 'preview', result: preview }, [preview.pixels.buffer])
         } catch {
           // A complete image line may not have arrived yet.

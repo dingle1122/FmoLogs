@@ -716,14 +716,8 @@ function fmoPreviewGoBack() {
       if (fmoBackableCount.value > 0) fmoBackableCount.value -= 1
       return
     } catch {
-      // 继续降级
+      // 跨域限制时不可调用 window.history.back()，否则会触发全局弹框返回拦截并直接关闭预览
     }
-  }
-  // 兜底：iframe 的子页导航会在顶层 history 留下 entry，
-  // 顶层 back 可让 iframe 回退，而不改变 Vue 路由 URL
-  if (fmoBackableCount.value > 0) {
-    fmoBackableCount.value -= 1
-    window.history.back()
   }
 }
 

@@ -105,7 +105,12 @@ public class FmoAudioService extends Service {
         if (ACTION_STOP_CLICK.equals(action)) {
             if (debounce("stop")) {
                 FmoAudioPlugin p = FmoAudioPlugin.getInstance();
-                if (p != null) p.handleStopFromNotification();
+                if (p != null) {
+                    p.handleStopFromNotification();
+                } else {
+                    stopForeground(STOP_FOREGROUND_REMOVE);
+                    stopSelf();
+                }
             }
             return START_NOT_STICKY;
         }

@@ -113,7 +113,7 @@ public class MainActivity extends BridgeActivity {
 
         IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(downloadCompleteReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            registerReceiver(downloadCompleteReceiver, filter, Context.RECEIVER_EXPORTED);
         } else {
             registerReceiver(downloadCompleteReceiver, filter);
         }
@@ -511,25 +511,31 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void openApkInstaller(File apkFile) {
-        if (!FmoUpdaterPlugin.verifyApkSignatureMatchesSelf(this, apkFile)) {
-            Toast.makeText(this, "APK 签名与当前应用不一致，已拒绝自动安装", Toast.LENGTH_LONG).show();
-            return;
-        }
+        new Thread(() -> {
+            boolean valid = FmoUpdaterPlugin.verifyApkSignatureMatchesSelf(MainActivity.this, apkFile);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!valid) {
+                    Toast.makeText(MainActivity.this, "APK 签名与当前应用不一致，已拒绝自动安装", Toast.LENGTH_LONG).show();
+                    return;
+                }
 
-        Uri uri = FileProvider.getUriForFile(
-                this,
-                getPackageName() + ".fileprovider",
-                apkFile
-        );
+                Uri uri = FileProvider.getUriForFile(
+                        MainActivity.this,
+                        getPackageName() + ".fileprovider",
+                        apkFile
+                );
 
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(uri, APK_MIME_TYPE);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(this, "无法打开安装器: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-        }
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setDataAndType(uri, APK_MIME_TYPE);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivity(intent);
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    Toast.makeText(MainActivity.this, "无法打开安装器: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "FmoApkVerify").start();
     }
 }

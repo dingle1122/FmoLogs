@@ -387,4 +387,23 @@ describe('packages/core 审核修复回归测试', () => {
     expect(tracker.getCurrent('s1', 5000)?.callsign).toBe('BG5AAA')
     expect(tracker.getCurrent('s1', 12_000)).toBeNull()
   })
+
+  it('10. DexieQsoStorage 倒挂日期范围返回空集而不抛 IndexedDB DataError', async () => {
+    const storage = new DexieQsoStorage(makeDbName('core_inverted_date'))
+    try {
+      const page = await storage.queryPage({
+        startUtcDate: '2025-10-10',
+        endUtcDate: '2025-10-01',
+        page: 1,
+        pageSize: 20
+      })
+      expect(page.total).toBe(0)
+      expect(page.items).toEqual([])
+      expect(await storage.countAll({ startUtcDate: '2025-10-10', endUtcDate: '2025-10-01' })).toBe(
+        0
+      )
+    } finally {
+      await storage.close()
+    }
+  })
 })

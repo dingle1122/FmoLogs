@@ -264,7 +264,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
-import { t } from '@/i18n'
+import { t, getActiveLocale } from '@/i18n'
 import { useMessageStore, validateCallsign } from '../stores/messageStore'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'
@@ -326,28 +326,29 @@ const canSend = computed(() => {
 // 方法
 function formatTime(timestamp) {
   if (!timestamp) return ''
+  const locale = getActiveLocale()
   const date = new Date(timestamp * 1000)
   const now = new Date()
   const isToday = date.toDateString() === now.toDateString()
 
   if (isToday) {
-    return date.toLocaleTimeString('zh-CN', {
+    return date.toLocaleTimeString(locale, {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit'
     })
   }
   return (
-    date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' }) +
+    date.toLocaleDateString(locale, { month: 'short', day: 'numeric' }) +
     ' ' +
-    date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   )
 }
 
 function formatDateTime(timestamp) {
   if (!timestamp) return ''
   const date = new Date(timestamp * 1000)
-  return date.toLocaleString('zh-CN')
+  return date.toLocaleString(getActiveLocale())
 }
 
 async function selectMessage(msg) {
@@ -622,16 +623,17 @@ onMounted(async () => {
       loading.value = false
     }
   }
-  // 监听浏览器返回事件，用于移动端关闭详情
-  window.addEventListener('popstate', handlePopState)
+  // 监听浏览器返回事件（捕获阶段，早于 Vue Router），用于移动端关闭详情
+  window.addEventListener('popstate', handlePopState, true)
 })
 
 onUnmounted(() => {
   detailRequestId++
+  detailPushedState = false
   if (sendResultTimer.value) {
     clearTimeout(sendResultTimer.value)
   }
-  window.removeEventListener('popstate', handlePopState)
+  window.removeEventListener('popstate', handlePopState, true)
   _unregSendModal()
 })
 </script>

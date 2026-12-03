@@ -37,23 +37,27 @@ export function useDbManager() {
 
     for (const file of files) {
       const name = file.name.toLowerCase()
-      if (name.endsWith('.db') || name.endsWith('.zip')) dbFiles.push(file)
-      else if (name.endsWith('.adi') || name.endsWith('.adif')) adifFiles.push(file)
+      if (name.endsWith('.db') || name.endsWith('.sqlite') || name.endsWith('.zip')) {
+        dbFiles.push(file)
+      } else if (name.endsWith('.adi') || name.endsWith('.adif')) {
+        adifFiles.push(file)
+      }
     }
 
-    // 并行导入两种类型的文件
-    const results = await Promise.all([
+    // 顺序导入，避免多类文件并发写库或互相覆盖进度
+    const dbResult =
       dbFiles.length > 0
-        ? importFmoBackupFiles(dbFiles, (progress) => {
+        ? await importFmoBackupFiles(dbFiles, (progress) => {
             importProgress.value = progress
           })
-        : Promise.resolve({ totalRecords: 0, callsigns: [] }),
+        : { totalRecords: 0, callsigns: [] }
+    const adifResult =
       adifFiles.length > 0
-        ? importAdifFiles(adifFiles, (progress) => {
+        ? await importAdifFiles(adifFiles, (progress) => {
             importProgress.value = progress
           })
-        : Promise.resolve({ totalRecords: 0, callsigns: [] })
-    ])
+        : { totalRecords: 0, callsigns: [] }
+    const results = [dbResult, adifResult]
 
     importProgress.value = null
 

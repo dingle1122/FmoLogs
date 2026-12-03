@@ -120,7 +120,11 @@ export function createFmoBackupImporter(loadSqlJs: SqlJsLoader): IQsoImporter {
       if (isZipBuffer(bytes)) {
         const entries = await extractZipEntries(bytes)
         for (const entry of entries) {
-          if (!entry.name.toLowerCase().endsWith('.db')) continue
+          const normalizedName = entry.name.replace(/\\/g, '/')
+          const baseName = normalizedName.split('/').pop() || ''
+          if (normalizedName.startsWith('__MACOSX/') || baseName.startsWith('._')) continue
+          const lower = baseName.toLowerCase()
+          if (!lower.endsWith('.db') && !lower.endsWith('.sqlite')) continue
           records.push(...decodeFmoSqliteDb(sql, entry.data))
         }
       } else {

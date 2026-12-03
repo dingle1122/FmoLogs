@@ -229,6 +229,10 @@ async function main() {
     )
   }
 
+  if (!publicBaseUrl.startsWith('https://')) {
+    throw new Error('QINIU_PUBLIC_BASE_URL must start with https:// (required by Android updater)')
+  }
+
   if (!fs.existsSync(apkPath)) {
     throw new Error(`APK not found: ${apkPath}`)
   }

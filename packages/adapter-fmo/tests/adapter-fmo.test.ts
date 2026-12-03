@@ -878,4 +878,70 @@ describe('@fmologs/adapter-fmo 核心行为测试', () => {
 
     await pullClient.dispose()
   })
+
+  it('RPC wsFactory 同步抛错返回真实 CoreError，且 RPC 超时后重置连接避免响应错位', async () => {
+    // 1. wsFactory 同步抛错不应触发 timer TDZ ReferenceError
+    const failingClient = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: () => {
+        throw new Error('ws-sync-boom')
+      }
+    })
+    await expect(failingClient.connectRpc()).rejects.toThrow('ws-sync-boom')
+    await failingClient.dispose()
+
+    // 2. RPC 超时后重置 /ws 连接，旧连接上迟到的响应不得错配给新请求
+    const rpcSockets: MockWebSocket[] = []
+    const client = new FmoSourceClient(sampleSource, dummyHooks, {
+      wsFactory: (url: string) => {
+        const ws = new MockWebSocket(url)
+        rpcSockets.push(ws)
+        const sockIndex = rpcSockets.length
+        const origSend = ws.send.bind(ws)
+        ws.send = (raw: string) => {
+          origSend(raw)
+          const req = JSON.parse(raw)
+          if (sockIndex === 1) {
+            // 第一次连接故意不响应，触发超时；稍后再模拟迟到响应
+            setTimeout(() => {
+              ws.receive({
+                type: req.type,
+                subType: `${req.subType}Response`,
+                code: 0,
+                data: { logId: 101, stale: true }
+              })
+            }, 80)
+          } else {
+            // 重建后的第二条连接正常返回新请求的响应
+            queueMicrotask(() => {
+              ws.receive({
+                type: req.type,
+                subType: `${req.subType}Response`,
+                code: 0,
+                data: { logId: req.data.logId, stale: false }
+              })
+            })
+          }
+        }
+        queueMicrotask(() => ws.open())
+        return ws
+      }
+    })
+
+    await expect(client.request('qso', 'getDetail', { logId: 101 }, 40)).rejects.toThrow(
+      'ERR_WS_RPC_TIMEOUT'
+    )
+    expect(rpcSockets.length).toBe(1)
+    expect(rpcSockets[0]!.readyState).toBe(3) // 旧连接已被关闭重置
+
+    const nextRes = await client.request<{ logId: number; stale: boolean }>(
+      'qso',
+      'getDetail',
+      { logId: 102 },
+      200
+    )
+    expect(rpcSockets.length).toBe(2) // 已重建新连接
+    expect(nextRes).toEqual({ logId: 102, stale: false })
+
+    await client.dispose()
+  })
 })

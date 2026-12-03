@@ -391,6 +391,7 @@ watch(
 onMounted(async () => {
   // 初始化（加载保存的参数和服务器列表）
   const params = await init()
+  if (isUnmounted) return
 
   // 先从保存的数据中恢复尾缀（如果有的话）
   if (params && mycall.value) {
@@ -436,10 +437,12 @@ onMounted(async () => {
   }
 
   // Web 模式下测试当前选择的服务器连接（Android 原生直连 APRS-IS 无需中转 WS）
-  if (!isNativeAprs) {
+  if (!isNativeAprs && !isUnmounted) {
     initTestTimer = setTimeout(() => {
       initTestTimer = null
-      selectServer(activeServerId.value)
+      if (!isUnmounted) {
+        selectServer(activeServerId.value)
+      }
     }, 100)
   }
 })
@@ -677,9 +680,11 @@ function formatMessage(message) {
 }
 
 let initTestTimer = null
+let isUnmounted = false
 
 // 组件卸载时断开连接
 onUnmounted(() => {
+  isUnmounted = true
   if (initTestTimer) {
     clearTimeout(initTestTimer)
     initTestTimer = null

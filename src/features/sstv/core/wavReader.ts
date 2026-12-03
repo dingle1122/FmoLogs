@@ -44,9 +44,10 @@ export function readPcmWav(buffer: ArrayBuffer): WavAudio {
     } else if (id === 'data') {
       dataOffset = body
       dataSize = Math.min(size, view.byteLength - body)
-      break
+      if (format !== 0) break
     }
     offset = body + size + (size & 1)
+    if (format !== 0 && dataOffset >= 0) break
   }
 
   if (format !== 1) throw new Error('仅支持未压缩 PCM WAV')

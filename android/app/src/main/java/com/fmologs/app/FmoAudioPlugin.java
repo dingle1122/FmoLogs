@@ -58,7 +58,7 @@ public class FmoAudioPlugin extends Plugin {
     public static FmoAudioPlugin getInstance() { return sInstance; }
 
     private OkHttpClient httpClient;
-    private WebSocket webSocket;
+    private volatile WebSocket webSocket;
     private final Object audioTrackLock = new Object();
     private AudioTrack audioTrack;
     private final Object wakeLockLock = new Object();
@@ -78,7 +78,7 @@ public class FmoAudioPlugin extends Plugin {
     private final AtomicBoolean hostMuted = new AtomicBoolean(false); // 当前用户发言时自动静音，与用户手动静音独立
     private final AtomicReference<Float> gain = new AtomicReference<>(5.0f); // 与 Web 端对齐：100% => 5.0
 
-    private String currentUrl;
+    private volatile String currentUrl;
     private volatile String currentTitle = "FMO 音频播放中";
     private volatile String currentText = "当前无人发言";
     private final AtomicInteger reconnectAttempts = new AtomicInteger(0);
@@ -88,7 +88,7 @@ public class FmoAudioPlugin extends Plugin {
     private final AtomicInteger connGen = new AtomicInteger(0);
     // 专用 main looper Handler，替代原来匿名 new Handler()，生命周期可控。
     private final Handler reconnectHandler = new Handler(Looper.getMainLooper());
-    private Runnable pendingReconnect;
+    private volatile Runnable pendingReconnect;
     // 重连调度去重标志：真正派生连接前置 false。
     private final AtomicBoolean reconnectScheduled = new AtomicBoolean(false);
 
@@ -521,24 +521,31 @@ public class FmoAudioPlugin extends Plugin {
         Log.i(TAG, "audio reconnect in " + delay + "ms (attempt " + (attempts + 1) + ")");
 
         // 去重：若还有上一个未触发的 pending 任务（理论上被 CAS 拦住了，保险起见再清一次）。
-        if (pendingReconnect != null) {
-            reconnectHandler.removeCallbacks(pendingReconnect);
+        Runnable prevReconnect = pendingReconnect;
+        if (prevReconnect != null) {
+            reconnectHandler.removeCallbacks(prevReconnect);
         }
-        pendingReconnect = new Runnable() {
+        final int scheduledGen = connGen.get();
+        Runnable nextReconnect = new Runnable() {
             @Override
             public void run() {
-                pendingReconnect = null;
+                if (pendingReconnect == this) {
+                    pendingReconnect = null;
+                }
                 reconnectScheduled.set(false);
-                if (!manualStop.get() && running.get() && currentUrl != null) {
+                if (scheduledGen != connGen.get()) return;
+                String url = currentUrl;
+                if (!manualStop.get() && running.get() && url != null) {
                     try {
-                        openWebSocket(currentUrl);
+                        openWebSocket(url);
                     } catch (Exception e) {
                         Log.w(TAG, "reconnect failed", e);
                     }
                 }
             }
         };
-        reconnectHandler.postDelayed(pendingReconnect, delay);
+        pendingReconnect = nextReconnect;
+        reconnectHandler.postDelayed(nextReconnect, delay);
     }
 
     private void releaseInternal() {

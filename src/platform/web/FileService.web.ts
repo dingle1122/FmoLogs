@@ -35,7 +35,7 @@ export class WebFileService implements IFileService {
     setTimeout(() => {
       link.remove()
       URL.revokeObjectURL(url)
-    }, 100)
+    }, 10000)
 
     return {
       platform: 'web',

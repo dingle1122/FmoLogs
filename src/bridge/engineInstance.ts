@@ -16,6 +16,7 @@ import {
 } from '@fmologs/adapter-fmo'
 import type { AppDataStore, IKeyValueStorage } from '@fmologs/app-data'
 import { createBridgeAppData } from './appDataHost'
+import { disposeAllPooledFmoClients } from './fmoRpcPool'
 import { bindHostLifecycleProbes, createHostHooks } from './hostHooks'
 import { createViewScopeController, type ViewScopeController } from './viewScope'
 import { setLocalePreference } from '@/i18n'
@@ -409,6 +410,11 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
       entry.unsub()
     }
     clientRealtimeUnsubs.clear()
+    if (activeRealtimeSources) {
+      activeRealtimeSources.length = 0
+    }
+    initialized.value = false
+    await disposeAllPooledFmoClients()
     await engine.dispose()
   }
 

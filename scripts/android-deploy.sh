@@ -77,13 +77,13 @@ if [ "$DEVICE_COUNT" -eq 0 ]; then
   fail "未检测到已连接的 Android 设备，请确认：\n    1. USB 已连接\n    2. 手机已开启 USB 调试\n    3. 手机已授权此电脑调试"
 fi
 
-DEVICE_NAME=$(adb devices 2>/dev/null | grep "device$" | head -1 | awk '{print $1}')
+DEVICE_NAME=$(adb devices 2>/dev/null | awk '$2 == "device" { print $1; exit }')
 ok "已连接设备: $DEVICE_NAME"
 
 # 检查签名冲突：如果旧版本已安装且签名不一致，提示手动卸载
-INSTALLED=$(adb shell pm list packages "$APP_ID" 2>/dev/null || echo "")
+INSTALLED=$(adb -s "$DEVICE_NAME" shell pm list packages "$APP_ID" 2>/dev/null || echo "")
 if [ -n "$INSTALLED" ]; then
-  warn "检测到旧版本已安装，如签名不一致请先手动执行: adb uninstall $APP_ID"
+  warn "检测到旧版本已安装，如签名不一致请先手动执行: adb -s $DEVICE_NAME uninstall $APP_ID"
 fi
 
 # ---- Step 2: 构建前端 ----
@@ -121,13 +121,13 @@ ok "APK 编译完成 ($APK_SIZE)"
 
 # ---- Step 5: 安装到设备 ----
 step "安装 APK 到设备"
-adb install -r "$APK_PATTERN" || fail "APK 安装失败"
+adb -s "$DEVICE_NAME" install -r "$APK_PATTERN" || fail "APK 安装失败"
 ok "安装成功 → $DEVICE_NAME"
 
 # ---- Step 6: 启动 App ----
 if [ "$LAUNCH" = true ]; then
   step "启动 App"
-  adb shell am start -n "$APP_ACTIVITY" > /dev/null 2>&1 || warn "启动命令执行异常，请手动打开 App"
+  adb -s "$DEVICE_NAME" shell am start -n "$APP_ACTIVITY" > /dev/null 2>&1 || warn "启动命令执行异常，请手动打开 App"
   ok "App 已启动"
 
   # 等 App 启动
@@ -138,8 +138,8 @@ if [ "$LAUNCH" = true ]; then
     step "显示 logcat 日志 (Ctrl+C 退出)"
     echo "  Tags: ${LOG_TAGS[*]}"
     echo "  ----------------------------------------"
-    adb logcat -c 2>/dev/null || true  # 清空旧日志
-    adb logcat -s "${LOG_TAGS[@]}"
+    adb -s "$DEVICE_NAME" logcat -c 2>/dev/null || true  # 清空旧日志
+    adb -s "$DEVICE_NAME" logcat -s "${LOG_TAGS[@]}"
   fi
 fi
 

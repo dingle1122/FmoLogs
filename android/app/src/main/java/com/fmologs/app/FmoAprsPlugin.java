@@ -155,6 +155,9 @@ public class FmoAprsPlugin extends Plugin {
             socket = new Socket();
             socket.connect(new InetSocketAddress(addresses[0], port), CONNECT_TIMEOUT_MS);
         } catch (Exception e) {
+            if (socket != null) {
+                try { socket.close(); } catch (Exception ignore) {}
+            }
             Log.w(TAG, "connect failed: " + e.getMessage());
             return buildResult(false, "error", "连接失败: " + e.getMessage(), "");
         }
@@ -211,7 +214,12 @@ public class FmoAprsPlugin extends Plugin {
                 } catch (Exception e) {
                     return buildResult(false, "error", "过滤器发送失败: " + e.getMessage(), "");
                 }
-                try { Thread.sleep(200); } catch (InterruptedException ignore) {}
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return buildResult(false, "error", "连接已取消", "");
+                }
             }
 
             // 4) 发送数据包

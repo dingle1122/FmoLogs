@@ -248,16 +248,32 @@ export function useCallsignRecords() {
   const currentCallsign = ref('')
   const showCallsignModal = ref(false)
   const highlightTimestamp = ref(null)
+  let requestSeq = 0
 
   async function loadCallsignRecords(selectedFromCallsign) {
-    callsignRecords.value = await queryCallsignHistory(currentCallsign.value, selectedFromCallsign)
+    const seq = ++requestSeq
+    const targetCallsign = currentCallsign.value
+    try {
+      const records = await queryCallsignHistory(targetCallsign, selectedFromCallsign)
+      if (seq !== requestSeq) return false
+      callsignRecords.value = records
+      return true
+    } catch (err) {
+      if (seq === requestSeq) {
+        console.error('查询呼号通联记录失败:', err)
+        callsignRecords.value = []
+      }
+      return false
+    }
   }
 
   async function showCallsignRecordsModal(callsign, selectedFromCallsign, targetTimestamp = null) {
     currentCallsign.value = callsign
     highlightTimestamp.value = targetTimestamp
-    await loadCallsignRecords(selectedFromCallsign)
-    showCallsignModal.value = true
+    const ok = await loadCallsignRecords(selectedFromCallsign)
+    if (ok && currentCallsign.value === callsign) {
+      showCallsignModal.value = true
+    }
   }
 
   function closeCallsignModal() {

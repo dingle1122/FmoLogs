@@ -71,6 +71,11 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
 
     p.audio.onMuteChanged((muted) => {
       isMuted.value = muted
+      if (!muted && isPlaying.value && !hostMuted.value) {
+        getPlatform()
+          .audio.setVolume(currentVolumePercent)
+          .catch(() => {})
+      }
     })
 
     if (!visibilityBound) {
@@ -107,10 +112,14 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
     }
   }
 
+  let latestAction: 'start' | 'stop' = 'stop'
+  const isStopRequested = () => latestAction === 'stop'
+
   async function startAudio(host: string, protocol: string, muted = false, volumePercent = 100) {
     if (!host) return
     installListeners()
 
+    latestAction = 'start'
     const seq = ++startRequestSeq
     // 先停旧的
     awaitingStartStatus = true
@@ -139,17 +148,24 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
       /* ignore */
     }
     if (seq !== startRequestSeq) {
-      getPlatform()
-        .background.disable()
-        .catch(() => {})
+      if (isStopRequested()) {
+        getPlatform()
+          .background.disable()
+          .catch(() => {})
+      }
       return
     }
     try {
       await getPlatform().audio.start({ url, volumePercent: safeVolume, muted })
       if (seq !== startRequestSeq) {
-        await getPlatform()
-          .audio.stop()
-          .catch(() => {})
+        if (isStopRequested()) {
+          await getPlatform()
+            .audio.stop()
+            .catch(() => {})
+          await getPlatform()
+            .background.disable()
+            .catch(() => {})
+        }
         return
       }
     } catch (e) {
@@ -168,6 +184,7 @@ export const useAudioPlayerStore = defineStore('audioPlayer', () => {
   }
 
   async function stopAudio() {
+    latestAction = 'stop'
     startRequestSeq++
     awaitingStartStatus = false
     await stopAudioInternal()

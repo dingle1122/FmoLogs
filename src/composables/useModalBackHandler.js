@@ -7,6 +7,7 @@ import { watch, getCurrentScope, onScopeDispose } from 'vue'
 
 const modalRegistry = []
 let modalHistoryPushed = false
+let ignoringSyntheticBack = false
 let popstateInstalled = false
 
 function syncBodyScrollLock() {
@@ -66,14 +67,25 @@ function ensureModalHistoryState() {
 }
 
 function resetModalHistoryState() {
-  modalHistoryPushed = false
+  if (modalHistoryPushed) {
+    modalHistoryPushed = false
+    if (typeof history !== 'undefined' && history.state && history.state.modalOpen === true) {
+      ignoringSyntheticBack = true
+      history.back()
+    }
+  }
 }
 
 function handleModalPopState(event) {
+  if (ignoringSyntheticBack) {
+    ignoringSyntheticBack = false
+    event.stopImmediatePropagation()
+    return
+  }
   if (countOpenModals() > 0) {
     event.stopImmediatePropagation()
-    closeTopModal()
     modalHistoryPushed = false
+    closeTopModal()
     syncBodyScrollLock()
     if (countOpenModals() > 0) {
       history.pushState({ modalOpen: true }, '')

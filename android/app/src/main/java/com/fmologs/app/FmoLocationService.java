@@ -32,10 +32,13 @@ import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.Date;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.OkHttpClient;
@@ -184,9 +187,15 @@ public class FmoLocationService extends Service {
         }
     }
 
+    private static final long WS_RESPONSE_TIMEOUT_MS = 15_000L;
+    private volatile boolean destroyed = false;
+    private final Set<WebSocket> activeWebSockets =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
+
     @Override
     public void onCreate() {
         super.onCreate();
+        destroyed = false;
         sInstance = this;
         ensureChannel();
         httpClient = new OkHttpClient.Builder()
@@ -212,6 +221,8 @@ public class FmoLocationService extends Service {
 
         if (ACTION_ALARM.equals(action)) {
             if (!isForeground && !ensureForeground()) {
+                stopTimer();
+                cancelWarmup();
                 stopSelf();
                 return START_NOT_STICKY;
             }
@@ -228,6 +239,8 @@ public class FmoLocationService extends Service {
 
         if (ACTION_WARMUP.equals(action)) {
             if (!isForeground && !ensureForeground()) {
+                stopTimer();
+                cancelWarmup();
                 stopSelf();
                 return START_NOT_STICKY;
             }
@@ -300,12 +313,23 @@ public class FmoLocationService extends Service {
 
     @Override
     public void onDestroy() {
+        destroyed = true;
         stopTimer();
         stopContinuousGps();
         cancelNetworkFallback();
         cancelWarmup();
         cancelInitialCollection();
         reportHandler.removeCallbacksAndMessages(null);
+        for (WebSocket ws : activeWebSockets) {
+            try { ws.cancel(); } catch (Exception ignore) {}
+        }
+        activeWebSockets.clear();
+        if (httpClient != null) {
+            try {
+                httpClient.dispatcher().executorService().shutdown();
+                httpClient.connectionPool().evictAll();
+            } catch (Exception ignore) {}
+        }
         isForeground = false;
         if (sInstance == this) sInstance = null;
         super.onDestroy();
@@ -932,9 +956,24 @@ public class FmoLocationService extends Service {
 
         Log.i(TAG, "reportToFmo: connecting to " + reqUrl);
 
-        httpClient.newWebSocket(request, new WebSocketListener() {
+        final WebSocket[] wsRef = new WebSocket[1];
+        final Runnable timeoutTask = () -> {
+            WebSocket ws = wsRef[0];
+            if (ws != null && activeWebSockets.remove(ws)) {
+                Log.w(TAG, "reportToFmo: response timeout, cancelling WebSocket");
+                try { ws.cancel(); } catch (Exception ignore) {}
+            }
+        };
+        reportHandler.postDelayed(timeoutTask, WS_RESPONSE_TIMEOUT_MS);
+
+        WebSocket createdWs = httpClient.newWebSocket(request, new WebSocketListener() {
             @Override
             public void onOpen(@NonNull WebSocket ws, @NonNull Response response) {
+                if (destroyed) {
+                    activeWebSockets.remove(ws);
+                    ws.cancel();
+                    return;
+                }
                 try {
                     JSONObject body = new JSONObject();
                     body.put("type", "config");
@@ -947,12 +986,20 @@ public class FmoLocationService extends Service {
                     Log.i(TAG, "reportToFmo: sent setCordinate lat=" + lat + " lng=" + lng);
                 } catch (Exception e) {
                     Log.w(TAG, "reportToFmo: send failed", e);
+                    reportHandler.removeCallbacks(timeoutTask);
+                    activeWebSockets.remove(ws);
                     ws.close(1000, null);
                 }
             }
 
             @Override
             public void onMessage(@NonNull WebSocket ws, @NonNull String text) {
+                reportHandler.removeCallbacks(timeoutTask);
+                activeWebSockets.remove(ws);
+                if (destroyed) {
+                    ws.close(1000, null);
+                    return;
+                }
                 Log.i(TAG, "reportToFmo: received response");
                 long now = System.currentTimeMillis();
                 sLastReportedLat = lat;
@@ -964,20 +1011,40 @@ public class FmoLocationService extends Service {
                 ws.close(1000, null);
 
                 // 5s 后从 FMO 拉取坐标确认
-                reportHandler.postDelayed(() -> fetchFmoCoordinateOnce(), 5000);
+                if (!destroyed) {
+                    reportHandler.postDelayed(() -> {
+                        if (!destroyed) fetchFmoCoordinateOnce();
+                    }, 5000);
+                }
+            }
+
+            @Override
+            public void onMessage(@NonNull WebSocket ws, @NonNull okio.ByteString bytes) {
+                onMessage(ws, bytes.utf8());
+            }
+
+            @Override
+            public void onClosed(@NonNull WebSocket ws, int code, @NonNull String reason) {
+                reportHandler.removeCallbacks(timeoutTask);
+                activeWebSockets.remove(ws);
             }
 
             @Override
             public void onFailure(@NonNull WebSocket ws, @NonNull Throwable t, Response response) {
+                reportHandler.removeCallbacks(timeoutTask);
+                activeWebSockets.remove(ws);
+                if (destroyed) return;
                 Log.w(TAG, "reportToFmo: failed", t);
                 updateNotificationText("上报失败", checkTime, lat, lng);
                 notifyJs(false, lat, lng, checkTime, "上报失败: " + t.getMessage());
             }
         });
+        wsRef[0] = createdWs;
+        activeWebSockets.add(createdWs);
     }
 
     private void fetchFmoCoordinateOnce() {
-        if (sFmoUrl.isEmpty()) return;
+        if (destroyed || sFmoUrl.isEmpty()) return;
 
         String reqUrl = sFmoUrl;
         if (reqUrl.startsWith("wss://")) {
@@ -990,9 +1057,24 @@ public class FmoLocationService extends Service {
         WebViewAuthHelper.addAuthHeaders(getApplicationContext(), rbuilder, sFmoUrl);
         Request request = rbuilder.build();
 
-        httpClient.newWebSocket(request, new WebSocketListener() {
+        final WebSocket[] wsRef = new WebSocket[1];
+        final Runnable timeoutTask = () -> {
+            WebSocket ws = wsRef[0];
+            if (ws != null && activeWebSockets.remove(ws)) {
+                Log.w(TAG, "fetchFmoCoordinate: response timeout, cancelling WebSocket");
+                try { ws.cancel(); } catch (Exception ignore) {}
+            }
+        };
+        reportHandler.postDelayed(timeoutTask, WS_RESPONSE_TIMEOUT_MS);
+
+        WebSocket createdWs = httpClient.newWebSocket(request, new WebSocketListener() {
             @Override
             public void onOpen(@NonNull WebSocket ws, @NonNull Response response) {
+                if (destroyed) {
+                    activeWebSockets.remove(ws);
+                    ws.cancel();
+                    return;
+                }
                 try {
                     JSONObject body = new JSONObject();
                     body.put("type", "config");
@@ -1000,12 +1082,20 @@ public class FmoLocationService extends Service {
                     body.put("data", new JSONObject());
                     ws.send(body.toString());
                 } catch (Exception e) {
+                    reportHandler.removeCallbacks(timeoutTask);
+                    activeWebSockets.remove(ws);
                     ws.close(1000, null);
                 }
             }
 
             @Override
             public void onMessage(@NonNull WebSocket ws, @NonNull String text) {
+                reportHandler.removeCallbacks(timeoutTask);
+                activeWebSockets.remove(ws);
+                if (destroyed) {
+                    ws.close(1000, null);
+                    return;
+                }
                 try {
                     JSONObject msg = new JSONObject(text);
                     if (msg.optInt("code", -1) == 0) {
@@ -1030,10 +1120,21 @@ public class FmoLocationService extends Service {
             }
 
             @Override
+            public void onClosed(@NonNull WebSocket ws, int code, @NonNull String reason) {
+                reportHandler.removeCallbacks(timeoutTask);
+                activeWebSockets.remove(ws);
+            }
+
+            @Override
             public void onFailure(@NonNull WebSocket ws, @NonNull Throwable t, Response response) {
+                reportHandler.removeCallbacks(timeoutTask);
+                activeWebSockets.remove(ws);
+                if (destroyed) return;
                 Log.w(TAG, "fetchFmoCoordinate: failed", t);
             }
         });
+        wsRef[0] = createdWs;
+        activeWebSockets.add(createdWs);
     }
 
     private void updateNotificationText(String label, String time) {

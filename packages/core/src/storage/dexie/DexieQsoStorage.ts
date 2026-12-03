@@ -145,6 +145,9 @@ export class DexieQsoStorage implements IQsoStorage {
 
     // 纯日期区间查询走 utcDate 索引
     if (fromCallsigns.length === 0 && (filter.startUtcDate || filter.endUtcDate)) {
+      if (filter.startUtcDate && filter.endUtcDate && filter.startUtcDate > filter.endUtcDate) {
+        return []
+      }
       const lower = filter.startUtcDate || Dexie.minKey
       const upper = filter.endUtcDate || Dexie.maxKey
       const hasExtraPredicate =

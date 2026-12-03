@@ -428,7 +428,7 @@ export class FmoSourceClient implements ISourceClient {
       if (active) {
         this.activeRpcByKey.delete(key)
         active.reject(new CoreError('ERR_WS_RPC_TIMEOUT', { key }))
-        void this.pumpRpcQueue(key)
+        this.resetRpcSocketAfterTimeout(key)
       }
     }, task.timeoutMs)
 
@@ -476,10 +476,17 @@ export class FmoSourceClient implements ISourceClient {
 
     this.rpcConnectPromise = new Promise<void>((resolve, reject) => {
       let settled = false
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const clearConnectTimer = () => {
+        if (timer !== null) {
+          clearTimeout(timer)
+          timer = null
+        }
+      }
       const settleResolve = () => {
         if (settled) return
         settled = true
-        clearTimeout(timer)
+        clearConnectTimer()
         this.rpcConnectPromise = null
         this.rpcConnectReject = null
         resolve()
@@ -487,7 +494,7 @@ export class FmoSourceClient implements ISourceClient {
       const settleReject = (err: Error) => {
         if (settled) return
         settled = true
-        clearTimeout(timer)
+        clearConnectTimer()
         this.rpcConnectPromise = null
         this.rpcConnectReject = null
         reject(err)
@@ -503,7 +510,7 @@ export class FmoSourceClient implements ISourceClient {
       }
 
       this.rpcSocket = socket
-      const timer = setTimeout(() => {
+      timer = setTimeout(() => {
         try {
           socket.onopen = null
           socket.onmessage = null
@@ -590,6 +597,42 @@ export class FmoSourceClient implements ISourceClient {
     }
 
     void this.pumpRpcQueue(key)
+  }
+
+  /**
+   * 某条 RPC 超时后主动重置共享 /ws 连接，避免旧连接上迟到的无序响应错配给后续同类型请求。
+   * 仅中止旧连接上其它已发出但未响应的请求，队列中尚未发出的请求将在新连接上继续发送。
+   */
+  private resetRpcSocketAfterTimeout(timedOutKey: string): void {
+    if (this.rpcSocket) {
+      const sock = this.rpcSocket
+      this.rpcSocket = null
+      try {
+        sock.onopen = null
+        sock.onmessage = null
+        sock.onclose = null
+        sock.onerror = null
+        sock.close()
+      } catch {
+        /* ignore */
+      }
+    }
+    const resetErr = new CoreError('ERR_WS_DISCONNECTED', {
+      sourceId: this.sourceId,
+      reason: `rpc-timeout-reset:${timedOutKey}`
+    })
+    for (const [otherKey, active] of this.activeRpcByKey.entries()) {
+      clearTimeout(active.timer)
+      this.activeRpcByKey.delete(otherKey)
+      active.reject(resetErr)
+    }
+    const keysToPump = new Set<string>([timedOutKey, ...this.queueByKey.keys()])
+    for (const qKey of keysToPump) {
+      const queue = this.queueByKey.get(qKey)
+      if (queue && queue.length > 0) {
+        void this.pumpRpcQueue(qKey)
+      }
+    }
   }
 
   private closeRpcSocket(reason: Error): void {
@@ -786,11 +829,19 @@ export class FmoSourceClient implements ISourceClient {
 
     this.nativeUnsubs = [unsubStatus, unsubMsg, unsubInfo]
 
-    await bridge.connect({
-      addressId: this.sourceId,
-      url: this.endpoints.eventsUrl,
-      apiUrl: this.endpoints.wsUrl
-    })
+    try {
+      await bridge.connect({
+        addressId: this.sourceId,
+        url: this.endpoints.eventsUrl,
+        apiUrl: this.endpoints.wsUrl
+      })
+    } catch (err) {
+      this.detachNativeEventsProxy()
+      if (!this.disposed && !this.manualDisconnect) {
+        this.setStatus('error')
+      }
+      throw err
+    }
     if (this.disposed || this.manualDisconnect) {
       void bridge.disconnect(this.sourceId).catch(() => {})
       return
