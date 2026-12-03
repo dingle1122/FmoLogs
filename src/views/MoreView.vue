@@ -124,16 +124,16 @@ const { moreNavRoutes } = useNavigation()
   transition: color 0.2s;
 }
 
-.menu-item:hover .menu-arrow {
-  color: var(--component-more-arrow-hover-text);
-}
-
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .menu-item:hover {
     border-color: var(--component-more-item-hover-border);
     background: var(--component-more-item-hover-bg);
     transform: translateY(-1px);
     box-shadow: 0 4px 12px var(--shadow-card);
+  }
+
+  .menu-item:hover .menu-arrow {
+    color: var(--component-more-arrow-hover-text);
   }
 }
 

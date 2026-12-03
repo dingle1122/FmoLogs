@@ -192,7 +192,7 @@ a {
   color: var(--color-primary);
   text-decoration: inherit;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   a:hover {
     color: var(--color-primary-hover);
   }
@@ -340,15 +340,14 @@ button {
     border-color 0.25s,
     background-color 0.25s;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   button:hover {
     border-color: var(--component-button-hover-border);
     background-color: var(--bg-button-hover);
     color: var(--text-button-hover);
   }
 }
-button:focus,
-button:focus-visible {
+button:focus {
   outline: none;
 }
 
@@ -372,7 +371,7 @@ button:focus-visible {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .close-btn:hover {
     background: var(--close-btn-hover-bg);
     border-color: var(--close-btn-hover-border);

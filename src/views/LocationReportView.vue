@@ -388,7 +388,7 @@ onUnmounted(() => {
 
 /* hover 样式仅在真正支持悬浮的设备生效（鼠标）；
    触屏设备 hover: none，避免点击后样式粘住 */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-refresh:hover:not(:disabled) {
     background: var(--component-location-refresh-hover-bg);
     color: var(--text-white);
@@ -562,7 +562,7 @@ onUnmounted(() => {
   outline: none;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-primary:hover:not(:disabled) {
     background: var(--component-location-primary-button-hover-bg);
   }

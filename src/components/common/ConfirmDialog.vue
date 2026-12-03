@@ -99,7 +99,7 @@ const { visible, title, message, confirmText, cancelText, showCancel, confirm, c
   color: var(--text-white);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-cancel:hover {
     background: var(--border-primary);
   }

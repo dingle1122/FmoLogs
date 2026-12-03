@@ -803,7 +803,7 @@ onUnmounted(() => {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .message-item:hover {
     border-color: var(--component-message-item-hover-border);
     box-shadow: 0 2px 8px var(--shadow-card);
@@ -881,7 +881,7 @@ onUnmounted(() => {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .load-more-btn:hover:not(:disabled) {
     border-color: var(--component-message-load-more-hover-border);
     color: var(--component-message-load-more-hover-text);
@@ -942,7 +942,7 @@ onUnmounted(() => {
   transition: color 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .back-btn:hover {
     color: var(--component-message-hover-text);
   }
@@ -1033,7 +1033,7 @@ onUnmounted(() => {
   transition: background-color 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .email-sender-btn:hover {
     background: var(--bg-table-hover);
   }
@@ -1150,15 +1150,13 @@ onUnmounted(() => {
 /* 按钮样式 */
 .message-view button:focus,
 .message-item:focus {
-  outline: 2px solid var(--theme-accent-primary);
-  outline-offset: 2px;
+  outline: none;
 }
 
-@supports selector(:focus-visible) {
-  .message-view button:focus:not(:focus-visible),
-  .message-item:focus:not(:focus-visible) {
-    outline: none;
-  }
+.message-view button:focus-visible,
+.message-item:focus-visible {
+  outline: 2px solid var(--theme-accent-primary);
+  outline-offset: 2px;
 }
 
 .btn-primary,
@@ -1184,7 +1182,7 @@ onUnmounted(() => {
   border-color: var(--component-message-primary-button-border);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-primary:hover:not(:disabled) {
     background: var(--component-message-primary-button-hover-bg);
     border-color: var(--component-message-primary-button-hover-border);
@@ -1197,7 +1195,7 @@ onUnmounted(() => {
   border-color: var(--border-primary);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-secondary:hover:not(:disabled) {
     border-color: var(--component-message-secondary-button-hover-border);
     color: var(--component-message-secondary-button-hover-text);
@@ -1210,7 +1208,7 @@ onUnmounted(() => {
   padding: 0.5rem;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-text:hover:not(:disabled) {
     color: var(--component-message-text-button-hover-text);
     background: var(--component-message-text-button-hover-bg);
@@ -1224,7 +1222,7 @@ onUnmounted(() => {
   padding: 0.5rem 0.75rem;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-danger:hover:not(:disabled) {
     background: var(--bg-error-light);
     color: var(--color-danger);
@@ -1315,6 +1313,14 @@ onUnmounted(() => {
 .form-group select:focus,
 .form-group textarea:focus {
   outline: none;
+}
+
+.form-group input:focus,
+.form-group textarea:focus {
+  border-color: var(--component-message-form-focus-border);
+}
+
+.form-group select:focus-visible {
   border-color: var(--component-message-form-focus-border);
 }
 

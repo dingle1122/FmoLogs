@@ -1319,6 +1319,9 @@ function adjustVolume(delta) {
 
 .setting-select:focus {
   outline: none;
+}
+
+.setting-select:focus-visible {
   border-color: var(--component-settings-focus-border);
 }
 
@@ -1536,7 +1539,7 @@ function adjustVolume(delta) {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-add:hover {
     background: var(--component-settings-add-button-hover-bg);
     color: var(--text-white);
@@ -1562,7 +1565,7 @@ function adjustVolume(delta) {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .address-card:hover {
     border-color: var(--component-settings-address-hover-border);
     background: var(--component-settings-address-hover-bg);
@@ -1680,7 +1683,7 @@ function adjustVolume(delta) {
   flex-shrink: 0;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-icon:hover {
     background: var(--bg-table-hover);
     color: var(--component-settings-icon-hover-text);
@@ -1789,7 +1792,7 @@ function adjustVolume(delta) {
   letter-spacing: 0.02em;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-ghost:hover {
     color: var(--text-primary);
     border-color: var(--border-secondary);
@@ -1847,6 +1850,9 @@ function adjustVolume(delta) {
 
 .sync-days-select:focus {
   outline: none;
+}
+
+.sync-days-select:focus-visible {
   border-color: var(--component-settings-focus-border);
 }
 
@@ -1877,7 +1883,7 @@ function adjustVolume(delta) {
   cursor: pointer;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-primary:hover {
     background: var(--color-primary-hover);
   }
@@ -1898,7 +1904,7 @@ function adjustVolume(delta) {
   cursor: pointer;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-secondary:hover {
     background: var(--bg-table-hover);
   }
@@ -1919,7 +1925,7 @@ function adjustVolume(delta) {
   cursor: pointer;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-danger:hover {
     background: var(--color-danger-hover);
   }
@@ -1935,7 +1941,7 @@ function adjustVolume(delta) {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-text-danger:hover {
     color: var(--color-danger-hover);
     text-decoration: underline;
@@ -2037,6 +2043,9 @@ function adjustVolume(delta) {
 
 .protocol-select:focus {
   outline: none;
+}
+
+.protocol-select:focus-visible {
   border-color: var(--component-settings-focus-border);
 }
 
@@ -2276,7 +2285,7 @@ function adjustVolume(delta) {
   transform: translateX(18px);
 }
 
-.toggle-switch input:focus + .toggle-slider {
+.toggle-switch input:focus-visible + .toggle-slider {
   box-shadow: 0 0 0 2px var(--component-settings-toggle-focus-ring);
 }
 

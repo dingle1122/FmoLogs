@@ -376,7 +376,7 @@ defineEmits([
   padding-bottom: 0.6rem;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .speaking-history-item:hover {
     background: var(--bg-table-hover);
   }

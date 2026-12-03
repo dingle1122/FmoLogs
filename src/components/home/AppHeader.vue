@@ -152,7 +152,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   transition: color 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .header-title:hover {
     color: var(--component-header-title-hover);
   }
@@ -175,10 +175,6 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   flex-shrink: 0;
   cursor: pointer;
   transition: opacity 0.2s;
-}
-
-.header-logo:hover {
-  opacity: 0.8;
 }
 
 .header-divider {
@@ -247,11 +243,6 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   max-width: 14rem;
   overflow: hidden;
   position: relative;
-}
-
-.station-tag:hover {
-  background: var(--component-header-station-hover-bg);
-  border-color: var(--component-header-station-hover-border);
 }
 
 .station-icon {
@@ -326,7 +317,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
     opacity 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .nav-tab:hover:not(.disabled) {
     color: var(--component-header-nav-hover-text);
     background: none;
@@ -394,7 +385,7 @@ defineEmits(['open-nav-menu', 'open-channel-list'])
   right: 0.3rem;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .icon-btn:hover {
     background: var(--bg-table-hover);
     color: var(--component-header-action-hover-text);

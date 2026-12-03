@@ -396,9 +396,11 @@ function historyName(item: SstvHistoryEntry) {
   stroke-linecap: round;
 }
 
-.icon-button:hover {
-  color: var(--text-primary);
-  background: var(--bg-table-hover);
+@media (hover: hover) and (pointer: fine) {
+  .icon-button:hover {
+    color: var(--text-primary);
+    background: var(--bg-table-hover);
+  }
 }
 
 .text-button,
@@ -415,8 +417,10 @@ function historyName(item: SstvHistoryEntry) {
   border: 0;
 }
 
-.text-button:hover:not(:disabled) {
-  background: var(--bg-table-hover);
+@media (hover: hover) and (pointer: fine) {
+  .text-button:hover:not(:disabled) {
+    background: var(--bg-table-hover);
+  }
 }
 
 .clear-history-button {
@@ -529,8 +533,10 @@ function historyName(item: SstvHistoryEntry) {
   margin-top: 0.2rem;
 }
 
-.history-row:hover:not(:disabled) {
-  background: var(--bg-table-hover);
+@media (hover: hover) and (pointer: fine) {
+  .history-row:hover:not(:disabled) {
+    background: var(--bg-table-hover);
+  }
 }
 
 .history-row.is-active,
@@ -667,8 +673,10 @@ function historyName(item: SstvHistoryEntry) {
   cursor: pointer;
 }
 
-.selection-actions button:hover:not(:disabled) {
-  background: var(--bg-table-hover);
+@media (hover: hover) and (pointer: fine) {
+  .selection-actions button:hover:not(:disabled) {
+    background: var(--bg-table-hover);
+  }
 }
 
 .selection-actions .danger-action,

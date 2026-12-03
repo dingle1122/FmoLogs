@@ -319,14 +319,9 @@ onUnmounted(() => {
   box-sizing: border-box;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .clear-btn:hover {
     color: var(--component-date-picker-clear-hover-text);
-  }
-
-  .nav-btn:hover {
-    background: var(--component-date-picker-nav-hover-bg);
-    border-color: var(--component-date-picker-nav-hover-border);
   }
 }
 
@@ -385,7 +380,7 @@ onUnmounted(() => {
   font-weight: bold;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .nav-btn:hover {
     background: var(--component-date-picker-nav-hover-bg);
     border-color: var(--component-date-picker-nav-hover-border);
@@ -468,7 +463,7 @@ onUnmounted(() => {
   transition: all 0.15s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .day-cell:hover {
     background: var(--component-date-picker-day-hover-bg);
   }

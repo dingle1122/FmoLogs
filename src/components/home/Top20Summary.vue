@@ -212,7 +212,7 @@ watch(() => props.top20Result, loadGridAddresses, { immediate: true })
   transition: box-shadow 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .top20-card:hover {
     box-shadow: 0 4px 16px var(--shadow-card);
   }
@@ -279,10 +279,6 @@ watch(() => props.top20Result, loadGridAddresses, { immediate: true })
   border-left: 3px solid var(--color-transparent);
 }
 
-.top20-item:hover {
-  background: var(--bg-table-hover);
-}
-
 /* 前三名左侧色条 */
 .top20-item:nth-child(1) {
   border-left-color: var(--brand-warning-gold);
@@ -299,10 +295,6 @@ watch(() => props.top20Result, loadGridAddresses, { immediate: true })
 /* 斑马纹 */
 .top20-item:nth-child(even) {
   background: var(--bg-table-stripe);
-}
-
-.top20-item:nth-child(even):hover {
-  background: var(--bg-table-hover);
 }
 
 /* ===== 排名序号 ===== */

@@ -765,7 +765,7 @@ onUnmounted(() => {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-add-server:hover {
     background: var(--component-remote-add-button-hover-bg);
     color: var(--text-white);
@@ -807,6 +807,9 @@ onUnmounted(() => {
 
 .server-select:focus {
   outline: none;
+}
+
+.server-select:focus-visible {
   border-color: var(--component-remote-select-focus-border);
 }
 
@@ -824,15 +827,6 @@ onUnmounted(() => {
   color: var(--text-tertiary);
   transition: all 0.2s;
   flex-shrink: 0;
-}
-
-.btn-icon:hover {
-  background: var(--bg-table-hover);
-  color: var(--component-remote-icon-hover-text);
-}
-
-.btn-icon-danger:hover {
-  color: var(--color-danger);
 }
 
 /* 表单样式 */
@@ -913,7 +907,7 @@ onUnmounted(() => {
   accent-color: var(--component-remote-checkbox-accent);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .form-checkbox:hover {
     color: var(--text-primary);
   }
@@ -962,10 +956,6 @@ onUnmounted(() => {
   justify-content: center;
 }
 
-.password-toggle:hover {
-  color: var(--component-remote-password-hover-text);
-}
-
 .form-input {
   width: 100%;
   padding: 0.6rem 0.75rem;
@@ -980,6 +970,13 @@ onUnmounted(() => {
 
 .form-input:focus {
   outline: none;
+}
+
+.form-input:not(select):focus {
+  border-color: var(--component-remote-input-focus-border);
+}
+
+select.form-input:focus-visible {
   border-color: var(--component-remote-input-focus-border);
 }
 
@@ -1032,7 +1029,7 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-control:not(:disabled):hover {
     border-color: var(--component-remote-control-hover-border);
     background: var(--bg-table-hover);
@@ -1082,7 +1079,7 @@ onUnmounted(() => {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-text-danger:hover {
     color: var(--color-danger-hover);
     text-decoration: underline;
@@ -1162,7 +1159,7 @@ onUnmounted(() => {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .timeline-content:hover {
     background: var(--bg-table-hover);
     border-color: var(--border-primary);
@@ -1252,7 +1249,7 @@ onUnmounted(() => {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-secondary:hover {
     background: var(--bg-table-hover);
   }
@@ -1271,9 +1268,5 @@ onUnmounted(() => {
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.2s;
-}
-
-.btn-primary:hover {
-  background: var(--component-remote-primary-button-hover-bg);
 }
 </style>

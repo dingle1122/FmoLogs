@@ -173,7 +173,7 @@ const showCoffee = ref(false)
   font-weight: 500;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .inline-link:hover {
     color: var(--color-primary-hover);
     text-decoration: underline;

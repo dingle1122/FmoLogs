@@ -340,10 +340,16 @@ defineExpose({
     color 0.15s;
 }
 
-.nav-mock-more-btn:hover,
 .nav-mock-more-btn.is-open {
   background: var(--bg-table-hover);
   color: var(--text-primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nav-mock-more-btn:hover {
+    background: var(--bg-table-hover);
+    color: var(--text-primary);
+  }
 }
 
 .nav-more-caret {
@@ -404,8 +410,10 @@ defineExpose({
     color 0.15s;
 }
 
-.nav-more-chip:hover {
-  border-color: var(--color-primary);
+@media (hover: hover) and (pointer: fine) {
+  .nav-more-chip:hover {
+    border-color: var(--color-primary);
+  }
 }
 
 .nav-more-chip.is-selected {

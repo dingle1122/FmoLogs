@@ -1985,7 +1985,7 @@ provide('protocol', settings.protocol)
   text-decoration: none;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .mobile-nav .nav-tab:hover:not(.disabled) {
     background: none;
   }
@@ -2197,7 +2197,7 @@ provide('protocol', settings.protocol)
   appearance: none;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .station-import-close-control button:hover {
     color: var(--text-primary);
   }

@@ -152,7 +152,7 @@ defineEmits(['click', 'toggle-audio'])
   transition: background 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .speaking-bar:hover {
     background: var(--bg-speaking-bar-hover);
   }
@@ -245,7 +245,7 @@ defineEmits(['click', 'toggle-audio'])
   color: var(--text-disabled);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .audio-toggle-btn:hover {
     background-color: var(--bg-table-hover);
   }

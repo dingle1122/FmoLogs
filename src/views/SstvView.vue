@@ -1459,7 +1459,7 @@ async function downloadImage() {
   outline-offset: 2px;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .advanced summary:hover {
     color: var(--color-primary);
   }
@@ -1550,7 +1550,17 @@ select.field {
   cursor: pointer;
 }
 
-.field:focus {
+select.field:focus {
+  outline: none;
+}
+
+.field:not(select):focus {
+  outline: 2px solid rgba(13, 110, 253, 0.35);
+  outline-offset: 1px;
+  border-color: var(--color-primary);
+}
+
+select.field:focus-visible {
   outline: 2px solid rgba(13, 110, 253, 0.35);
   outline-offset: 1px;
   border-color: var(--color-primary);
@@ -1722,7 +1732,7 @@ select.field {
   transform: translateY(100%);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-primary:hover:not(:disabled) {
     background: var(--color-primary-hover);
   }

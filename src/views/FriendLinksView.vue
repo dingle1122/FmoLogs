@@ -173,8 +173,10 @@ const groupedLinks = computed(() => {
   text-decoration: none;
 }
 
-.rss-source a:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .rss-source a:hover {
+    text-decoration: underline;
+  }
 }
 
 .link-group {
@@ -213,7 +215,7 @@ const groupedLinks = computed(() => {
   overflow: hidden;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .link-card:hover {
     transform: translateY(-4px);
     border-color: var(--color-primary);
@@ -294,7 +296,7 @@ const groupedLinks = computed(() => {
   opacity: 0.3;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .link-card:hover .link-arrow {
     color: var(--color-primary);
     transform: translateX(3px);

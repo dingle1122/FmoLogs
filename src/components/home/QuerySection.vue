@@ -278,7 +278,7 @@ const hasFilters = computed(() => {
   line-height: 1.5;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .quick-filter-chip:hover:not(:disabled) {
     border-color: var(--filter-control-hover-border);
     color: var(--filter-chip-hover-text);

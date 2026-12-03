@@ -445,7 +445,7 @@ function handleStationClick(station) {
   transition: color 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .refresh-btn:hover:not(:disabled) {
     color: var(--component-station-refresh-hover-text);
   }
@@ -499,7 +499,7 @@ function handleStationClick(station) {
   padding: 3px;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .station-item:hover:not(:disabled) {
     background: var(--bg-table-hover);
     border-color: var(--component-station-item-hover-border);

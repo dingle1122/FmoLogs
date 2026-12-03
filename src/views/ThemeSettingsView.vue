@@ -897,7 +897,7 @@ onUnmounted(() => {
     transform 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .theme-card:hover {
     transform: translateY(-1px);
     border-color: var(--border-primary);
@@ -1083,7 +1083,7 @@ onUnmounted(() => {
   border-color: var(--color-danger);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .btn-add:hover {
     background: var(--color-primary);
     color: var(--text-white);

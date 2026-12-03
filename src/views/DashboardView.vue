@@ -1787,7 +1787,7 @@ watch(
   stroke-width: 2;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .station-info-card-action:hover {
     border-color: var(--component-header-station-hover-border);
     background: var(--component-header-station-hover-bg);
@@ -1979,7 +1979,7 @@ watch(
   opacity: 0.55;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .audio-control-text:not(:disabled):hover,
   .audio-volume-text:not(:disabled):hover,
   .audio-mute-icon:not(:disabled):hover,
@@ -2184,9 +2184,14 @@ watch(
   color: var(--color-primary);
 }
 
-.dashboard-layout-text-button:hover,
 .dashboard-layout-text-button:focus-visible {
   color: var(--text-primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-layout-text-button:hover {
+    color: var(--text-primary);
+  }
 }
 
 .hidden-panels {
@@ -2955,7 +2960,7 @@ watch(
   cursor: default;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .event-chip:hover,
   .contact-row:hover,
   .history-row:hover {

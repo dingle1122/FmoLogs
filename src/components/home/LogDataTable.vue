@@ -564,7 +564,7 @@ function formatTimePart(dateTimeStr) {
 }
 
 /* 交互层：hover */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .data-table tbody tr:hover:not(.empty-row) td {
     background-color: var(--bg-table-hover);
     cursor: pointer;

@@ -180,7 +180,7 @@ function handleJump(event) {
   transition: all 0.15s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .page-btn:hover:not(:disabled) {
     background: var(--component-page-nav-button-hover-bg);
     border-color: var(--component-page-nav-button-hover-border);

@@ -335,7 +335,7 @@ watch(
   min-width: 0;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .friend-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px var(--shadow-card);

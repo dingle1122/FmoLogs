@@ -122,7 +122,7 @@ function handleNavClick(_routeItem) {
   border: 1px solid var(--color-transparent);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .nav-item:hover:not(.disabled) {
     background: var(--bg-table-hover);
     border-color: var(--component-quick-nav-item-hover-border);

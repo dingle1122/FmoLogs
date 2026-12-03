@@ -85,7 +85,7 @@ function handleOpenList() {
   transition: all 0.2s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .station-btn:hover:not(:disabled) {
     background: var(--bg-table-hover);
     color: var(--text-primary);
@@ -144,7 +144,7 @@ function handleOpenList() {
   font-weight: 400;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .station-name.clickable:hover {
     color: var(--component-station-name-hover-text);
   }
