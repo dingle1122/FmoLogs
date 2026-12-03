@@ -820,9 +820,12 @@ async function startMicrophoneCapture(
     })
     await NativeMicrophone.start({ deviceId: microphoneDeviceId.value || undefined })
     return async () => {
-      await NativeMicrophone.stop()
-      await nativeMicrophoneHandle?.remove()
-      nativeMicrophoneHandle = null
+      try {
+        await NativeMicrophone.stop()
+      } finally {
+        await nativeMicrophoneHandle?.remove().catch(() => {})
+        nativeMicrophoneHandle = null
+      }
     }
   } catch {
     if (nativeMicrophoneHandle) {

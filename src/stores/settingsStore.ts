@@ -577,6 +577,13 @@ export const useSettingsStore = defineStore('settings', () => {
     applyActiveTheme()
     await persistThemeStorage()
 
+    if (themeId !== DEFAULT_THEME_ID && activeThemeId.value !== themeId) {
+      return {
+        success: false,
+        message: t('runtime.settings.themeCssInvalid')
+      }
+    }
+
     return {
       success: true,
       message:

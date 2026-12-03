@@ -18,15 +18,20 @@ public final class FmoSpeakerNotification {
     private static volatile String lastCallsign = "";
     private static volatile String lastAddress = "";
     private static volatile boolean audioPlaying = false;
+    private static boolean speakerActive = false;
     private FmoSpeakerNotification() {}
     public static void show(Context ctx, String serverName, String callsign, String address) {
         if (ctx == null) return;
         synchronized (STATE_LOCK) {
+            speakerActive = true;
             lastServer = serverName == null ? "" : serverName;
             lastCallsign = callsign == null ? "" : callsign;
             lastAddress = address == null ? "" : address;
             if (audioPlaying) return;
         }
+        postNotification(ctx, serverName, callsign, address);
+    }
+    private static void postNotification(Context ctx, String serverName, String callsign, String address) {
         ensureChannel(ctx);
         String sn = (serverName == null || serverName.isEmpty()) ? "FMO 通联动态" : serverName;
         String title = callsign == null || callsign.isEmpty() ? sn : sn + "：" + callsign;
@@ -46,25 +51,33 @@ public final class FmoSpeakerNotification {
         }
     }
     public static void restore(Context ctx) {
+        if (ctx == null) return;
         String server;
         String callsign;
         String address;
         synchronized (STATE_LOCK) {
             audioPlaying = false;
+            if (!speakerActive) return;
             server = lastServer;
             callsign = lastCallsign;
             address = lastAddress;
         }
-        show(ctx, server, callsign, address);
+        postNotification(ctx, server, callsign, address);
     }
     public static void setAudioPlaying(Context ctx, boolean playing) {
         synchronized (STATE_LOCK) {
             audioPlaying = playing;
         }
-        if (playing) cancel(ctx);
+        if (playing) hideNotification(ctx);
         else restore(ctx);
     }
     public static void cancel(Context ctx) {
+        synchronized (STATE_LOCK) {
+            speakerActive = false;
+        }
+        hideNotification(ctx);
+    }
+    private static void hideNotification(Context ctx) {
         if (ctx == null) return;
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(NOTIFICATION_ID);

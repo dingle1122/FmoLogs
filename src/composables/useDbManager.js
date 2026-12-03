@@ -45,21 +45,24 @@ export function useDbManager() {
     }
 
     // 顺序导入，避免多类文件并发写库或互相覆盖进度
-    const dbResult =
-      dbFiles.length > 0
-        ? await importFmoBackupFiles(dbFiles, (progress) => {
-            importProgress.value = progress
-          })
-        : { totalRecords: 0, callsigns: [] }
-    const adifResult =
-      adifFiles.length > 0
-        ? await importAdifFiles(adifFiles, (progress) => {
-            importProgress.value = progress
-          })
-        : { totalRecords: 0, callsigns: [] }
-    const results = [dbResult, adifResult]
-
-    importProgress.value = null
+    let results
+    try {
+      const dbResult =
+        dbFiles.length > 0
+          ? await importFmoBackupFiles(dbFiles, (progress) => {
+              importProgress.value = progress
+            })
+          : { totalRecords: 0, callsigns: [] }
+      const adifResult =
+        adifFiles.length > 0
+          ? await importAdifFiles(adifFiles, (progress) => {
+              importProgress.value = progress
+            })
+          : { totalRecords: 0, callsigns: [] }
+      results = [dbResult, adifResult]
+    } finally {
+      importProgress.value = null
+    }
 
     // 合并结果
     const totalRecords = results[0].totalRecords + results[1].totalRecords

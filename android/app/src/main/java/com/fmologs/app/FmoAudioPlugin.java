@@ -177,6 +177,8 @@ public class FmoAudioPlugin extends Plugin {
         if (context != null) FmoAudioService.updateNotification(context, null, null, muted.get());
         currentUrl = url;
         manualStop.set(false);
+        wasEverConnected.set(false);
+        reconnectAttempts.set(0);
 
         Log.i(TAG, "start(): url=" + url + " gain=" + gain.get() + " muted=" + muted.get());
         try {
@@ -282,7 +284,7 @@ public class FmoAudioPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         manualStop.set(true);
-        releaseInternal();
+        releaseInternal(true);
         reconnectHandler.removeCallbacksAndMessages(null);
         if (httpClient != null) {
             try {
@@ -549,6 +551,10 @@ public class FmoAudioPlugin extends Plugin {
     }
 
     private void releaseInternal() {
+        releaseInternal(false);
+    }
+
+    private void releaseInternal(boolean isDestroy) {
         running.set(false);
         firstChunk.set(true);
         hostMuted.set(false);
@@ -579,7 +585,11 @@ public class FmoAudioPlugin extends Plugin {
                 Context ctx = getContext();
                 if (ctx != null) {
                     FmoAudioService.stopService(ctx);
-                    FmoSpeakerNotification.setAudioPlaying(ctx, false);
+                    if (isDestroy) {
+                        FmoSpeakerNotification.cancel(ctx);
+                    } else {
+                        FmoSpeakerNotification.setAudioPlaying(ctx, false);
+                    }
                 }
             } catch (Exception ignore) {}
         }

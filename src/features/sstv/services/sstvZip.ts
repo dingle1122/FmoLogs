@@ -67,8 +67,9 @@ export async function createSstvZip(images: ZipImage[]): Promise<Blob> {
     const filename = encoder.encode(name)
     const data = new Uint8Array(await readBlobAsArrayBuffer(image.image))
     const checksum = crc32(data)
-    const date = new Date(image.createdAt)
-    const year = Math.min(2107, Math.max(1980, date.getFullYear() || 1980))
+    const rawDate = new Date(image.createdAt)
+    const date = Number.isNaN(rawDate.getTime()) ? new Date(0) : rawDate
+    const year = Math.min(2107, Math.max(1980, date.getFullYear()))
     const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1)
     const dosDate = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()
     if (data.length > 0xffffffff || offset + data.length + filename.length + 30 > 0xffffffff)

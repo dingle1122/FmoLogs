@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildAPRSPacket, parseCallsignSsid } from './aprs/core/aprsCodec'
+import { calculateAPRS, validateAPRS } from './aprs/core/aprsPasscode'
 import { readPcmWav, resampleLinear } from './sstv/core/wavReader'
 import { parseFmoStationPacket } from './misc/fmoStationPacket'
 import {
@@ -49,6 +50,14 @@ describe('APRS 编码安全校验', () => {
       true
     )
     expect(packet).not.toMatch(/[\r\n]/)
+  })
+
+  it('validateAPRS 严格拒绝尾部非法字符或 CRLF 注入', () => {
+    const code = calculateAPRS('BG1AAA')
+    expect(validateAPRS('BG1AAA', String(code))).toBe(true)
+    expect(validateAPRS('BG1AAA', code)).toBe(true)
+    expect(validateAPRS('BG1AAA', `${code}abc`)).toBe(false)
+    expect(validateAPRS('BG1AAA', `${code}\r\nuser EVIL pass -1`)).toBe(false)
   })
 })
 

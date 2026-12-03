@@ -5,49 +5,51 @@
       <span v-if="selectedDate" class="clear-btn" @click.stop="clearDate">×</span>
     </div>
 
-    <div v-if="showCalendar" class="calendar-popup">
-      <!-- 头部：年份切换 -->
-      <div class="calendar-nav">
-        <button class="nav-btn" @click="prevMonth">&lt;</button>
-        <div class="nav-title">
-          <div class="nav-year">
-            {{ currentYear }}{{ t('logs.calendar.yearSuffix') }}
-            <span v-if="yearStats > 0" class="stats-badge">&#9733; {{ yearStats }}</span>
+    <Teleport to="body">
+      <div v-if="showCalendar" class="calendar-popup">
+        <!-- 头部：年份切换 -->
+        <div class="calendar-nav">
+          <button class="nav-btn" @click="prevMonth">&lt;</button>
+          <div class="nav-title">
+            <div class="nav-year">
+              {{ currentYear }}{{ t('logs.calendar.yearSuffix') }}
+              <span v-if="yearStats > 0" class="stats-badge">&#9733; {{ yearStats }}</span>
+            </div>
+            <div class="nav-month">
+              {{ currentMonth + 1 }}{{ t('logs.calendar.monthSuffix') }}
+              <span v-if="monthStats > 0" class="stats-badge">&#9733; {{ monthStats }}</span>
+            </div>
           </div>
-          <div class="nav-month">
-            {{ currentMonth + 1 }}{{ t('logs.calendar.monthSuffix') }}
-            <span v-if="monthStats > 0" class="stats-badge">&#9733; {{ monthStats }}</span>
+          <button class="nav-btn" @click="nextMonth">&gt;</button>
+        </div>
+
+        <!-- 星期 -->
+        <div class="weekdays">
+          <span v-for="day in weekDays" :key="day">{{ day }}</span>
+        </div>
+
+        <!-- 日期网格 -->
+        <div class="days-grid">
+          <div
+            v-for="(day, index) in calendarDays"
+            :key="index"
+            class="day-cell"
+            :class="{
+              'other-month': !day.isCurrentMonth,
+              'has-data': day.count > 0,
+              selected: day.dateStr === selectedDate,
+              today: day.isToday
+            }"
+            @click="selectDate(day)"
+          >
+            <span class="day-number">{{ day.day }}</span>
+            <span v-if="day.count > 0" class="day-badge">{{ day.count }}</span>
           </div>
         </div>
-        <button class="nav-btn" @click="nextMonth">&gt;</button>
       </div>
 
-      <!-- 星期 -->
-      <div class="weekdays">
-        <span v-for="day in weekDays" :key="day">{{ day }}</span>
-      </div>
-
-      <!-- 日期网格 -->
-      <div class="days-grid">
-        <div
-          v-for="(day, index) in calendarDays"
-          :key="index"
-          class="day-cell"
-          :class="{
-            'other-month': !day.isCurrentMonth,
-            'has-data': day.count > 0,
-            selected: day.dateStr === selectedDate,
-            today: day.isToday
-          }"
-          @click="selectDate(day)"
-        >
-          <span class="day-number">{{ day.day }}</span>
-          <span v-if="day.count > 0" class="day-badge">{{ day.count }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="showCalendar" class="calendar-backdrop" @click="showCalendar = false"></div>
+      <div v-if="showCalendar" class="calendar-backdrop" @click="showCalendar = false"></div>
+    </Teleport>
   </div>
 </template>
 

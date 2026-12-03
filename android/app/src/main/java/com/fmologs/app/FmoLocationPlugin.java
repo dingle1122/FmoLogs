@@ -250,8 +250,16 @@ public class FmoLocationPlugin extends Plugin {
     @PluginMethod
     public void requestBackgroundPermission(PluginCall call) {
         Activity act = getActivity();
-        if (act == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        if (act == null) {
             call.resolve(new JSObject().put("granted", false));
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            boolean locGranted = ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+            call.resolve(new JSObject().put("granted", locGranted));
             return;
         }
         boolean bgGranted = ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_BACKGROUND_LOCATION)

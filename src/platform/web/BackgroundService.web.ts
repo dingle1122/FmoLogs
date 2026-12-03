@@ -6,10 +6,10 @@ import type { IBackgroundService } from '../interfaces/IBackgroundService'
  */
 export class WebBackgroundService implements IBackgroundService {
   private wakeLockRef: WakeLockSentinel | null = null
-  private desiredEnabled = false
+  private requestSeq = 0
 
   async enable(): Promise<void> {
-    this.desiredEnabled = true
+    const seq = ++this.requestSeq
     try {
       if (
         typeof document !== 'undefined' &&
@@ -17,22 +17,32 @@ export class WebBackgroundService implements IBackgroundService {
         'wakeLock' in navigator
       ) {
         if (this.wakeLockRef) {
+          const prev = this.wakeLockRef
+          this.wakeLockRef = null
           try {
-            await this.wakeLockRef.release()
+            await prev.release()
           } catch {
             // 忽略
           }
-          this.wakeLockRef = null
         }
         // @ts-ignore - 某些运行时缺少类型
         const sentinel: WakeLockSentinel = await navigator.wakeLock.request('screen')
-        if (!this.desiredEnabled) {
+        if (seq !== this.requestSeq) {
           try {
             await sentinel.release()
           } catch {
             // 忽略
           }
           return
+        }
+        if (this.wakeLockRef) {
+          const prev = this.wakeLockRef
+          this.wakeLockRef = null
+          try {
+            await prev.release()
+          } catch {
+            // 忽略
+          }
         }
         this.wakeLockRef = sentinel
       }
@@ -42,7 +52,7 @@ export class WebBackgroundService implements IBackgroundService {
   }
 
   async disable(): Promise<void> {
-    this.desiredEnabled = false
+    this.requestSeq++
     try {
       if (this.wakeLockRef) {
         const sentinel = this.wakeLockRef

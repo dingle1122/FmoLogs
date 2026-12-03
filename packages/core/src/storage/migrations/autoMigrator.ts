@@ -333,7 +333,8 @@ export async function runAutoMigration(
         relayName: rec.relayName,
         relayAdmin: rec.relayAdmin,
         comment: rec.comment !== undefined ? rec.comment : rec.toComment,
-        sourceRecordId: rec.logId !== undefined ? String(rec.logId) : undefined
+        sourceRecordId:
+          rec.logId !== undefined && rec.logId !== null ? String(rec.logId) : undefined
       }))
 
       for (let i = 0; i < normalizedInputs.length; i += chunkSize) {

@@ -332,9 +332,14 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
         })
       await syncRealtimeSources(merged)
     } else {
-      await realtimeSyncChain.catch(() => {})
-      await engine.connections.syncSources(list)
-      wireFmoRealtimeClients()
+      const next = realtimeSyncChain
+        .catch(() => {})
+        .then(async () => {
+          await engine.connections.syncSources(list)
+          wireFmoRealtimeClients()
+        })
+      realtimeSyncChain = next.catch(() => {})
+      await next
     }
     await viewScope.reconcileWithSources(list)
     return list

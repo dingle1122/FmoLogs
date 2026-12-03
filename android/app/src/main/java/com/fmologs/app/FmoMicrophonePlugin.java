@@ -71,7 +71,7 @@ public class FmoMicrophonePlugin extends Plugin {
     }
 
     @PluginMethod
-    public synchronized void start(PluginCall call) {
+    public void start(PluginCall call) {
         if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             call.reject("RECORD_AUDIO permission is required");
             return;
@@ -79,11 +79,11 @@ public class FmoMicrophonePlugin extends Plugin {
         stopCapture();
         int min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
         if (min <= 0) { call.reject("AudioRecord is unavailable"); return; }
+        AudioRecord rec = null;
         try {
-            final AudioRecord rec = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
+            rec = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
                     Math.max(min, BUFFER_SAMPLES * 2) * 2);
-            recorder = rec;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 String id = call.getString("deviceId");
                 if (id != null && !id.isEmpty()) {
@@ -95,11 +95,24 @@ public class FmoMicrophonePlugin extends Plugin {
             }
             rec.startRecording();
             if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException("AudioRecord did not start");
-            running = true; offset = 0;
-            captureThread = new Thread(() -> captureLoop(rec), "FmoMicrophoneCapture");
-            captureThread.start();
+            final AudioRecord startedRec = rec;
+            Thread nextThread = new Thread(() -> captureLoop(startedRec), "FmoMicrophoneCapture");
+            synchronized (this) {
+                recorder = startedRec;
+                running = true;
+                offset = 0;
+                captureThread = nextThread;
+            }
+            nextThread.start();
             call.resolve();
-        } catch (Exception e) { stopCapture(); call.reject(e.getMessage() == null ? "Could not start audio source" : e.getMessage()); }
+        } catch (Exception e) {
+            if (rec != null) {
+                try { rec.stop(); } catch (Exception ignored) {}
+                try { rec.release(); } catch (Exception ignored) {}
+            }
+            stopCapture();
+            call.reject(e.getMessage() == null ? "Could not start audio source" : e.getMessage());
+        }
     }
 
     private void captureLoop(final AudioRecord rec) {
@@ -130,13 +143,30 @@ public class FmoMicrophonePlugin extends Plugin {
             // AudioRecord 停止/释放期间忽略并发中断异常
         } finally {
             if (readError) {
-                stopCapture();
+                stopCaptureIfMatches(rec);
             }
         }
     }
 
     @PluginMethod
     public void stop(PluginCall call) { stopCapture(); call.resolve(); }
+
+    private void stopCaptureIfMatches(AudioRecord target) {
+        AudioRecord rec;
+        synchronized (this) {
+            if (recorder != target) return;
+            running = false;
+            rec = recorder;
+            recorder = null;
+            if (captureThread == Thread.currentThread()) {
+                captureThread = null;
+            }
+        }
+        if (rec != null) {
+            try { rec.stop(); } catch (Exception ignored) {}
+            try { rec.release(); } catch (Exception ignored) {}
+        }
+    }
 
     private void stopCapture() {
         AudioRecord rec;

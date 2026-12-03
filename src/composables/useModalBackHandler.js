@@ -38,7 +38,7 @@ export function registerModal(check, close, priority = 100) {
   return () => {
     const idx = modalRegistry.indexOf(entry)
     if (idx !== -1) modalRegistry.splice(idx, 1)
-    syncBodyScrollLock()
+    syncModalInteractionState()
   }
 }
 
@@ -87,10 +87,7 @@ function handleModalPopState(event) {
     modalHistoryPushed = false
     closeTopModal()
     syncBodyScrollLock()
-    if (countOpenModals() > 0) {
-      history.pushState({ modalOpen: true }, '')
-      modalHistoryPushed = true
-    }
+    ensureModalHistoryState()
   }
 }
 

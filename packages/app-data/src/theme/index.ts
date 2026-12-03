@@ -48,9 +48,49 @@ export function validateThemeCss(cssText: string): CssValidationResult {
       error: 'CSS_FORBIDDEN_SCRIPT'
     }
   }
-  const withoutComments = normalizedCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  // 按 CSS Syntax §3.3 预处理换行符，并用字符串感知的扫描器剥离注释（避免字符串内的 "/*" 吞掉后续规则）
+  const preprocessedCss = normalizedCss.replace(/\r\n?/g, '\n').replace(/\f/g, '\n')
+  let withoutComments = ''
+  {
+    let inComment = false
+    let quoteChar: '"' | "'" | null = null
+    let escaped = false
+    for (let i = 0; i < preprocessedCss.length; i++) {
+      const ch = preprocessedCss[i]
+      const next = preprocessedCss[i + 1]
+      if (inComment) {
+        if (ch === '*' && next === '/') {
+          inComment = false
+          withoutComments += ' '
+          i++
+        }
+        continue
+      }
+      if (quoteChar) {
+        withoutComments += ch
+        if (escaped) {
+          escaped = false
+        } else if (ch === '\\') {
+          escaped = true
+        } else if (ch === quoteChar) {
+          quoteChar = null
+        }
+        continue
+      }
+      if (ch === '/' && next === '*') {
+        inComment = true
+        i++
+        continue
+      }
+      if (ch === '"' || ch === "'") {
+        quoteChar = ch
+      }
+      withoutComments += ch
+    }
+  }
   const decodedCss = withoutComments
-    .replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (_m, hex: string) => {
+    .replace(/\\\n/g, '')
+    .replace(/\\([0-9a-fA-F]{1,6})[ \t\n]?/g, (_m, hex: string) => {
       const codePoint = parseInt(hex, 16)
       if (!Number.isFinite(codePoint) || codePoint <= 0 || codePoint > 0x10ffff) {
         return '\uFFFD'
@@ -61,7 +101,7 @@ export function validateThemeCss(cssText: string): CssValidationResult {
         return '\uFFFD'
       }
     })
-    .replace(/\\([^\r\n\f])/g, '$1')
+    .replace(/\\([^\n])/g, '$1')
 
   const isForbiddenCssUrl = (rawUrl: string): boolean => {
     // eslint-disable-next-line no-control-regex
@@ -93,10 +133,28 @@ export function validateThemeCss(cssText: string): CssValidationResult {
       }
     }
   }
-  const imageSetPattern = /(?:-webkit-)?image-set\s*\(([^)]*)\)/gi
-  let imageSetMatch: RegExpExecArray | null
-  while ((imageSetMatch = imageSetPattern.exec(decodedCss)) !== null) {
-    const body = imageSetMatch[1] ?? ''
+  const imageSetStartPattern = /(?:-webkit-)?image-set\s*\(/gi
+  let imageSetStart: RegExpExecArray | null
+  while ((imageSetStart = imageSetStartPattern.exec(decodedCss)) !== null) {
+    const bodyStart = imageSetStart.index + imageSetStart[0].length
+    let parenDepth = 1
+    let q: '"' | "'" | null = null
+    let i = bodyStart
+    for (; i < decodedCss.length && parenDepth > 0; i++) {
+      const ch = decodedCss[i]
+      if (q) {
+        if (ch === q) q = null
+        continue
+      }
+      if (ch === '"' || ch === "'") {
+        q = ch
+      } else if (ch === '(') {
+        parenDepth++
+      } else if (ch === ')') {
+        parenDepth--
+      }
+    }
+    const body = decodedCss.slice(bodyStart, Math.max(bodyStart, i - 1))
     const stringUrlPattern = /"([^"]*)"|'([^']*)'/g
     let strMatch: RegExpExecArray | null
     while ((strMatch = stringUrlPattern.exec(body)) !== null) {

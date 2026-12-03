@@ -26,8 +26,10 @@ export function validateCallsign(callsign: string): boolean {
 }
 
 export function validateSSID(ssid: string | number): boolean {
-  const num = parseInt(String(ssid), 10)
-  return !Number.isNaN(num) && num >= 1 && num <= 15
+  const raw = String(ssid).trim()
+  if (!/^\d{1,2}$/.test(raw)) return false
+  const num = Number(raw)
+  return num >= 1 && num <= 15
 }
 
 export const useMessageStore = defineStore('message', () => {

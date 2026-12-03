@@ -182,10 +182,11 @@ export function createFmoZipExporter(loadSqlJs: SqlJsLoader): IQsoExporter {
       options?: Record<string, unknown>
     ): Promise<Uint8Array> {
       const sql = await loadSqlJs()
-      const shardSize =
-        typeof options?.shardSize === 'number' && options.shardSize > 0
+      const parsedShardSize =
+        typeof options?.shardSize === 'number' && Number.isFinite(options.shardSize)
           ? Math.trunc(options.shardSize)
           : FMO_EXPORT_SHARD_SIZE
+      const shardSize = parsedShardSize >= 1 ? parsedShardSize : FMO_EXPORT_SHARD_SIZE
       const sorted = [...records].sort((a, b) => a.timestamp - b.timestamp)
 
       const entries: ZipEntry[] = []

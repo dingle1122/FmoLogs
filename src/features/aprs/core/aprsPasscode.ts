@@ -26,7 +26,11 @@ export function validateAPRS(callsign: string, passcode: string | number): boole
     return false
   }
   const expected = calculateAPRS(callsign)
-  const input = typeof passcode === 'number' ? passcode : parseInt(passcode, 10)
-  if (isNaN(input)) return false
-  return expected === input
+  if (typeof passcode === 'number') {
+    if (!Number.isInteger(passcode) || passcode < 0 || passcode > 32767) return false
+    return expected === passcode
+  }
+  const trimmed = passcode.trim()
+  if (!/^\d{1,5}$/.test(trimmed)) return false
+  return expected === Number(trimmed)
 }

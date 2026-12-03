@@ -881,7 +881,11 @@ function editAddress(addr) {
   showAddressDialog.value = true
 }
 
+let addressSubmitSeq = 0
+
 function cancelAddressDialog() {
+  addressSubmitSeq++
+  formValidating.value = false
   showAddressDialog.value = false
   editingId.value = null
   formData.value = { name: '', host: '', protocol: 'ws' }
@@ -890,12 +894,14 @@ function cancelAddressDialog() {
 
 async function submitAddressForm() {
   const { name, host, protocol } = formData.value
+  const currentEditingId = editingId.value
 
   if (!host.trim()) {
     formError.value = t('settings.fmo.hostRequired')
     return
   }
 
+  const seq = ++addressSubmitSeq
   formError.value = ''
   formValidating.value = true
 
@@ -906,8 +912,13 @@ async function submitAddressForm() {
   } catch {
     isConnected = false
   } finally {
-    formValidating.value = false
+    if (seq === addressSubmitSeq) {
+      formValidating.value = false
+    }
   }
+
+  // 若校验期间弹框已关闭或发起新提交，直接放弃本次提交
+  if (seq !== addressSubmitSeq || !showAddressDialog.value) return
 
   if (!isConnected) {
     formError.value = t('settings.fmo.connectFailed')
@@ -915,9 +926,9 @@ async function submitAddressForm() {
   }
 
   // 连接成功，保存地址
-  if (editingId.value) {
+  if (currentEditingId) {
     emit('update-address', {
-      id: editingId.value,
+      id: currentEditingId,
       name: name.trim() || host.trim(),
       host: host.trim(),
       protocol
