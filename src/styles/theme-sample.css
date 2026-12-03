@@ -23,9 +23,10 @@
   --component-speaking-bar-bg: var(--theme-success-panel-bg); /* 正在发言提示条背景 */
   --component-speaking-bar-border: var(--theme-success-panel-border-bright); /* 正在发言提示条边框 */
 
-  /* 部分组件直接使用 --alpha-primary-* 等半透明色。
-   * 它们的实际默认值见 colors.css，不会随主色自动重算。
-   * 修改时应检查对应状态背景和阴影，而不是只改品牌色。
+  /* 部分组件使用 --alpha-primary-* 等半透明主色：
+   * 现代浏览器通过 color-mix 随 --theme-accent-primary 自动重算，
+   * 旧版 WebView 回退到 colors.css 中的默认绿色半透明值；
+   * 若需兼容旧版环境下的自定义主色，应配套覆写 --alpha-primary-*。
    */
 }
 

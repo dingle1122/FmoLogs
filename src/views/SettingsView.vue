@@ -1321,10 +1321,6 @@ function adjustVolume(delta) {
   outline: none;
 }
 
-.setting-select:focus-visible {
-  border-color: var(--component-settings-focus-border);
-}
-
 .setting-group {
   margin-top: 0;
   padding-top: 0;
@@ -1832,14 +1828,14 @@ function adjustVolume(delta) {
   bottom: 0;
   left: 0;
   width: var(--backup-progress, 0%);
-  background: rgba(13, 110, 253, 0.22);
+  background: var(--status-primary-shadow);
   transition: width 0.2s ease;
   pointer-events: none;
 }
 
 .btn-backup-progress.is-error .btn-backup-progress-fill {
   width: 100%;
-  background: rgba(209, 67, 67, 0.18);
+  background: var(--alpha-danger-20);
 }
 
 .btn-backup-progress-label {
@@ -1850,10 +1846,6 @@ function adjustVolume(delta) {
 
 .sync-days-select:focus {
   outline: none;
-}
-
-.sync-days-select:focus-visible {
-  border-color: var(--component-settings-focus-border);
 }
 
 .sync-days-select:disabled {
@@ -2043,10 +2035,6 @@ function adjustVolume(delta) {
 
 .protocol-select:focus {
   outline: none;
-}
-
-.protocol-select:focus-visible {
-  border-color: var(--component-settings-focus-border);
 }
 
 .form-hint {
@@ -2283,10 +2271,6 @@ function adjustVolume(delta) {
 
 .toggle-switch input:checked + .toggle-slider::before {
   transform: translateX(18px);
-}
-
-.toggle-switch input:focus-visible + .toggle-slider {
-  box-shadow: 0 0 0 2px var(--component-settings-toggle-focus-ring);
 }
 
 /* ========== 地址卡片多选样式 ========== */

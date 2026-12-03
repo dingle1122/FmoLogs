@@ -227,11 +227,6 @@ function handleJump(event) {
   cursor: pointer;
 }
 
-.page-current:focus-visible {
-  outline: 2px solid var(--component-page-nav-input-focus-border);
-  outline-offset: 1px;
-}
-
 .page-jump-input::-webkit-outer-spin-button,
 .page-jump-input::-webkit-inner-spin-button {
   -webkit-appearance: none;

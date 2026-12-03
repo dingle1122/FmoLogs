@@ -2184,10 +2184,6 @@ watch(
   color: var(--color-primary);
 }
 
-.dashboard-layout-text-button:focus-visible {
-  color: var(--text-primary);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .dashboard-layout-text-button:hover {
     color: var(--text-primary);

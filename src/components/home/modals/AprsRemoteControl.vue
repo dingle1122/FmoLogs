@@ -809,10 +809,6 @@ onUnmounted(() => {
   outline: none;
 }
 
-.server-select:focus-visible {
-  border-color: var(--component-remote-select-focus-border);
-}
-
 .server-actions {
   display: flex;
   gap: 0.25rem;
@@ -973,10 +969,6 @@ onUnmounted(() => {
 }
 
 .form-input:not(select):focus {
-  border-color: var(--component-remote-input-focus-border);
-}
-
-select.form-input:focus-visible {
   border-color: var(--component-remote-input-focus-border);
 }
 

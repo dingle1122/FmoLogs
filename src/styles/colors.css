@@ -139,12 +139,12 @@
   --alpha-white-30: rgba(255, 255, 255, 0.3);
   --alpha-white-35: rgba(255, 255, 255, 0.35);
 
-  --alpha-primary-08: rgba(64, 158, 255, 0.08);
-  --alpha-primary-10: rgba(64, 158, 255, 0.1);
-  --alpha-primary-12: rgba(64, 158, 255, 0.12);
-  --alpha-primary-15: rgba(64, 158, 255, 0.15);
-  --alpha-primary-20: rgba(64, 158, 255, 0.2);
-  --alpha-primary-30: rgba(64, 158, 255, 0.3);
+  --alpha-primary-08: rgba(76, 175, 80, 0.08);
+  --alpha-primary-10: rgba(76, 175, 80, 0.1);
+  --alpha-primary-12: rgba(76, 175, 80, 0.12);
+  --alpha-primary-15: rgba(76, 175, 80, 0.15);
+  --alpha-primary-20: rgba(76, 175, 80, 0.2);
+  --alpha-primary-30: rgba(76, 175, 80, 0.3);
 
   --alpha-success-08: rgba(103, 194, 58, 0.08);
   --alpha-success-12: rgba(103, 194, 58, 0.12);
@@ -171,7 +171,7 @@
   --alpha-danger-close-80: rgba(255, 95, 87, 0.8);
   --alpha-danger-close-90: rgba(255, 95, 87, 0.9);
 
-  --alpha-primary-strong-20: rgba(59, 130, 246, 0.2);
+  --alpha-primary-strong-20: rgba(46, 125, 50, 0.2);
   --alpha-neutral-12: rgba(128, 128, 128, 0.12);
   --alpha-neutral-30: rgba(150, 150, 150, 0.3);
 
@@ -409,7 +409,6 @@
 
   --component-page-nav-button-hover-border: var(--theme-current-highlight-border);
   --component-page-nav-button-hover-bg: var(--bg-table-hover);
-  --component-page-nav-input-focus-border: var(--theme-current-highlight-accent);
 
   --component-button-hover-bg: var(--theme-surface-accent-soft);
   --component-button-hover-border: var(--theme-accent-primary);
@@ -453,7 +452,6 @@
   --component-settings-icon-hover-text: var(--theme-accent-primary);
   --component-settings-sync-status-text: var(--theme-accent-primary);
   --component-settings-toggle-checked-bg: var(--theme-accent-primary);
-  --component-settings-toggle-focus-ring: var(--alpha-primary-20);
   --component-settings-checkbox-checked-border: var(--theme-accent-primary);
   --component-settings-checkbox-checked-fill: var(--theme-accent-primary);
   --component-settings-primary-badge-bg: var(--theme-accent-primary);
@@ -463,7 +461,6 @@
 
   --component-message-accent-text: var(--theme-accent-primary);
   --component-message-hover-text: var(--theme-accent-primary);
-  --component-message-hover-bg: var(--theme-surface-hover);
   --component-message-spinner-top: var(--theme-accent-primary);
   --component-message-item-hover-border: var(--theme-accent-primary);
   --component-message-item-active-border: var(--theme-accent-primary);
@@ -489,7 +486,6 @@
   --component-remote-add-button-border: var(--theme-accent-primary);
   --component-remote-add-button-hover-bg: var(--theme-accent-primary);
   --component-remote-icon-hover-text: var(--theme-accent-primary);
-  --component-remote-select-focus-border: var(--theme-accent-primary);
   --component-remote-checkbox-accent: var(--theme-accent-primary);
   --component-remote-password-hover-text: var(--theme-accent-primary);
   --component-remote-input-focus-border: var(--theme-accent-primary);
@@ -742,6 +738,17 @@
 
 @supports (color: color-mix(in srgb, red 50%, transparent)) {
   :root {
+    --alpha-primary-08: color-mix(in srgb, var(--theme-accent-primary) 8%, transparent);
+    --alpha-primary-10: color-mix(in srgb, var(--theme-accent-primary) 10%, transparent);
+    --alpha-primary-12: color-mix(in srgb, var(--theme-accent-primary) 12%, transparent);
+    --alpha-primary-15: color-mix(in srgb, var(--theme-accent-primary) 15%, transparent);
+    --alpha-primary-20: color-mix(in srgb, var(--theme-accent-primary) 20%, transparent);
+    --alpha-primary-30: color-mix(in srgb, var(--theme-accent-primary) 30%, transparent);
+    --alpha-primary-strong-20: color-mix(
+      in srgb,
+      var(--theme-accent-primary-strong) 20%,
+      transparent
+    );
     --theme-surface-accent-soft: var(
       --theme-quick-surface-accent-soft,
       color-mix(in srgb, var(--theme-accent-primary) 12%, var(--theme-surface-container))

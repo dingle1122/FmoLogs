@@ -814,8 +814,8 @@ onUnmounted(() => {
 
 .theme-url-input:focus,
 .theme-url-name-input:focus {
+  outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--theme-shadow-focus-primary);
 }
 
 .theme-status {

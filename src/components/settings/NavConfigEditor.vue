@@ -294,7 +294,7 @@ defineExpose({
   padding: 0.14rem 0.28rem;
   border-radius: 4px;
   background: var(--color-primary);
-  color: #fff;
+  color: var(--text-white);
   font-weight: 600;
 }
 

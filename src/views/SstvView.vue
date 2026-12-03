@@ -1436,7 +1436,7 @@ async function downloadImage() {
   color: var(--color-primary);
   font-size: 0.7rem;
   line-height: 1;
-  background: rgba(13, 110, 253, 0.11);
+  background: var(--status-primary-bg-strong);
   border-radius: 999px;
 }
 
@@ -1454,9 +1454,8 @@ async function downloadImage() {
     background-color 0.2s ease;
 }
 
-.advanced summary:focus-visible {
-  outline: 2px solid rgba(13, 110, 253, 0.35);
-  outline-offset: 2px;
+.advanced summary:focus {
+  outline: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1555,14 +1554,7 @@ select.field:focus {
 }
 
 .field:not(select):focus {
-  outline: 2px solid rgba(13, 110, 253, 0.35);
-  outline-offset: 1px;
-  border-color: var(--color-primary);
-}
-
-select.field:focus-visible {
-  outline: 2px solid rgba(13, 110, 253, 0.35);
-  outline-offset: 1px;
+  outline: none;
   border-color: var(--color-primary);
 }
 
@@ -1700,7 +1692,7 @@ select.field:focus-visible {
   justify-content: center;
   box-sizing: border-box;
   padding-top: calc(0.5rem + var(--safe-inset-top, env(safe-area-inset-top, 0px)));
-  background: rgba(0, 0, 0, 0.42);
+  background: var(--theme-overlay-soft);
 }
 
 .mobile-history-sheet {
@@ -1709,7 +1701,7 @@ select.field:focus-visible {
   overflow: hidden;
   background: var(--bg-card);
   border-radius: 16px 16px 0 0;
-  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 -8px 30px var(--shadow-modal);
 }
 
 .mobile-history-enter-active,

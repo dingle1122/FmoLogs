@@ -117,7 +117,7 @@
 
 `--theme-accent-primary` 默认来自品牌主色，而 `--theme-current-highlight-accent` 默认来自成功强调色。只改 `--brand-primary`，导航或今日记录可能仍保持原来的绿色。成功、警告、危险色也各有自己的入口。
 
-部分背景和阴影直接引用 `--alpha-primary-*`，不会由主色自动推导。如果想统一这部分配色，应配套修改半透明色，或覆盖相应的 `--component-status-primary-*` 变量。不要把成功、警告和危险状态全部改成相同颜色。
+部分背景和阴影引用 `--alpha-primary-*`。在支持 `color-mix` 的现代浏览器中，它们会随 `--theme-accent-primary` 自动推导；但在旧版 WebView（如构建降级产物）中会回退到静态绿色半透明值。如需在旧版环境也同步自定义主色，应配套覆盖 `--alpha-primary-*` 或相应的 `--component-status-primary-*` 变量。不要把成功、警告和危险状态全部改成相同颜色。
 
 ## 4. 深色模式和自动混色
 
@@ -247,7 +247,7 @@ CSS 自定义变量中的 `var()` 引用在声明所在元素计算。只在某�
 若主题确实需要日期入口悬停变色，可以主动添加下方规则；这属于可选定制，不是默认主题样式：
 
 ```css
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .query-section .date-picker-trigger:hover {
     background: var(--theme-current-highlight-bg);
     border-color: var(--theme-current-highlight-border);
@@ -527,7 +527,6 @@ CSS 自定义变量中的 `var()` 引用在声明所在元素计算。只在某�
 | `--component-more-arrow-hover-text` | 更多页面：箭头 · 悬停时 · 文字颜色 | `var(--theme-current-highlight-accent)` | 沿用 | 沿用 |
 | `--component-page-nav-button-hover-border` | 分页控件：按钮 · 悬停时 · 边框颜色 | `var(--theme-current-highlight-border)` | 沿用 | 沿用 |
 | `--component-page-nav-button-hover-bg` | 分页控件：按钮 · 悬停时 · 背景颜色 | `var(--bg-table-hover)` | 沿用 | 沿用 |
-| `--component-page-nav-input-focus-border` | 分页控件：输入框 · 获得焦点时 · 边框颜色 | `var(--theme-current-highlight-accent)` | 沿用 | 沿用 |
 | `--component-button-hover-bg` | 通用按钮：悬停时 · 背景颜色 | `var(--theme-surface-accent-soft)` | 沿用 | 沿用 |
 | `--component-button-hover-border` | 通用按钮：悬停时 · 边框颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-button-hover-text` | 通用按钮：悬停时 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
@@ -567,7 +566,6 @@ CSS 自定义变量中的 `var()` 引用在声明所在元素计算。只在某�
 | `--component-settings-icon-hover-text` | 设置页面：图标 · 悬停时 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-settings-sync-status-text` | 设置页面：同步状态 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-settings-toggle-checked-bg` | 设置页面：开关 · 选中时 · 背景颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
-| `--component-settings-toggle-focus-ring` | 设置页面：开关 · 获得焦点时 · 外圈光晕颜色 | `var(--alpha-primary-20)` | 沿用 | 沿用 |
 | `--component-settings-checkbox-checked-border` | 设置页面：复选框 · 选中时 · 边框颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-settings-checkbox-checked-fill` | 设置页面：复选框 · 选中时 · 填充颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-settings-primary-badge-bg` | 设置页面：主台站标记 · 背景颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
@@ -576,7 +574,6 @@ CSS 自定义变量中的 `var()` 引用在声明所在元素计算。只在某�
 | `--component-settings-server-id-text` | 设置页面：服务器 ID 标签 · 文字颜色 | `var(--theme-success)` | 沿用 | 沿用 |
 | `--component-message-accent-text` | 消息页面：强调颜色 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-message-hover-text` | 消息页面：悬停时 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
-| `--component-message-hover-bg` | 消息页面：悬停时 · 背景颜色 | `var(--theme-surface-hover)` | 沿用 | 沿用 |
 | `--component-message-spinner-top` | 消息页面：加载转圈顶部颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-message-item-hover-border` | 消息页面：列表项 · 悬停时 · 边框颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-message-item-active-border` | 消息页面：列表项 · 选中/激活时 · 边框颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
@@ -601,7 +598,6 @@ CSS 自定义变量中的 `var()` 引用在声明所在元素计算。只在某�
 | `--component-remote-add-button-border` | 远程控制页面：添加按钮 · 边框颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-remote-add-button-hover-bg` | 远程控制页面：添加按钮 · 悬停时 · 背景颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-remote-icon-hover-text` | 远程控制页面：图标 · 悬停时 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
-| `--component-remote-select-focus-border` | 远程控制页面：下拉选择框 · 获得焦点时 · 边框颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-remote-checkbox-accent` | 远程控制页面：复选框 · 强调颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-remote-password-hover-text` | 远程控制页面：密码显示按钮 · 悬停时 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-remote-input-focus-border` | 远程控制页面：输入框 · 获得焦点时 · 边框颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
@@ -787,12 +783,12 @@ CSS 自定义变量中的 `var()` 引用在声明所在元素计算。只在某�
 | `--alpha-white-15` | 半透明基础色（15% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：装饰纹理边缘的淡出颜色 | `rgba(255, 255, 255, 0.15)` | 沿用 | 沿用 |
 | `--alpha-white-30` | 半透明基础色（30% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：玻璃效果的浅色高光 | `rgba(255, 255, 255, 0.3)` | 沿用 | 沿用 |
 | `--alpha-white-35` | 半透明基础色（35% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：玻璃效果的较强高光 | `rgba(255, 255, 255, 0.35)` | 沿用 | 沿用 |
-| `--alpha-primary-08` | 半透明基础色（8% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用主色状态提示：浅背景 | `rgba(64, 158, 255, 0.08)` | 沿用 | 沿用 |
-| `--alpha-primary-10` | 半透明基础色（10% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用主色状态提示：背景颜色 | `rgba(64, 158, 255, 0.1)` | 沿用 | 沿用 |
-| `--alpha-primary-12` | 半透明基础色（12% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用主色状态提示：较强背景 | `rgba(64, 158, 255, 0.12)` | 沿用 | 沿用 |
-| `--alpha-primary-15` | 半透明基础色（15% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用主色状态提示：激活背景 | `rgba(64, 158, 255, 0.15)` | 沿用 | 沿用 |
-| `--alpha-primary-20` | 半透明基础色（20% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：主色焦点光晕的颜色 | `rgba(64, 158, 255, 0.2)` | 沿用 | 沿用 |
-| `--alpha-primary-30` | 半透明基础色（30% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：主色悬停光晕的颜色 | `rgba(64, 158, 255, 0.3)` | 沿用 | 沿用 |
+| `--alpha-primary-08` | 半透明主色（8% 不透明度），供背景、边框或光晕引用；支持 `color-mix` 时随 `--theme-accent-primary` 自动重算；例如：通用主色状态提示：浅背景 | `rgba(76, 175, 80, 0.08)` | `color-mix(in srgb, var(--theme-accent-primary) 8%, transparent)` | 沿用 |
+| `--alpha-primary-10` | 半透明主色（10% 不透明度），供背景、边框或光晕引用；支持 `color-mix` 时随 `--theme-accent-primary` 自动重算；例如：通用主色状态提示：背景颜色 | `rgba(76, 175, 80, 0.1)` | `color-mix(in srgb, var(--theme-accent-primary) 10%, transparent)` | 沿用 |
+| `--alpha-primary-12` | 半透明主色（12% 不透明度），供背景、边框或光晕引用；支持 `color-mix` 时随 `--theme-accent-primary` 自动重算；例如：通用主色状态提示：较强背景 | `rgba(76, 175, 80, 0.12)` | `color-mix(in srgb, var(--theme-accent-primary) 12%, transparent)` | 沿用 |
+| `--alpha-primary-15` | 半透明主色（15% 不透明度），供背景、边框或光晕引用；支持 `color-mix` 时随 `--theme-accent-primary` 自动重算；例如：通用主色状态提示：激活背景 | `rgba(76, 175, 80, 0.15)` | `color-mix(in srgb, var(--theme-accent-primary) 15%, transparent)` | 沿用 |
+| `--alpha-primary-20` | 半透明主色（20% 不透明度），供背景、边框或光晕引用；支持 `color-mix` 时随 `--theme-accent-primary` 自动重算；例如：主色焦点光晕的颜色 | `rgba(76, 175, 80, 0.2)` | `color-mix(in srgb, var(--theme-accent-primary) 20%, transparent)` | 沿用 |
+| `--alpha-primary-30` | 半透明主色（30% 不透明度），供背景、边框或光晕引用；支持 `color-mix` 时随 `--theme-accent-primary` 自动重算；例如：主色悬停光晕的颜色 | `rgba(76, 175, 80, 0.3)` | `color-mix(in srgb, var(--theme-accent-primary) 30%, transparent)` | 沿用 |
 | `--alpha-success-08` | 半透明基础色（8% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用成功/在线状态提示：浅背景 | `rgba(103, 194, 58, 0.08)` | 沿用 | 沿用 |
 | `--alpha-success-12` | 半透明基础色（12% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用成功/在线状态提示：较强背景 | `rgba(103, 194, 58, 0.12)` | 沿用 | 沿用 |
 | `--alpha-success-15` | 半透明基础色（15% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用成功/在线状态提示：背景颜色 | `rgba(103, 194, 58, 0.15)` | 沿用 | 沿用 |
@@ -815,7 +811,7 @@ CSS 自定义变量中的 `var()` 引用在声明所在元素计算。只在某�
 | `--alpha-danger-close-70` | 半透明基础色（70% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：弹窗关闭按钮：文字颜色 | `rgba(255, 95, 87, 0.7)` | 沿用 | 沿用 |
 | `--alpha-danger-close-80` | 半透明基础色（80% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：弹窗关闭按钮：悬停时 · 边框颜色 | `rgba(255, 95, 87, 0.8)` | 沿用 | 沿用 |
 | `--alpha-danger-close-90` | 半透明基础色（90% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：弹窗关闭按钮：悬停时 · 文字颜色 | `rgba(255, 95, 87, 0.9)` | 沿用 | 沿用 |
-| `--alpha-primary-strong-20` | 半透明基础色（20% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：控制按钮：主操作 · 外圈光晕颜色 | `rgba(59, 130, 246, 0.2)` | 沿用 | 沿用 |
+| `--alpha-primary-strong-20` | 半透明深主色（20% 不透明度），供背景、边框或光晕引用；支持 `color-mix` 时随 `--theme-accent-primary-strong` 自动重算；例如：控制按钮：主操作 · 外圈光晕颜色 | `rgba(46, 125, 50, 0.2)` | `color-mix(in srgb, var(--theme-accent-primary-strong) 20%, transparent)` | 沿用 |
 | `--alpha-neutral-12` | 半透明基础色（12% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用中性状态提示：背景颜色 | `rgba(128, 128, 128, 0.12)` | 沿用 | 沿用 |
 | `--alpha-neutral-30` | 半透明基础色（30% 不透明度），供背景、边框或光晕引用；不会随品牌主色自动重算；例如：通用中性状态提示：边框颜色 | `rgba(150, 150, 150, 0.3)` | 沿用 | 沿用 |
 

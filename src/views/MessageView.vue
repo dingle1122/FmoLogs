@@ -1153,12 +1153,6 @@ onUnmounted(() => {
   outline: none;
 }
 
-.message-view button:focus-visible,
-.message-item:focus-visible {
-  outline: 2px solid var(--theme-accent-primary);
-  outline-offset: 2px;
-}
-
 .btn-primary,
 .btn-secondary,
 .btn-text,
@@ -1317,10 +1311,6 @@ onUnmounted(() => {
 
 .form-group input:focus,
 .form-group textarea:focus {
-  border-color: var(--component-message-form-focus-border);
-}
-
-.form-group select:focus-visible {
   border-color: var(--component-message-form-focus-border);
 }
 
