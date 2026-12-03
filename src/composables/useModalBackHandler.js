@@ -76,6 +76,15 @@ function resetModalHistoryState() {
   }
 }
 
+/**
+ * 当弹框通过路由导航关闭（例如快捷导航点击跳转）时调用：
+ * 交由调用方使用 router.replace() 复用当前 modalOpen 历史记录，
+ * 避免 resetModalHistoryState() 触发异步 history.back() 冲掉刚刚发起的路由跳转。
+ */
+export function consumeModalHistory() {
+  modalHistoryPushed = false
+}
+
 function handleModalPopState(event) {
   if (ignoringSyntheticBack) {
     ignoringSyntheticBack = false

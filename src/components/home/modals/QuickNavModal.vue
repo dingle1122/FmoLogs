@@ -7,17 +7,17 @@
       </div>
       <div class="modal-body">
         <nav class="nav-list">
-          <router-link
+          <a
             v-for="item in orderedNavItems"
             :key="item.path"
-            :to="item.path"
+            :href="router.resolve(item.path).href"
             class="nav-item"
             :class="{ active: currentRoute === item.path }"
-            @click="handleNavClick(item)"
+            @click.prevent="handleNavClick(item)"
           >
             <SvgIcon :name="item.icon" :size="20" class="nav-icon" />
             <span class="nav-label">{{ t(item.titleKey) }}</span>
-          </router-link>
+          </a>
         </nav>
       </div>
     </div>
@@ -26,9 +26,10 @@
 
 <script setup>
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { t } from '@/i18n'
 import { useNavigation } from '@/bridge'
+import { consumeModalHistory } from '../../../composables/useModalBackHandler'
 import SvgIcon from '../../common/SvgIcon.vue'
 
 const { orderedNavItems } = useNavigation()
@@ -47,11 +48,25 @@ defineProps({
 const emit = defineEmits(['close'])
 
 const route = useRoute()
+const router = useRouter()
 
 const currentRoute = computed(() => route.path)
 
-function handleNavClick(_routeItem) {
-  emit('close')
+function handleNavClick(routeItem) {
+  if (!routeItem?.path || routeItem.path === route.path) {
+    emit('close')
+    return
+  }
+  const hasModalHistory =
+    typeof history !== 'undefined' && history.state && history.state.modalOpen === true
+  if (hasModalHistory) {
+    consumeModalHistory()
+    emit('close')
+    void router.replace(routeItem.path)
+  } else {
+    emit('close')
+    void router.push(routeItem.path)
+  }
 }
 </script>
 
