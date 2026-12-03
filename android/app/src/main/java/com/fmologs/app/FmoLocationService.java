@@ -565,6 +565,9 @@ public class FmoLocationService extends Service {
         awaitingFirstReport = true;
         firstReportStartMs = System.currentTimeMillis();
 
+        // 预热模式下 applyMode() 尚未开 GPS，首次收集窗口内需先开启 GPS 以采集高精度点
+        startContinuousGps();
+
         sText = "正在获取首次定位… (窗口 " + (INITIAL_COLLECTION_WINDOW_MS / 1000) + "s)";
         refreshNotification();
         Log.i(TAG, "startInitialCollection: collecting GPS for "
@@ -580,6 +583,9 @@ public class FmoLocationService extends Service {
                 initialCollectionTimeout = null;
                 // 窗口结束 → 走正常 doReport 流程（缓冲池有点用缓冲，没点走NETWORK兜底）
                 doReport();
+                if (sIntervalSeconds > CONTINUOUS_THRESHOLD_SECONDS) {
+                    stopContinuousGps();
+                }
             }
         };
         reportHandler.postDelayed(initialCollectionTimeout, INITIAL_COLLECTION_WINDOW_MS);
@@ -606,6 +612,9 @@ public class FmoLocationService extends Service {
         cancelInitialCollection();
         // 立刻触发首次上报
         doReport();
+        if (sIntervalSeconds > CONTINUOUS_THRESHOLD_SECONDS) {
+            stopContinuousGps();
+        }
     }
 
     // ---- 缓冲池管理 ----

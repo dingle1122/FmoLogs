@@ -354,10 +354,10 @@ public class FmoAudioPlugin extends Plugin {
                 // WebSocket 真正连接成功后才启动前台服务、显示带媒体控件的通知
                 Context ctx = getContext();
                 if (ctx != null) {
-                    FmoSpeakerNotification.setAudioPlaying(ctx, true);
                     try {
                         FmoAudioService.startService(ctx);
                         serviceStarted.set(true);
+                        FmoSpeakerNotification.setAudioPlaying(ctx, true);
                         FmoAudioService.setConnected(ctx, true);
                     } catch (Exception e) {
                         Log.w(TAG, "FmoAudioService.startService failed", e);
