@@ -1,6 +1,6 @@
 {
   "name": "@fmologs/app-data",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Private application data layer for FmoLogs",
   "type": "module",

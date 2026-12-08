@@ -1,6 +1,6 @@
 {
   "name": "@fmologs/adapter-fmo",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "FMO protocol adapter plugin for @fmologs/qso-core",
   "license": "MIT",
   "type": "module",

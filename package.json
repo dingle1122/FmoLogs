@@ -2,7 +2,7 @@
   "name": "fmologs",
   "private": true,
   "license": "MIT",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "type": "module",
   "workspaces": [
     "packages/*"
@@ -27,7 +27,9 @@
     "android:deploy:log": "bash scripts/android-deploy.sh --logcat",
     "typecheck": "npm run typecheck --workspaces --if-present && vue-tsc --noEmit",
     "test": "vitest run && node scripts/run-legacy-tests.mjs",
-    "check:chrome51": "node scripts/check-chrome51-dist.mjs"
+    "check:chrome51": "node scripts/check-chrome51-dist.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
+    "version:check": "node scripts/bump-version.mjs --check"
   },
   "dependencies": {
     "@anuradev/capacitor-background-mode": "^7.2.1",
