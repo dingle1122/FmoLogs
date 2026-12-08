@@ -41,6 +41,7 @@
     "@capacitor/preferences": "^8.0.1",
     "@capacitor/share": "^8.0.1",
     "@fmologs/adapter-fmo": "*",
+    "@fmologs/adapter-passport": "*",
     "@fmologs/app-data": "*",
     "@fmologs/qso-core": "*",
     "@tauri-apps/api": "^2.10.1",

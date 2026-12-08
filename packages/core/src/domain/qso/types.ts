@@ -1,4 +1,12 @@
-export type BuiltinSourceType = 'fmo' | 'mmdvm' | 'reddv' | 'manual' | 'adif' | 'file' | 'legacy'
+export type BuiltinSourceType =
+  | 'fmo'
+  | 'passport'
+  | 'mmdvm'
+  | 'reddv'
+  | 'manual'
+  | 'adif'
+  | 'file'
+  | 'legacy'
 export type SourceType = BuiltinSourceType | (string & {})
 
 export type DedupPolicyId =
