@@ -56,12 +56,14 @@ export class PassportStationControl implements ISourceStationControlCapability {
 
   async getAllStations(): Promise<PassportStationItem[]> {
     const info = await this.fetchInfo()
-    return info.relays.map((relay, idx) => mapPassportRelayToStation(relay, idx))
+    return info.relays
+      .map((relay, idx) => mapPassportRelayToStation(relay, idx))
+      .filter((item) => item.connectable)
   }
 
   async getPinnedStations(): Promise<PassportStationItem[]> {
-    const all = await this.getAllStations()
-    return all.filter((item) => item.favorite)
+    // 设备端未明确定义 fav 字段语义，暂不映射为置顶/收藏列表
+    return []
   }
 
   async getCurrentStation(): Promise<PassportStationItem | null> {

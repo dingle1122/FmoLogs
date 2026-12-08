@@ -7,6 +7,9 @@ export const messages: MessageSchema['messages'] = {
   placeholder: 'Type a message...',
   empty: 'No messages',
   emptyHint: 'Click the button above to send your first message',
+  unsupportedDevice: 'Messaging is not supported on this device',
+  unsupportedDeviceHint:
+    'FMO Passport does not provide a messaging API. Switch to an FMO device to send or view messages.',
   clickDetail: 'Click to view details',
   loadMore: 'Load More',
   noMore: 'No more messages',

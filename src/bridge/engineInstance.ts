@@ -14,6 +14,7 @@ import {
   createSqlJsLoaderFromHooks,
   type FmoClientOptions
 } from '@fmologs/adapter-fmo'
+import { createPassportPlugin, type PassportClientOptions } from '@fmologs/adapter-passport'
 import type { AppDataStore, IKeyValueStorage } from '@fmologs/app-data'
 import { createBridgeAppData } from './appDataHost'
 import { disposeAllPooledFmoClients } from './fmoRpcPool'
@@ -60,6 +61,7 @@ export interface CreateBridgeOptions {
   kvStorage?: IKeyValueStorage
   hooks?: EngineHostHooks
   fmoClientOptions?: FmoClientOptions
+  passportClientOptions?: PassportClientOptions
   bindLifecycleProbes?: boolean
 }
 
@@ -75,6 +77,11 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
     createFmoPlugin({
       clientOptions: options.fmoClientOptions,
       loadSqlJs: hooks.loadSqlJs ? createSqlJsLoaderFromHooks(hooks) : undefined
+    })
+  )
+  engine.use(
+    createPassportPlugin({
+      clientOptions: options.passportClientOptions
     })
   )
 

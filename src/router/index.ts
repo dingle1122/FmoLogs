@@ -92,6 +92,12 @@ const children: RouteRecordRaw[] = [
     name: 'sstv',
     meta: { titleKey: 'nav.sstv' },
     component: () => import('@/views/SstvView.vue')
+  },
+  {
+    path: 'passport',
+    name: 'passport',
+    meta: { titleKey: 'nav.passport' },
+    component: () => import('@/views/PassportView.vue')
   }
 ]
 

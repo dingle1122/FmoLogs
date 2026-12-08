@@ -32,17 +32,27 @@ import {
 } from './PassportHttpClient'
 
 export interface PassportClientOptions extends PassportHttpClientOptions {
-  /** 语音事件流轮询间隔（毫秒），默认 1000ms */
+  /** 活跃期语音事件流最小轮询间隔（毫秒），默认 1000ms；设 <=0 可禁用 */
   rollPollIntervalMs?: number
-  /** 中继与本机信息轮询间隔（毫秒），默认 15000ms；设 <=0 可禁用 */
+  /** 空闲退避最大轮询间隔（毫秒），默认 5000ms */
+  rollPollMaxIntervalMs?: number
+  /** 连续无新事件多少次后开始退避，默认 5 次 */
+  rollIdleGracePolls?: number
+  /** 异常/断线时的最大退避间隔（毫秒），默认 10000ms */
+  rollErrorMaxIntervalMs?: number
+  /** 页面处于后台时的轮询间隔（毫秒），默认 8000ms */
+  rollHiddenIntervalMs?: number
+  /** 中继与本机信息轮询间隔（毫秒），默认 30000ms；设 <=0 可禁用 */
   infoPollIntervalMs?: number
   /** 是否在 connect() 时自动开启轮询，默认 true */
   autoPoll?: boolean
 }
 
 export const PASSPORT_CAPABILITIES: SourceCapabilities = {
-  qsoSync: true,
-  realtimeEvents: true,
+  /** Passport 仅提供按呼号去重的章册汇总（/api/stamps），并非逐条通联 QSO 日志 */
+  qsoSync: false,
+  /** 暂不接入全局实时发言事件（点名台按需显式轮询） */
+  realtimeEvents: false,
   stationControl: true,
   messaging: false,
   audioStream: false,
@@ -51,8 +61,22 @@ export const PASSPORT_CAPABILITIES: SourceCapabilities = {
 }
 
 const DEFAULT_ROLL_POLL_INTERVAL_MS = 1000
-const DEFAULT_INFO_POLL_INTERVAL_MS = 15000
+const DEFAULT_ROLL_POLL_MAX_INTERVAL_MS = 5000
+const DEFAULT_ROLL_IDLE_GRACE_POLLS = 5
+const DEFAULT_ROLL_ERROR_MAX_INTERVAL_MS = 10000
+const DEFAULT_ROLL_HIDDEN_INTERVAL_MS = 8000
+const DEFAULT_INFO_POLL_INTERVAL_MS = 30000
 const MAX_CLOCK_OFFSET_SAMPLES = 8
+
+interface MinimalDocumentLike {
+  hidden?: boolean
+  addEventListener?: (type: string, listener: () => void) => void
+  removeEventListener?: (type: string, listener: () => void) => void
+}
+
+function getGlobalDocument(): MinimalDocumentLike | undefined {
+  return (globalThis as { document?: MinimalDocumentLike }).document
+}
 
 export class PassportSourceClient implements ISourceClient {
   readonly sourceId: string
@@ -65,6 +89,10 @@ export class PassportSourceClient implements ISourceClient {
   readonly muteControl: PassportMuteControl
 
   private readonly rollPollIntervalMs: number
+  private readonly rollPollMaxIntervalMs: number
+  private readonly rollIdleGracePolls: number
+  private readonly rollErrorMaxIntervalMs: number
+  private readonly rollHiddenIntervalMs: number
   private readonly infoPollIntervalMs: number
   private readonly autoPoll: boolean
   private readonly configData: PassportSourceConfigData
@@ -80,9 +108,14 @@ export class PassportSourceClient implements ISourceClient {
   private clockOffsetMs: number | null = null
   private readonly profiles = new Map<string, PassportRollProfile>()
 
-  private rollTimer: ReturnType<typeof setInterval> | null = null
+  private rollTimer: ReturnType<typeof setTimeout> | null = null
   private infoTimer: ReturnType<typeof setInterval> | null = null
+  private rollPollingActive = false
   private rollPollingInFlight = false
+  private consecutiveEmptyPolls = 0
+  private consecutiveErrorPolls = 0
+  private currentRollIntervalMs: number
+  private visibilityCleanup: (() => void) | null = null
   private disposed = false
 
   constructor(source: SourceConfig, hooks: EngineHostHooks, options: PassportClientOptions = {}) {
@@ -94,8 +127,25 @@ export class PassportSourceClient implements ISourceClient {
     this.endpointKey = `${protocol}://${host}`
 
     this.rollPollIntervalMs = options.rollPollIntervalMs ?? DEFAULT_ROLL_POLL_INTERVAL_MS
+    this.rollPollMaxIntervalMs = Math.max(
+      this.rollPollIntervalMs,
+      options.rollPollMaxIntervalMs ?? DEFAULT_ROLL_POLL_MAX_INTERVAL_MS
+    )
+    this.rollIdleGracePolls = Math.max(
+      0,
+      options.rollIdleGracePolls ?? DEFAULT_ROLL_IDLE_GRACE_POLLS
+    )
+    this.rollErrorMaxIntervalMs = Math.max(
+      this.rollPollMaxIntervalMs,
+      options.rollErrorMaxIntervalMs ?? DEFAULT_ROLL_ERROR_MAX_INTERVAL_MS
+    )
+    this.rollHiddenIntervalMs = Math.max(
+      this.rollPollIntervalMs,
+      options.rollHiddenIntervalMs ?? DEFAULT_ROLL_HIDDEN_INTERVAL_MS
+    )
+    this.currentRollIntervalMs = this.rollPollIntervalMs
     this.infoPollIntervalMs = options.infoPollIntervalMs ?? DEFAULT_INFO_POLL_INTERVAL_MS
-    this.autoPoll = options.autoPoll ?? true
+    this.autoPoll = options.autoPoll ?? false
 
     this.http = new PassportHttpClient(this.endpoints, hooks.httpFetch, {
       requestTimeoutMs: options.requestTimeoutMs,
@@ -148,6 +198,33 @@ export class PassportSourceClient implements ISourceClient {
 
   getAllRollProfiles(): PassportRollProfile[] {
     return Array.from(this.profiles.values(), (p) => ({ ...p }))
+  }
+
+  getCurrentRollIntervalMs(): number {
+    return this.currentRollIntervalMs
+  }
+
+  private computeNextRollIntervalMs(): number {
+    const base = this.rollPollIntervalMs
+    if (base <= 0) return 0
+
+    let next: number
+    if (this.consecutiveErrorPolls > 0) {
+      const exp = Math.min(4, this.consecutiveErrorPolls)
+      next = Math.min(this.rollErrorMaxIntervalMs, base * 2 ** exp)
+    } else if (this.consecutiveEmptyPolls <= this.rollIdleGracePolls) {
+      next = base
+    } else {
+      // 超过宽限次数后平滑阶梯退避：base -> 2*base -> 3*base -> maxInterval
+      const steps = this.consecutiveEmptyPolls - this.rollIdleGracePolls
+      next = Math.min(this.rollPollMaxIntervalMs, base * (1 + steps))
+    }
+
+    const doc = getGlobalDocument()
+    if (doc?.hidden) {
+      next = Math.max(next, this.rollHiddenIntervalMs)
+    }
+    return next
   }
 
   private setState(status: ConnectionStatus, lastError?: string): void {
@@ -299,9 +376,19 @@ export class PassportSourceClient implements ISourceClient {
       if (this.since === null || res.seq > this.since) {
         this.since = res.seq
       }
+
+      this.consecutiveErrorPolls = 0
+      if (processed.length > 0) {
+        this.consecutiveEmptyPolls = 0
+      } else {
+        this.consecutiveEmptyPolls++
+      }
+      this.currentRollIntervalMs = this.computeNextRollIntervalMs()
       return processed
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
+      this.consecutiveErrorPolls++
+      this.currentRollIntervalMs = this.computeNextRollIntervalMs()
       if (!this.disposed) {
         this.setState('reconnecting', message)
       }
@@ -364,15 +451,63 @@ export class PassportSourceClient implements ISourceClient {
     }
   }
 
+  private scheduleNextRollPoll(delayMs?: number): void {
+    if (!this.rollPollingActive || this.disposed || this.rollPollIntervalMs <= 0) return
+    if (this.rollTimer) {
+      clearTimeout(this.rollTimer)
+      this.rollTimer = null
+    }
+    const waitMs = delayMs ?? this.computeNextRollIntervalMs()
+    this.currentRollIntervalMs = waitMs
+    this.rollTimer = setTimeout(() => {
+      this.rollTimer = null
+      void this.pollRollOnce().finally(() => {
+        if (this.rollPollingActive && !this.disposed) {
+          this.scheduleNextRollPoll()
+        }
+      })
+    }, waitMs)
+  }
+
+  private bindVisibilityListener(): void {
+    if (this.visibilityCleanup) return
+    const doc = getGlobalDocument()
+    if (!doc?.addEventListener || !doc.removeEventListener) return
+    const onVisibilityChange = () => {
+      if (!this.rollPollingActive || this.disposed) return
+      if (!doc.hidden) {
+        // 回到前台立即补拉一次并恢复灵敏间隔
+        this.consecutiveEmptyPolls = 0
+        this.scheduleNextRollPoll(0)
+      } else {
+        this.scheduleNextRollPoll()
+      }
+    }
+    doc.addEventListener('visibilitychange', onVisibilityChange)
+    this.visibilityCleanup = () => {
+      doc.removeEventListener?.('visibilitychange', onVisibilityChange)
+    }
+  }
+
+  private unbindVisibilityListener(): void {
+    if (this.visibilityCleanup) {
+      this.visibilityCleanup()
+      this.visibilityCleanup = null
+    }
+  }
+
   private startTimers(): void {
-    if (this.rollPollIntervalMs > 0 && !this.rollTimer) {
-      this.rollTimer = setInterval(() => {
-        void this.pollRollOnce()
-      }, this.rollPollIntervalMs)
+    this.consecutiveEmptyPolls = 0
+    this.consecutiveErrorPolls = 0
+    this.currentRollIntervalMs = this.rollPollIntervalMs
+    if (this.rollPollIntervalMs > 0) {
+      this.rollPollingActive = true
+      this.bindVisibilityListener()
+      this.scheduleNextRollPoll(this.rollPollIntervalMs)
     }
     if (this.infoPollIntervalMs > 0 && !this.infoTimer) {
       this.infoTimer = setInterval(() => {
-        if (this.state.status === 'connected') {
+        if (this.state.status === 'connected' && !getGlobalDocument()?.hidden) {
           void this.refreshServerInfo().catch(() => {
             /* ignore periodic info refresh errors; roll poll handles state */
           })
@@ -382,8 +517,10 @@ export class PassportSourceClient implements ISourceClient {
   }
 
   private stopTimers(): void {
+    this.rollPollingActive = false
+    this.unbindVisibilityListener()
     if (this.rollTimer) {
-      clearInterval(this.rollTimer)
+      clearTimeout(this.rollTimer)
       this.rollTimer = null
     }
     if (this.infoTimer) {

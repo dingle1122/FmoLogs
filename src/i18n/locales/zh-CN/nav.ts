@@ -7,6 +7,7 @@ export const nav = {
   aprs: 'APRS 遥控',
   location: '定位上报',
   sstv: 'SSTV',
+  passport: 'Passport',
   theme: '主题设置',
   friendLinks: '友情链接',
   settings: '设置',

@@ -1,7 +1,18 @@
 <template>
   <div class="message-view">
+    <!-- 当前设备不支持消息功能（如 FMO Passport） -->
+    <div v-if="!messagingSupported" class="unsupported-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path
+          d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+        />
+      </svg>
+      <p>{{ t('messages.unsupportedDevice') }}</p>
+      <span class="unsupported-hint">{{ t('messages.unsupportedDeviceHint') }}</span>
+    </div>
+
     <!-- 主内容区 -->
-    <div class="message-layout">
+    <div v-else class="message-layout">
       <!-- 左侧：消息列表 -->
       <div class="message-list-section" :class="{ 'mobile-hidden': showDetail }">
         <!-- 发送消息按钮 -->
@@ -267,6 +278,7 @@ import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
 import { t } from '@/i18n'
 import { formatCompactLocalDateTime, formatDateTime, unixSecondsToDate } from '@/utils/dateTime'
 import { useMessageStore, validateCallsign } from '../stores/messageStore'
+import { useSettingsStore } from '../stores/settingsStore'
 import toast from '../composables/useToast'
 import confirmDialog from '../composables/useConfirm'
 import { useModalBackHandler, registerModal } from '../composables/useModalBackHandler'
@@ -278,6 +290,8 @@ const protocol = inject('protocol', ref('http'))
 
 // 消息服务
 const messageService = useMessageStore()
+const settingsStore = useSettingsStore()
+const messagingSupported = computed(() => settingsStore.activeCapabilities.messaging)
 
 // 状态
 const loading = ref(false)
@@ -593,8 +607,8 @@ async function handleSend() {
 
 // 生命周期
 onMounted(async () => {
-  // 加载消息列表（按需连接）
-  if (fmoAddress.value) {
+  // 加载消息列表（仅支持消息能力的设备按需连接）
+  if (fmoAddress.value && messagingSupported.value) {
     loading.value = true
     try {
       await messageService.getList(fmoAddress.value, protocol.value, 0)
@@ -626,6 +640,37 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.unsupported-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 2rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.unsupported-state svg {
+  width: 48px;
+  height: 48px;
+  opacity: 0.45;
+}
+
+.unsupported-state p {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.unsupported-hint {
+  font-size: 0.85rem;
+  color: var(--text-muted, var(--text-secondary));
+  max-width: 360px;
 }
 
 /* 页面头部 */

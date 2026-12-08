@@ -7,6 +7,7 @@ import { logs } from './logs'
 import { messages } from './messages'
 import { misc } from './misc'
 import { nav } from './nav'
+import { passport } from './passport'
 import { realtime } from './realtime'
 import { runtime } from './runtime'
 import { settings } from './settings'
@@ -23,6 +24,7 @@ export const enUS = {
   aprs,
   messages,
   sstv,
+  passport,
   misc,
   errors
 } as const satisfies MessageSchema

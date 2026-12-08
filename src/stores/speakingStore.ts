@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, reactive } from 'vue'
 import type { SourceConfig } from '@fmologs/qso-core'
-import { getBridge } from '@/bridge'
+import { getBridge, type DeviceSourceType } from '@/bridge'
 import { gridToAddress } from '@/platform/gridService'
 import { getPlatform } from '../platform'
 import type { ServerInfo, EventsStatus } from '../platform/types/speaking'
@@ -35,16 +35,22 @@ function mapConnectionStatus(status: string): EventsStatus {
   return 'disconnected'
 }
 
-function toFmoSourceConfig(id: string, host: string, protocol: string): SourceConfig {
+function toSourceConfig(
+  id: string,
+  host: string,
+  protocol: string,
+  sourceType: DeviceSourceType = 'fmo'
+): SourceConfig {
   const now = Date.now()
+  const resolvedType: DeviceSourceType = sourceType === 'passport' ? 'passport' : 'fmo'
   return {
     id,
-    type: 'fmo',
+    type: resolvedType,
     name: host,
     enabled: true,
     config: {
       host,
-      protocol: protocol || 'ws'
+      protocol: protocol || (resolvedType === 'passport' ? 'http' : 'ws')
     },
     createdAt: now,
     updatedAt: now
@@ -70,12 +76,13 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
 
   const connectionConfigs = new Map<
     string,
-    { host: string; protocol: string; isPrimary: boolean }
+    { host: string; protocol: string; sourceType: DeviceSourceType; isPrimary: boolean }
   >()
   const statusMap = reactive(new Map<string, EventsStatus>())
   const changeCounter = ref(0)
 
   const cleanupTimers = new Map<string, ReturnType<typeof setInterval>>()
+  const passportSilenceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   let listenersInstalled = false
 
   const primaryAddressId = ref<string | null>(null)
@@ -283,7 +290,9 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
               speakerAddressMap.set(addressId, '')
             })
         } else {
-          speakerAddressMap.set(addressId, '')
+          const passportQth =
+            typeof rawData?.profile?.qth === 'string' ? rawData.profile.qth.trim() : ''
+          speakerAddressMap.set(addressId, passportQth)
         }
 
         history.forEach((h) => {
@@ -291,6 +300,31 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
         })
         currentSpeakerMap.set(addressId, ev.callsign)
         isHostSpeakingMap.set(addressId, isHost)
+
+        // Passport /api/roll 仅推送语音到达事件，无显式停讲事件，超时自动结束当前发言态
+        const cfg = connectionConfigs.get(addressId)
+        if (cfg?.sourceType === 'passport') {
+          const prevTimer = passportSilenceTimers.get(addressId)
+          if (prevTimer) clearTimeout(prevTimer)
+          const speakerCall = ev.callsign
+          passportSilenceTimers.set(
+            addressId,
+            setTimeout(() => {
+              passportSilenceTimers.delete(addressId)
+              if (currentSpeakerMap.get(addressId) !== speakerCall) return
+              const hList = speakingHistoryMap.get(addressId)
+              const endTs = Date.now()
+              hList?.forEach((h) => {
+                if (h.callsign === speakerCall && !h.endTime) h.endTime = endTs
+              })
+              currentSpeakerMap.set(addressId, '')
+              speakerAddressMap.set(addressId, '')
+              isHostSpeakingMap.set(addressId, false)
+              changeCounter.value++
+              persistHistoryToAppData(addressId, endTs)
+            }, 5000)
+          )
+        }
 
         const sInfo = serverInfoMap.get(addressId)
         const existingIdx = history.findIndex((h) => h.callsign === ev.callsign)
@@ -448,7 +482,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     const bridge = getBridge()
     const configs: SourceConfig[] = []
     for (const [id, cfg] of connectionConfigs.entries()) {
-      configs.push(toFmoSourceConfig(id, cfg.host, cfg.protocol))
+      configs.push(toSourceConfig(id, cfg.host, cfg.protocol, cfg.sourceType))
     }
     void bridge.syncRealtimeSources(configs).catch((err) => {
       console.warn('[SpeakingStore] syncRealtimeSources failed:', err)
@@ -458,6 +492,11 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   // ========== 公共 actions ==========
   function clearAddressState(addressId: string) {
     stopHistoryCleanup(addressId)
+    const silenceTimer = passportSilenceTimers.get(addressId)
+    if (silenceTimer) {
+      clearTimeout(silenceTimer)
+      passportSilenceTimers.delete(addressId)
+    }
     currentSpeakerMap.delete(addressId)
     speakingHistoryMap.delete(addressId)
     speakerAddressMap.delete(addressId)
@@ -467,8 +506,19 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     historyEventsMap.delete(addressId)
   }
 
-  function connectEventWs(host: string, protocol: string, addressId = 'single') {
+  function connectEventWs(
+    host: string,
+    protocol: string,
+    addressId = 'single',
+    sourceType: DeviceSourceType = 'fmo'
+  ) {
     if (!host) return
+    const resolvedType: DeviceSourceType = sourceType === 'passport' ? 'passport' : 'fmo'
+    // Passport 暂不接入全局实时发言事件：清理已有连接并直接返回
+    if (resolvedType === 'passport') {
+      disconnectAllEventWs()
+      return
+    }
     installListeners()
     const resolvedId = addressId || 'single'
     const existingCfg = connectionConfigs.get(resolvedId)
@@ -478,6 +528,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       existingCfg &&
       existingCfg.host === host &&
       existingCfg.protocol === protocol &&
+      existingCfg.sourceType === resolvedType &&
       currentStatus === 'connected'
     ) {
       return
@@ -490,12 +541,22 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
         clearAddressState(oldId)
       }
     }
-    if (existingCfg && (existingCfg.host !== host || existingCfg.protocol !== protocol)) {
+    if (
+      existingCfg &&
+      (existingCfg.host !== host ||
+        existingCfg.protocol !== protocol ||
+        existingCfg.sourceType !== resolvedType)
+    ) {
       clearAddressState(resolvedId)
     }
 
     primaryAddressId.value = resolvedId
-    connectionConfigs.set(resolvedId, { host, protocol, isPrimary: true })
+    connectionConfigs.set(resolvedId, {
+      host,
+      protocol,
+      sourceType: resolvedType,
+      isPrimary: true
+    })
     if (!speakingHistoryMap.has(resolvedId)) {
       speakingHistoryMap.set(resolvedId, [])
       hydrateFromAppData(resolvedId)
@@ -540,14 +601,20 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   }
 
   function connectMultipleEventWs(
-    addresses: Array<{ id: string; host: string; protocol: string }>,
+    addresses: Array<{ id: string; host: string; protocol: string; sourceType?: DeviceSourceType }>,
     primaryId: string
   ) {
     if (!addresses || addresses.length === 0) return
+    // Passport 暂不接入全局实时发言事件，仅托管 FMO 设备
+    const fmoAddresses = addresses.filter((a) => a.sourceType !== 'passport')
+    if (fmoAddresses.length === 0) {
+      disconnectAllEventWs()
+      return
+    }
     installListeners()
 
     // 保留仍在列表且端点未变的历史，移除不再需要或端点变更的旧连接状态
-    const nextIds = new Set(addresses.map((a) => a.id))
+    const nextIds = new Set(fmoAddresses.map((a) => a.id))
     for (const oldId of Array.from(connectionConfigs.keys())) {
       if (!nextIds.has(oldId)) {
         connectionConfigs.delete(oldId)
@@ -555,21 +622,33 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       }
     }
 
-    primaryAddressId.value = primaryId
+    const resolvedPrimaryId = nextIds.has(primaryId) ? primaryId : fmoAddresses[0]?.id || ''
+    primaryAddressId.value = resolvedPrimaryId
     primaryConnected.value = false
 
     if (hasNativeEvents) {
-      pushCachedServerNameIfAny(primaryId)
-      void getPlatform().events.setPrimary(primaryId || '')
+      pushCachedServerNameIfAny(resolvedPrimaryId)
+      void getPlatform().events.setPrimary(resolvedPrimaryId || '')
     }
 
-    for (const addr of addresses) {
-      const isPrimary = addr.id === primaryId
+    for (const addr of fmoAddresses) {
+      const isPrimary = addr.id === resolvedPrimaryId
+      const resolvedType: DeviceSourceType = 'fmo'
       const prevCfg = connectionConfigs.get(addr.id)
-      if (prevCfg && (prevCfg.host !== addr.host || prevCfg.protocol !== addr.protocol)) {
+      if (
+        prevCfg &&
+        (prevCfg.host !== addr.host ||
+          prevCfg.protocol !== addr.protocol ||
+          prevCfg.sourceType !== resolvedType)
+      ) {
         clearAddressState(addr.id)
       }
-      connectionConfigs.set(addr.id, { host: addr.host, protocol: addr.protocol, isPrimary })
+      connectionConfigs.set(addr.id, {
+        host: addr.host,
+        protocol: addr.protocol,
+        sourceType: resolvedType,
+        isPrimary
+      })
       if (!speakingHistoryMap.has(addr.id)) {
         speakingHistoryMap.set(addr.id, [])
         hydrateFromAppData(addr.id)

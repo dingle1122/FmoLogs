@@ -5,6 +5,8 @@ export const messages = {
   placeholder: '输入消息内容...',
   empty: '暂无消息',
   emptyHint: '点击上方按钮发送第一条消息',
+  unsupportedDevice: '当前设备不支持消息功能',
+  unsupportedDeviceHint: 'FMO Passport 暂不提供消息收发接口，请切换到 FMO 设备使用消息功能。',
   clickDetail: '点击查看详情',
   loadMore: '加载更多',
   noMore: '没有更多消息了',

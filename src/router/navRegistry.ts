@@ -86,6 +86,15 @@ export const NAV_REGISTRY: readonly NavRouteMeta[] = [
     defaultVisible: false
   },
   {
+    id: 'passport',
+    path: '/passport',
+    titleKey: 'nav.passport',
+    descKey: 'misc.moreDesc.passport',
+    type: 'passport',
+    icon: 'passport',
+    defaultVisible: false
+  },
+  {
     id: 'sstv',
     path: '/sstv',
     titleKey: 'nav.sstv',

@@ -7,6 +7,7 @@ export const nav = {
   aprs: 'APRS',
   location: 'Location',
   sstv: 'SSTV',
+  passport: 'Passport',
   theme: 'Themes',
   friendLinks: 'Links',
   settings: 'Settings',

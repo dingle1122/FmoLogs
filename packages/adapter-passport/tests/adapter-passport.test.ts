@@ -284,8 +284,15 @@ describe('PassportSourceClient & Capabilities', () => {
       autoPoll: false
     })
 
+    const all = await client.stationControl.getAllStations()
+    expect(all.map((s) => ({ uid: s.uid, name: s.name }))).toEqual([
+      { uid: 0, name: 'PASSPORT官方' },
+      { uid: 1, name: '甘肃御花园' },
+      { uid: 2, name: '杭州FMO中继' }
+    ])
+
     const pinned = await client.stationControl.getPinnedStations()
-    expect(pinned.map((s) => s.name)).toEqual(['PASSPORT官方', '甘肃御花园'])
+    expect(pinned).toEqual([])
 
     const current = await client.stationControl.getCurrentStation()
     expect(current?.uid).toBe(1)
@@ -333,5 +340,75 @@ describe('PassportSourceClient & Capabilities', () => {
     expect(pullRes.records[0]?.toCallsign).toBe('BG5JAH')
 
     await createdClient!.dispose()
+  })
+
+  it('roll 轮询支持动态退避、有事件立即恢复最快间隔与异常退避', async () => {
+    let mode: 'empty' | 'event' | 'error' = 'empty'
+    let seq = 10
+    const mockFetch = vi.fn(async (url: string) => {
+      if (url.includes('/api/info')) return makeJsonResponse(SAMPLE_INFO)
+      if (url.includes('/api/roll')) {
+        if (url.includes('since=999999999')) {
+          return makeJsonResponse({ now: 1000, seq, evt: [] })
+        }
+        if (mode === 'error') {
+          throw new Error('network down')
+        }
+        if (mode === 'event') {
+          seq++
+          return makeJsonResponse({
+            now: 1000 + seq * 1000,
+            seq,
+            evt: [{ s: seq, c: 'BG2IKH', t: 1000 + seq * 1000 }]
+          })
+        }
+        return makeJsonResponse({ now: 1000 + seq * 1000, seq, evt: [] })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as unknown as typeof fetch
+
+    const client = new PassportSourceClient(makeSource(), makeHooks(mockFetch), {
+      autoPoll: false,
+      rollPollIntervalMs: 1000,
+      rollPollMaxIntervalMs: 5000,
+      rollIdleGracePolls: 2,
+      rollErrorMaxIntervalMs: 10000
+    })
+
+    await client.connect()
+    expect(client.getCurrentRollIntervalMs()).toBe(1000)
+
+    // 宽限期内（2 次空轮询）维持 1000ms
+    await client.pollRollOnce()
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(1000)
+
+    // 超出宽限期后阶梯退避：2000 -> 3000 -> 4000 -> 5000（封顶）
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(2000)
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(3000)
+    await client.pollRollOnce()
+    await client.pollRollOnce()
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(5000)
+
+    // 一旦有新语音事件，立即恢复 1000ms
+    mode = 'event'
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(1000)
+
+    // 异常/断线时指数退避，最高 10000ms
+    mode = 'error'
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(2000)
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(4000)
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(8000)
+    await client.pollRollOnce()
+    expect(client.getCurrentRollIntervalMs()).toBe(10000)
+
+    await client.dispose()
   })
 })

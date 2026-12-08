@@ -30,9 +30,12 @@ export interface QsoViewRow {
   relayAdmin: string
 }
 
+export type DeviceSourceType = 'fmo' | 'passport'
+
 export interface FmoAddressEntry {
   id: string
   numId?: number
+  sourceType?: DeviceSourceType
   name: string
   host: string
   protocol: string
@@ -118,7 +121,7 @@ export async function saveFmoSourceList(storage: Partial<FmoAddressStorage>): Pr
   const incomingIds = new Set(list.map((a) => a.id))
 
   for (const old of existing) {
-    if (old.type === 'fmo' && !incomingIds.has(old.id)) {
+    if ((old.type === 'fmo' || old.type === 'passport') && !incomingIds.has(old.id)) {
       await bridge.engine.removeSource(old.id)
     }
   }
@@ -126,22 +129,31 @@ export async function saveFmoSourceList(storage: Partial<FmoAddressStorage>): Pr
   const now = Date.now()
   for (const item of list) {
     const prev = existing.find((s) => s.id === item.id)
+    const sourceType: DeviceSourceType = item.sourceType === 'passport' ? 'passport' : 'fmo'
+    const defaultProto = sourceType === 'passport' ? 'http' : 'ws'
     const plainUserInfo = item.userInfo
       ? {
           callsign: String(item.userInfo.callsign || ''),
           uid: item.userInfo.uid ?? null,
-          wlanIP: String(item.userInfo.wlanIP || '')
+          wlanIP: String(item.userInfo.wlanIP || ''),
+          ...(item.userInfo.grid ? { grid: String(item.userInfo.grid) } : {})
         }
       : undefined
+    const uidFromItem =
+      plainUserInfo?.uid != null
+        ? String(plainUserInfo.uid)
+        : sourceType === 'passport' && plainUserInfo?.callsign
+          ? plainUserInfo.callsign
+          : prev?.uid
     await bridge.engine.upsertSource({
       id: item.id,
-      type: 'fmo',
-      name: item.name || item.host || 'FMO',
+      type: sourceType,
+      name: item.name || item.host || (sourceType === 'passport' ? 'Passport' : 'FMO'),
       enabled: true,
-      uid: plainUserInfo?.uid != null ? String(plainUserInfo.uid) : prev?.uid,
+      uid: uidFromItem,
       config: {
         host: item.host || '',
-        protocol: item.protocol || 'ws',
+        protocol: item.protocol || defaultProto,
         numId: item.numId,
         userInfo: plainUserInfo,
         callsign: plainUserInfo?.callsign || prev?.config?.callsign
@@ -167,15 +179,19 @@ export async function loadFmoSourceList(): Promise<FmoAddressStorage> {
   const scope = await bridge.appData.preferences.getViewScope()
 
   const list: FmoAddressEntry[] = sources
-    .filter((s) => s.type === 'fmo')
-    .map((s, idx) => ({
-      id: s.id,
-      numId: typeof s.config?.numId === 'number' ? s.config.numId : idx + 1,
-      name: s.name,
-      host: String(s.config?.host || ''),
-      protocol: String(s.config?.protocol || 'ws'),
-      userInfo: (s.config?.userInfo as Record<string, any>) || undefined
-    }))
+    .filter((s) => s.type === 'fmo' || s.type === 'passport')
+    .map((s, idx) => {
+      const sourceType: DeviceSourceType = s.type === 'passport' ? 'passport' : 'fmo'
+      return {
+        id: s.id,
+        numId: typeof s.config?.numId === 'number' ? s.config.numId : idx + 1,
+        sourceType,
+        name: s.name,
+        host: String(s.config?.host || ''),
+        protocol: String(s.config?.protocol || (sourceType === 'passport' ? 'http' : 'ws')),
+        userInfo: (s.config?.userInfo as Record<string, any>) || undefined
+      }
+    })
 
   const activeId =
     scope.primarySourceId && list.some((a) => a.id === scope.primarySourceId)

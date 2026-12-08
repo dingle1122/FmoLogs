@@ -8,6 +8,7 @@ import {
   syncIncrementalForAddress,
   syncFullForAddress,
   processSingleQsoItem,
+  type DeviceSourceType,
   type SyncFailedRecord,
   type SyncSkippedRecord,
   type SyncContext
@@ -47,6 +48,7 @@ function normalizeCallsign(callsign: unknown): string {
 
 export interface SyncAddress {
   id: string
+  sourceType?: DeviceSourceType
   name?: string
   host: string
   protocol: string
@@ -257,9 +259,10 @@ export const useSyncStore = defineStore('sync', () => {
     fmoAddress: string,
     protocol: string,
     addressId?: string,
-    allowCache = true
+    allowCache = true,
+    sourceType: DeviceSourceType = 'fmo'
   ) {
-    if (isAborted) return
+    if (isAborted || sourceType === 'passport') return
 
     const host = normalizeHost(fmoAddress)
     const client = createPooledSyncClient(`${protocol}://${host}`)
@@ -313,9 +316,10 @@ export const useSyncStore = defineStore('sync', () => {
     fmoAddress: string,
     protocol: string,
     addressId?: string,
-    allowCache = true
+    allowCache = true,
+    sourceType: DeviceSourceType = 'fmo'
   ) {
-    if (isAborted) return
+    if (isAborted || sourceType === 'passport') return
 
     const host = normalizeHost(fmoAddress)
     const client = createPooledSyncClient(`${protocol}://${host}`)
@@ -384,11 +388,23 @@ export const useSyncStore = defineStore('sync', () => {
           try {
             if (needsFullSync) {
               console.log(`执行每小时今日数据同步: ${address.host}`)
-              await performTodaySync(address.host, address.protocol, address.id, false)
+              await performTodaySync(
+                address.host,
+                address.protocol,
+                address.id,
+                false,
+                address.sourceType || 'fmo'
+              )
             } else {
               const shouldSync = checkShouldSync(address.id)
               if (shouldSync) {
-                await performIncrementalSync(address.host, address.protocol, address.id, false)
+                await performIncrementalSync(
+                  address.host,
+                  address.protocol,
+                  address.id,
+                  false,
+                  address.sourceType || 'fmo'
+                )
               } else {
                 console.log(`当前呼号5分钟内未在 ${address.host} 发言，跳过本次同步`)
               }
@@ -416,8 +432,16 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  async function syncToday(fmoAddress: string, protocol: string, days = 1, addressId?: string) {
-    if (!fmoAddress || syncing.value || isAutoSyncing || isAborted) return
+  async function syncToday(
+    fmoAddress: string,
+    protocol: string,
+    days = 1,
+    addressId?: string,
+    sourceType: DeviceSourceType = 'fmo'
+  ) {
+    if (!fmoAddress || sourceType === 'passport' || syncing.value || isAutoSyncing || isAborted) {
+      return
+    }
 
     syncing.value = true
     syncStatus.value = t('runtime.sync.connecting')
@@ -468,8 +492,15 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  async function syncIncremental(fmoAddress: string, protocol: string, addressId?: string) {
-    if (!fmoAddress || syncing.value || isAutoSyncing || isAborted) return
+  async function syncIncremental(
+    fmoAddress: string,
+    protocol: string,
+    addressId?: string,
+    sourceType: DeviceSourceType = 'fmo'
+  ) {
+    if (!fmoAddress || sourceType === 'passport' || syncing.value || isAutoSyncing || isAborted) {
+      return
+    }
 
     syncing.value = true
     syncStatus.value = t('runtime.sync.connecting')
@@ -518,8 +549,15 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  async function syncFull(fmoAddress: string, protocol: string, addressId?: string) {
-    if (!fmoAddress || syncing.value || isAutoSyncing || isAborted) return
+  async function syncFull(
+    fmoAddress: string,
+    protocol: string,
+    addressId?: string,
+    sourceType: DeviceSourceType = 'fmo'
+  ) {
+    if (!fmoAddress || sourceType === 'passport' || syncing.value || isAutoSyncing || isAborted) {
+      return
+    }
 
     syncing.value = true
     syncStatus.value = t('runtime.sync.connecting')
@@ -594,6 +632,20 @@ export const useSyncStore = defineStore('sync', () => {
         const address = addresses[i]
         multiSyncProgress.value.current = i + 1
         multiSyncProgress.value.currentName = address.name || address.host
+
+        if (address.sourceType === 'passport') {
+          const result: MultiSyncResult = {
+            addressId: address.id,
+            name: address.name || address.host,
+            success: true,
+            syncedCount: 0,
+            error: '',
+            skippedCount: 0
+          }
+          allResults.push(result)
+          multiSyncProgress.value.results.push(result)
+          continue
+        }
 
         const host = normalizeHost(address.host)
         const client = createPooledSyncClient(`${address.protocol}://${host}`)

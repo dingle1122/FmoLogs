@@ -78,13 +78,39 @@
                   >
                 </div>
                 <div class="address-url">{{ addr.protocol }}://{{ addr.host }}</div>
-                <div v-if="addr.id === activeAddressId && addr.userInfo" class="address-user-info">
-                  <span v-if="addr.userInfo.callsign" class="user-callsign">{{
+                <div class="address-user-info">
+                  <!-- 设备类型标签（FMO / PP 平级展示） -->
+                  <span
+                    class="device-type-badge"
+                    :class="addr.sourceType === 'passport' ? 'is-passport' : 'is-fmo'"
+                    >{{
+                      addr.sourceType === 'passport'
+                        ? t('settings.fmo.typePassportShort')
+                        : t('settings.fmo.typeFmo')
+                    }}</span
+                  >
+                  <span v-if="addr.userInfo?.callsign" class="user-callsign">{{
                     addr.userInfo.callsign
                   }}</span>
-                  <span v-if="addr.userInfo.uid" class="user-uid"
+                  <span v-if="addr.userInfo?.uid" class="user-uid"
                     >UID: {{ addr.userInfo.uid }}</span
                   >
+                  <span v-else-if="addr.userInfo?.grid" class="user-uid">{{
+                    addr.userInfo.grid
+                  }}</span>
+                  <button
+                    class="btn-icon btn-icon-inline"
+                    :class="{ 'btn-icon-loading': refreshingId === addr.id }"
+                    :title="t('settings.fmo.refreshUserInfo')"
+                    :disabled="refreshingId === addr.id"
+                    @click.stop="handleRefreshUserInfo(addr.id)"
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                      <path
+                        d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
+                      />
+                    </svg>
+                  </button>
                 </div>
               </div>
               <div class="address-actions" @click.stop>
@@ -99,20 +125,6 @@
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                     <path
                       d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
-                    />
-                  </svg>
-                </button>
-                <button
-                  v-if="addr.id === activeAddressId"
-                  class="btn-icon"
-                  :class="{ 'btn-icon-loading': refreshingId === addr.id }"
-                  :title="t('settings.fmo.refreshUserInfo')"
-                  :disabled="refreshingId === addr.id"
-                  @click="handleRefreshUserInfo(addr.id)"
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path
-                      d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
                     />
                   </svg>
                 </button>
@@ -155,7 +167,10 @@
           </div>
 
           <!-- 操作按钮 -->
-          <div v-if="addressList.length > 0" class="setting-item-buttons">
+          <div
+            v-if="addressList.length > 0 && (multiSelectMode || activeSourceType !== 'passport')"
+            class="setting-item-buttons"
+          >
             <select
               id="sync-days"
               v-model.number="syncDays"
@@ -177,7 +192,10 @@
               {{ getSyncDaysButtonText }}
             </button>
           </div>
-          <div v-if="addressList.length > 0" class="setting-item-buttons">
+          <div
+            v-if="addressList.length > 0 && (multiSelectMode || activeSourceType !== 'passport')"
+            class="setting-item-buttons"
+          >
             <button
               class="btn-secondary"
               :disabled="
@@ -197,7 +215,10 @@
               {{ getSyncFullButtonText }}
             </button>
           </div>
-          <div v-if="addressList.length > 0" class="setting-item-buttons setting-item-buttons-full">
+          <div
+            v-if="addressList.length > 0 && activeSourceType !== 'passport'"
+            class="setting-item-buttons setting-item-buttons-full"
+          >
             <button
               class="btn-ghost btn-backup-progress"
               :class="{
@@ -396,6 +417,18 @@
           </div>
           <div class="dialog-body">
             <div class="form-group">
+              <label class="form-label">{{ t('settings.fmo.deviceTypeLabel') }}</label>
+              <select
+                id="address-source-type"
+                :value="formData.sourceType"
+                class="form-input"
+                @change="handleSourceTypeChange($event.target.value)"
+              >
+                <option value="fmo">{{ t('settings.fmo.typeFmo') }}</option>
+                <option value="passport">{{ t('settings.fmo.typePassport') }}</option>
+              </select>
+            </div>
+            <div class="form-group">
               <label class="form-label">{{ t('settings.fmo.nameOptional') }}</label>
               <input
                 id="address-name"
@@ -409,25 +442,36 @@
               <label class="form-label">{{ t('settings.fmo.addressLabel') }}</label>
               <div class="form-row">
                 <select id="address-protocol" v-model="formData.protocol" class="protocol-select">
-                  <option value="ws">ws://</option>
-                  <option value="wss">wss://</option>
+                  <template v-if="formData.sourceType === 'passport'">
+                    <option value="http">http://</option>
+                    <option value="https">https://</option>
+                  </template>
+                  <template v-else>
+                    <option value="ws">ws://</option>
+                    <option value="wss">wss://</option>
+                  </template>
                 </select>
                 <input
                   id="address-host"
                   v-model="formData.host"
                   type="text"
                   :placeholder="
-                    isMobileDevice
-                      ? t('settings.fmo.hostPlaceholderMobile')
-                      : t('settings.fmo.hostPlaceholderDesktop')
+                    formData.sourceType === 'passport'
+                      ? t('settings.fmo.hostPlaceholderPassport')
+                      : isMobileDevice
+                        ? t('settings.fmo.hostPlaceholderMobile')
+                        : t('settings.fmo.hostPlaceholderDesktop')
                   "
                   class="form-input-flex"
                 />
               </div>
             </div>
-            <div v-if="!isMobileDevice" class="form-hint">
+            <div v-if="!isMobileDevice && formData.sourceType !== 'passport'" class="form-hint">
               {{ t('settings.fmo.mdnsHintPrefix') }}<code>fmo.local</code
               >{{ t('settings.fmo.mdnsHintSuffix') }}
+            </div>
+            <div v-if="formData.sourceType === 'passport'" class="form-hint">
+              {{ t('settings.fmo.passportNoQsoSyncHint') }}
             </div>
             <div v-if="formError" class="form-error">
               {{ formError }}
@@ -663,7 +707,7 @@ function onFmoIframeLoad() {
 }
 
 function openFmoPage(addr) {
-  const httpProtocol = addr.protocol === 'wss' ? 'https' : 'http'
+  const httpProtocol = addr.protocol === 'wss' || addr.protocol === 'https' ? 'https' : 'http'
   const host = normalizeHost(addr.host)
   // 追加时间戳强制重新请求，避免 WebView / 浏览器命中旧缓存
   const sep = host.includes('?') ? '&' : '?'
@@ -760,12 +804,38 @@ onUnmounted(() => {
 
 const editingId = ref(null)
 const formData = ref({
+  sourceType: 'fmo',
   name: '',
   host: '',
   protocol: 'ws'
 })
 const formValidating = ref(false)
 const formError = ref('')
+
+const activeSourceType = computed(() => {
+  const active = props.addressList.find((a) => a.id === props.activeAddressId)
+  return active?.sourceType === 'passport' ? 'passport' : 'fmo'
+})
+
+function handleSourceTypeChange(nextType) {
+  const resolved = nextType === 'passport' ? 'passport' : 'fmo'
+  formData.value.sourceType = resolved
+  if (resolved === 'passport') {
+    if (formData.value.protocol !== 'http' && formData.value.protocol !== 'https') {
+      formData.value.protocol = 'http'
+    }
+    if (formData.value.host === 'fmo.local') {
+      formData.value.host = ''
+    }
+  } else {
+    if (formData.value.protocol !== 'ws' && formData.value.protocol !== 'wss') {
+      formData.value.protocol = 'ws'
+    }
+    if (!formData.value.host && !isMobileDevice.value) {
+      formData.value.host = 'fmo.local'
+    }
+  }
+}
 
 const isMobileDevice = computed(() => {
   return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
@@ -854,14 +924,15 @@ const backupButtonText = computed(() => {
   return t('settings.fmo.backupLogs')
 })
 
-// 验证WebSocket连接（复用持久化 RPC 连接池）
-async function validateConnection(host, proto) {
-  return ensureFmoRpcConnected(host, proto)
+// 验证设备连接（FMO 走 WS RPC，Passport 走 HTTP /api/info）
+async function validateConnection(host, proto, sourceType = 'fmo') {
+  return ensureFmoRpcConnected(host, proto, sourceType)
 }
 
 function showAddForm() {
   editingId.value = null
   formData.value = {
+    sourceType: 'fmo',
     name: '',
     host: isMobileDevice.value ? '' : 'fmo.local',
     protocol: 'ws'
@@ -872,10 +943,12 @@ function showAddForm() {
 
 function editAddress(addr) {
   editingId.value = addr.id
+  const sourceType = addr.sourceType === 'passport' ? 'passport' : 'fmo'
   formData.value = {
+    sourceType,
     name: addr.name,
     host: addr.host,
-    protocol: addr.protocol
+    protocol: addr.protocol || (sourceType === 'passport' ? 'http' : 'ws')
   }
   formError.value = ''
   showAddressDialog.value = true
@@ -888,12 +961,12 @@ function cancelAddressDialog() {
   formValidating.value = false
   showAddressDialog.value = false
   editingId.value = null
-  formData.value = { name: '', host: '', protocol: 'ws' }
+  formData.value = { sourceType: 'fmo', name: '', host: '', protocol: 'ws' }
   formError.value = ''
 }
 
 async function submitAddressForm() {
-  const { name, host, protocol } = formData.value
+  const { sourceType, name, host, protocol } = formData.value
   const currentEditingId = editingId.value
 
   if (!host.trim()) {
@@ -908,7 +981,7 @@ async function submitAddressForm() {
   // 验证连接
   let isConnected = false
   try {
-    isConnected = await validateConnection(host.trim(), protocol)
+    isConnected = await validateConnection(host.trim(), protocol, sourceType)
   } catch {
     isConnected = false
   } finally {
@@ -929,12 +1002,14 @@ async function submitAddressForm() {
   if (currentEditingId) {
     emit('update-address', {
       id: currentEditingId,
+      sourceType,
       name: name.trim() || host.trim(),
       host: host.trim(),
       protocol
     })
   } else {
     emit('add-address', {
+      sourceType,
       name: name.trim() || host.trim(),
       host: host.trim(),
       protocol
@@ -965,6 +1040,7 @@ async function handleSelectAddress(id) {
     // 调用父组件验证并选中，由父组件 finally 回调清理连接态
     emit('validate-and-select', {
       id,
+      sourceType: addr.sourceType || 'fmo',
       host: addr.host,
       protocol: addr.protocol,
       onDone: () => {
@@ -1643,9 +1719,15 @@ function adjustVolume(delta) {
 
 .address-user-info {
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.4rem;
   margin-top: 0.25rem;
   flex-wrap: wrap;
+}
+
+.btn-icon-inline {
+  padding: 0.15rem;
+  line-height: 1;
 }
 
 .user-callsign,
@@ -2335,6 +2417,27 @@ function adjustVolume(delta) {
   border-radius: 3px;
   font-weight: 500;
   vertical-align: middle;
+}
+
+.device-type-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.device-type-badge.is-fmo {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.device-type-badge.is-passport {
+  background: rgba(255, 122, 26, 0.18);
+  color: #ff7a1a;
+  border: 1px solid rgba(255, 122, 26, 0.4);
 }
 
 /* 服务器数字 ID 标签样式 - 与 user-uid 同款绿色 */

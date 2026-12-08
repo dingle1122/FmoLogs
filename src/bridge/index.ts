@@ -30,6 +30,7 @@ export {
   getFmoMessaging,
   getFmoStationControl,
   getPooledFmoClient,
+  probePassportInfo,
   sendFmoRpc,
   type BackupProgressState
 } from './fmoRpcPool'
@@ -65,6 +66,7 @@ export {
   readBinaryDbFiles,
   repairQsoRecords,
   saveFmoSourceList,
+  type DeviceSourceType,
   type FmoAddressEntry,
   type FmoAddressStorage,
   type QsoViewRow

@@ -1394,7 +1394,11 @@ async function refreshScreenMode() {
   screenModeLoading.value = true
 
   try {
-    if (!reachabilityPanelVisible.value || !fmoAddress.value) {
+    if (
+      !reachabilityPanelVisible.value ||
+      !fmoAddress.value ||
+      !settingsStore.activeCapabilities.deviceConfig
+    ) {
       screenMode.value = null
       return
     }
@@ -1413,7 +1417,13 @@ async function refreshScreenMode() {
 }
 
 async function toggleScreenMode() {
-  if (screenMode.value === null || screenModeSetting.value) return
+  if (
+    screenMode.value === null ||
+    screenModeSetting.value ||
+    !settingsStore.activeCapabilities.deviceConfig
+  ) {
+    return
+  }
 
   const targetMode = screenMode.value === 1 ? 0 : 1
   screenModeSetting.value = true
@@ -1443,7 +1453,13 @@ async function loadStationInfo() {
   myGridAddress.value = ''
   screenMode.value = null
 
-  if (!shouldLoadStationInfo.value || !fmoAddress.value) return
+  if (
+    !shouldLoadStationInfo.value ||
+    !fmoAddress.value ||
+    !settingsStore.activeCapabilities.deviceConfig
+  ) {
+    return
+  }
 
   try {
     const host = normalizeHost(fmoAddress.value)

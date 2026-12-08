@@ -6,7 +6,13 @@ import type {
   SourceBackupDownloadResult,
   SourceBackupProgress
 } from '@fmologs/qso-core'
+import {
+  normalizePassportHost,
+  type PassportInfoResponse,
+  type PassportSourceClient
+} from '@fmologs/adapter-passport'
 import { getBridge } from './engineInstance'
+import type { DeviceSourceType } from './qsoData'
 import { t } from '@/i18n'
 import { buildWebSocketUrl, normalizeWebSocketEndpoint } from '@/utils/urlUtils'
 
@@ -51,12 +57,27 @@ function touchTransientClient(key: string, entry: TransientClientEntry): ISource
 
 function resolveEndpoint(
   addressOrUrl: string,
-  fallbackProtocol = 'ws'
+  fallbackProtocol = 'ws',
+  sourceType: DeviceSourceType = 'fmo'
 ): {
   key: string
   host: string
   protocol: string
 } {
+  if (sourceType === 'passport') {
+    const raw = String(addressOrUrl || '').trim()
+    const explicitHttps = /^https:\/\//i.test(raw)
+    const explicitHttp = /^http:\/\//i.test(raw)
+    const protocol = explicitHttps
+      ? 'https'
+      : explicitHttp
+        ? 'http'
+        : fallbackProtocol.toLowerCase().startsWith('https')
+          ? 'https'
+          : 'http'
+    const host = normalizePassportHost(raw)
+    return { key: `${protocol}://${host}`, host, protocol }
+  }
   const endpoint = normalizeWebSocketEndpoint(addressOrUrl, fallbackProtocol)
   const key = buildWebSocketUrl(endpoint.host, '/ws', endpoint.protocol)
   return { key, host: endpoint.host, protocol: endpoint.protocol }
@@ -67,12 +88,18 @@ function resolveEndpoint(
  * 1. 优先复用 engine.connections 中已注册数据源的长连接客户端；
  * 2. 未入库的新地址通过 engine.connections.createTransientClient() 经插件工厂创建，不直接依赖具体插件包。
  */
-export function getPooledFmoClient(addressOrUrl: string, fallbackProtocol = 'ws'): ISourceClient {
-  const { key, host, protocol } = resolveEndpoint(addressOrUrl, fallbackProtocol)
+export function getPooledFmoClient(
+  addressOrUrl: string,
+  fallbackProtocol = 'ws',
+  sourceType: DeviceSourceType = 'fmo'
+): ISourceClient {
+  const effectiveFallback =
+    sourceType === 'passport' && fallbackProtocol === 'ws' ? 'http' : fallbackProtocol
+  const { key, host, protocol } = resolveEndpoint(addressOrUrl, effectiveFallback, sourceType)
   const bridge = getBridge()
 
   const managed = bridge.engine.connections.findClientByEndpoint(key)
-  if (managed) {
+  if (managed && managed.type === sourceType) {
     const stale = transientClients.get(key)
     if (stale && stale.client !== managed) {
       clearTimeout(stale.timer)
@@ -83,14 +110,14 @@ export function getPooledFmoClient(addressOrUrl: string, fallbackProtocol = 'ws'
   }
 
   const existingEntry = transientClients.get(key)
-  if (existingEntry) {
+  if (existingEntry && existingEntry.client.type === sourceType) {
     return touchTransientClient(key, existingEntry)
   }
 
   const now = Date.now()
   const created = bridge.engine.connections.createTransientClient({
-    id: `probe:${key}`,
-    type: 'fmo',
+    id: `probe:${sourceType}:${key}`,
+    type: sourceType,
     name: host,
     enabled: true,
     config: { host, protocol },
@@ -98,7 +125,7 @@ export function getPooledFmoClient(addressOrUrl: string, fallbackProtocol = 'ws'
     updatedAt: now
   })
   if (!created) {
-    throw new Error('No source client factory registered for type "fmo"')
+    throw new Error(`No source client factory registered for type "${sourceType}"`)
   }
   transientClients.set(key, {
     client: created,
@@ -120,9 +147,10 @@ export function getFmoDeviceConfig(
 
 export function getFmoStationControl(
   addressOrUrl: string,
-  fallbackProtocol = 'ws'
+  fallbackProtocol = 'ws',
+  sourceType: DeviceSourceType = 'fmo'
 ): ISourceStationControlCapability {
-  const cap = getPooledFmoClient(addressOrUrl, fallbackProtocol).stationControl
+  const cap = getPooledFmoClient(addressOrUrl, fallbackProtocol, sourceType).stationControl
   if (!cap) {
     throw new Error('Source client does not support stationControl capability')
   }
@@ -140,13 +168,34 @@ export function getFmoMessaging(
   return cap
 }
 
+export async function probePassportInfo(
+  addressOrUrl: string,
+  fallbackProtocol = 'http'
+): Promise<PassportInfoResponse> {
+  const client = getPooledFmoClient(
+    addressOrUrl,
+    fallbackProtocol,
+    'passport'
+  ) as PassportSourceClient
+  return client.http.getInfo()
+}
+
 export async function ensureFmoRpcConnected(
   addressOrUrl: string,
-  fallbackProtocol = 'ws'
+  fallbackProtocol = 'ws',
+  sourceType: DeviceSourceType = 'fmo'
 ): Promise<boolean> {
   if (!addressOrUrl || !addressOrUrl.trim()) return false
   try {
-    const client = getPooledFmoClient(addressOrUrl, fallbackProtocol)
+    const client = getPooledFmoClient(addressOrUrl, fallbackProtocol, sourceType)
+    if (sourceType === 'passport') {
+      if (client.probeHealth) {
+        await client.probeHealth()
+      } else {
+        await client.connect()
+      }
+      return true
+    }
     if (client.connectRpc) {
       await client.connectRpc()
     } else {
@@ -154,8 +203,14 @@ export async function ensureFmoRpcConnected(
     }
     return true
   } catch (err) {
-    console.warn('[fmoRpcPool] ensureFmoRpcConnected failed:', addressOrUrl, fallbackProtocol, err)
-    disposePooledFmoClient(addressOrUrl, fallbackProtocol)
+    console.warn(
+      '[fmoRpcPool] ensureFmoRpcConnected failed:',
+      addressOrUrl,
+      fallbackProtocol,
+      sourceType,
+      err
+    )
+    disposePooledFmoClient(addressOrUrl, fallbackProtocol, sourceType)
     return false
   }
 }
@@ -224,8 +279,14 @@ export async function downloadFmoBackupToFile(
   }
 }
 
-export function disposePooledFmoClient(addressOrUrl: string, fallbackProtocol = 'ws'): void {
-  const { key } = resolveEndpoint(addressOrUrl, fallbackProtocol)
+export function disposePooledFmoClient(
+  addressOrUrl: string,
+  fallbackProtocol = 'ws',
+  sourceType: DeviceSourceType = 'fmo'
+): void {
+  const effectiveFallback =
+    sourceType === 'passport' && fallbackProtocol === 'ws' ? 'http' : fallbackProtocol
+  const { key } = resolveEndpoint(addressOrUrl, effectiveFallback, sourceType)
   const entry = transientClients.get(key)
   if (entry) {
     clearTimeout(entry.timer)

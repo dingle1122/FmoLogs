@@ -73,6 +73,14 @@
       <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
     </template>
 
+    <!-- passport: 护照/印章本图标 -->
+    <template v-else-if="name === 'passport'">
+      <rect x="4" y="2" width="16" height="20" rx="2" />
+      <circle cx="12" cy="10" r="3.5" />
+      <line x1="8.5" y1="10" x2="15.5" y2="10" />
+      <line x1="8" y1="17" x2="16" y2="17" />
+    </template>
+
     <!-- about: 信息图标 -->
     <template v-else-if="name === 'about'">
       <circle cx="12" cy="12" r="10" />

@@ -32,6 +32,7 @@ export const misc = {
     settings: 'FMO地址、播放与数据管理',
     themes: '上传、切换与管理自定义主题',
     sstv: '从 PD90、PD120 或 Robot36 音频恢复图像',
+    passport: '查看 Passport 设备状态、章册记录与点名台',
     remoteControl: 'APRS 远程设备控制',
     friendLinks: '业余无线电相关站点',
     locationReport: '定时上报GPS定位到FMO',

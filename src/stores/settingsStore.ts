@@ -1,5 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import type { SourceCapabilities } from '@fmologs/qso-core'
+import { FMO_CAPABILITIES } from '@fmologs/adapter-fmo'
+import { PASSPORT_CAPABILITIES, normalizePassportHost } from '@fmologs/adapter-passport'
 import { validateThemeCss } from '@fmologs/app-data'
 import { t } from '@/i18n'
 import { getTodayUtcDateString } from '@/utils/dateTime'
@@ -10,8 +13,10 @@ import {
   queryContactCounts,
   ensureFmoRpcConnected,
   getFmoDeviceConfig,
+  probePassportInfo,
   downloadFmoBackupToFile,
-  type BackupProgressState
+  type BackupProgressState,
+  type DeviceSourceType
 } from '@/bridge'
 // @ts-ignore - legacy JS
 import { buildHttpUrl, normalizeHost, normalizeWebSocketEndpoint } from '../utils/urlUtils'
@@ -99,11 +104,13 @@ interface UserInfo {
   callsign: string
   uid: number | null
   wlanIP: string
+  grid?: string
 }
 
 interface AddressItem {
   id: string
   numId?: number
+  sourceType?: DeviceSourceType
   name: string
   host: string
   protocol: string
@@ -183,12 +190,26 @@ export const useSettingsStore = defineStore('settings', () => {
   })
 
   const fmoAddress = computed(() => activeAddress.value?.host || '')
-  const protocol = computed(() => activeAddress.value?.protocol || 'ws')
+  const activeSourceType = computed<DeviceSourceType>(() =>
+    activeAddress.value?.sourceType === 'passport' ? 'passport' : 'fmo'
+  )
+  const activeCapabilities = computed<SourceCapabilities>(() =>
+    activeSourceType.value === 'passport' ? PASSPORT_CAPABILITIES : FMO_CAPABILITIES
+  )
+  const hasPassportSource = computed(() =>
+    fmoAddressStorage.value.addresses.some((a) => a.sourceType === 'passport')
+  )
+  const protocol = computed(
+    () => activeAddress.value?.protocol || (activeSourceType.value === 'passport' ? 'http' : 'ws')
+  )
   const addressList = computed(() => fmoAddressStorage.value.addresses)
   const activeAddressId = computed(() => fmoAddressStorage.value.activeId)
 
   const remoteControlUrl = computed(() => {
     if (!fmoAddress.value) return '#'
+    if (activeSourceType.value === 'passport') {
+      return buildHttpUrl(fmoAddress.value, '/', protocol.value)
+    }
     return buildHttpUrl(fmoAddress.value, '/remote.html', protocol.value)
   })
 
@@ -207,16 +228,71 @@ export const useSettingsStore = defineStore('settings', () => {
     }))
   ])
 
+  function normalizeEndpointForType(
+    host: string,
+    proto: string,
+    sourceType: DeviceSourceType = 'fmo'
+  ): { host: string; protocol: string } {
+    if (sourceType === 'passport') {
+      const raw = String(host || '').trim()
+      const explicitHttps = /^https:\/\//i.test(raw)
+      const explicitHttp = /^http:\/\//i.test(raw)
+      const resolvedProto = explicitHttps
+        ? 'https'
+        : explicitHttp
+          ? 'http'
+          : String(proto || '')
+                .toLowerCase()
+                .startsWith('https')
+            ? 'https'
+            : 'http'
+      return {
+        host: normalizePassportHost(raw),
+        protocol: resolvedProto
+      }
+    }
+    return normalizeWebSocketEndpoint(host, proto)
+  }
+
   function normalizeAddressItem(address: AddressItem): boolean {
-    const endpoint = normalizeWebSocketEndpoint(address.host, address.protocol)
+    const sourceType: DeviceSourceType = address.sourceType === 'passport' ? 'passport' : 'fmo'
+    const endpoint = normalizeEndpointForType(address.host, address.protocol, sourceType)
     if (!endpoint.host) return false
 
-    const changed = address.host !== endpoint.host || address.protocol !== endpoint.protocol
+    const changed =
+      address.host !== endpoint.host ||
+      address.protocol !== endpoint.protocol ||
+      address.sourceType !== sourceType
     if (changed) {
+      address.sourceType = sourceType
       address.host = endpoint.host
       address.protocol = endpoint.protocol
     }
     return changed
+  }
+
+  async function fetchDeviceUserInfo(
+    host: string,
+    proto: string,
+    sourceType: DeviceSourceType = 'fmo'
+  ): Promise<UserInfo | null> {
+    if (sourceType === 'passport') {
+      const info = await probePassportInfo(host, proto)
+      return {
+        callsign: normalizeCallsign(info.call),
+        uid: null,
+        wlanIP: '',
+        grid: info.grid || ''
+      }
+    }
+    const deviceConfig = getFmoDeviceConfig(host, proto)
+    const userInfo: any = await deviceConfig.getUserInfo()
+    if (!userInfo) return null
+    return {
+      callsign: normalizeCallsign(userInfo.callsign),
+      uid: userInfo.uid || null,
+      wlanIP: userInfo.wlanIP || ''
+    }
   }
 
   function cloneDefaultDashboardLayout(): DashboardPanelLayout[] {
@@ -664,9 +740,13 @@ export const useSettingsStore = defineStore('settings', () => {
         const activeAddr = storage.addresses.find((a) => a.id === storage.activeId)
         if (activeAddr && !activeAddr.userInfo?.callsign) {
           try {
-            const host = normalizeHost(activeAddr.host)
-            const deviceConfig = getFmoDeviceConfig(host, activeAddr.protocol)
-            const userInfo: any = await deviceConfig.getUserInfo()
+            const addrType: DeviceSourceType =
+              activeAddr.sourceType === 'passport' ? 'passport' : 'fmo'
+            const host =
+              addrType === 'passport'
+                ? normalizePassportHost(activeAddr.host)
+                : normalizeHost(activeAddr.host)
+            const userInfo = await fetchDeviceUserInfo(host, activeAddr.protocol, addrType)
 
             const index = fmoAddressStorage.value.addresses.findIndex(
               (a) => a.id === storage.activeId
@@ -674,11 +754,7 @@ export const useSettingsStore = defineStore('settings', () => {
             if (index !== -1 && userInfo) {
               fmoAddressStorage.value.addresses[index] = {
                 ...fmoAddressStorage.value.addresses[index],
-                userInfo: {
-                  callsign: normalizeCallsign(userInfo.callsign),
-                  uid: userInfo.uid || null,
-                  wlanIP: userInfo.wlanIP || ''
-                }
+                userInfo
               }
               await saveFmoSourceList(fmoAddressStorage.value)
             }
@@ -694,8 +770,12 @@ export const useSettingsStore = defineStore('settings', () => {
     return false
   }
 
-  async function validateConnection(host: string, proto: string): Promise<boolean> {
-    return ensureFmoRpcConnected(host, proto)
+  async function validateConnection(
+    host: string,
+    proto: string,
+    sourceType: DeviceSourceType = 'fmo'
+  ): Promise<boolean> {
+    return ensureFmoRpcConnected(host, proto, sourceType)
   }
 
   function generateId(): string {
@@ -754,15 +834,26 @@ export const useSettingsStore = defineStore('settings', () => {
     return ipv4Regex.test(host) || domainRegex.test(host)
   }
 
-  async function addFmoAddress(name: string, host: string, proto: string): Promise<ActionResult> {
-    const endpoint = normalizeWebSocketEndpoint(host, proto)
+  async function addFmoAddress(
+    name: string,
+    host: string,
+    proto: string,
+    sourceType: DeviceSourceType = 'fmo'
+  ): Promise<ActionResult> {
+    const resolvedType: DeviceSourceType = sourceType === 'passport' ? 'passport' : 'fmo'
+    const endpoint = normalizeEndpointForType(host, proto, resolvedType)
     if (!isValidHostAddress(endpoint.host)) {
       return { success: false, message: t('runtime.settings.invalidHost') }
     }
 
     const exists = fmoAddressStorage.value.addresses.some((a) => {
-      const current = normalizeWebSocketEndpoint(a.host, a.protocol)
-      return current.host === endpoint.host && current.protocol === endpoint.protocol
+      const aType: DeviceSourceType = a.sourceType === 'passport' ? 'passport' : 'fmo'
+      const current = normalizeEndpointForType(a.host, a.protocol, aType)
+      return (
+        aType === resolvedType &&
+        current.host === endpoint.host &&
+        current.protocol === endpoint.protocol
+      )
     })
     if (exists) {
       return { success: false, message: t('runtime.settings.addressDuplicate') }
@@ -773,20 +864,16 @@ export const useSettingsStore = defineStore('settings', () => {
     const newAddress: AddressItem = {
       id,
       numId,
+      sourceType: resolvedType,
       name: name || endpoint.host,
       host: endpoint.host,
       protocol: endpoint.protocol
     }
 
     try {
-      const deviceConfig = getFmoDeviceConfig(endpoint.host, endpoint.protocol)
-      const userInfo: any = await deviceConfig.getUserInfo()
+      const userInfo = await fetchDeviceUserInfo(endpoint.host, endpoint.protocol, resolvedType)
       if (userInfo) {
-        newAddress.userInfo = {
-          callsign: normalizeCallsign(userInfo.callsign),
-          uid: userInfo.uid || null,
-          wlanIP: userInfo.wlanIP || ''
-        }
+        newAddress.userInfo = userInfo
       }
     } catch (err) {
       console.log('获取用户信息失败:', err)
@@ -803,22 +890,35 @@ export const useSettingsStore = defineStore('settings', () => {
     id: string,
     name: string,
     host: string,
-    proto: string
+    proto: string,
+    sourceType?: DeviceSourceType
   ): Promise<ActionResult> {
     const index = fmoAddressStorage.value.addresses.findIndex((a) => a.id === id)
     if (index === -1) {
       return { success: false, message: t('runtime.settings.addressNotFound') }
     }
 
-    const endpoint = normalizeWebSocketEndpoint(host, proto)
+    const prevType: DeviceSourceType =
+      fmoAddressStorage.value.addresses[index].sourceType === 'passport' ? 'passport' : 'fmo'
+    const resolvedType: DeviceSourceType = sourceType
+      ? sourceType === 'passport'
+        ? 'passport'
+        : 'fmo'
+      : prevType
+    const endpoint = normalizeEndpointForType(host, proto, resolvedType)
     if (!isValidHostAddress(endpoint.host)) {
       return { success: false, message: t('runtime.settings.invalidHost') }
     }
 
     const duplicate = fmoAddressStorage.value.addresses.some((a, i) => {
       if (i === index) return false
-      const current = normalizeWebSocketEndpoint(a.host, a.protocol)
-      return current.host === endpoint.host && current.protocol === endpoint.protocol
+      const aType: DeviceSourceType = a.sourceType === 'passport' ? 'passport' : 'fmo'
+      const current = normalizeEndpointForType(a.host, a.protocol, aType)
+      return (
+        aType === resolvedType &&
+        current.host === endpoint.host &&
+        current.protocol === endpoint.protocol
+      )
     })
     if (duplicate) {
       return { success: false, message: t('runtime.settings.addressDuplicate') }
@@ -826,6 +926,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
     fmoAddressStorage.value.addresses[index] = {
       ...fmoAddressStorage.value.addresses[index],
+      sourceType: resolvedType,
       name: name || endpoint.host,
       host: endpoint.host,
       protocol: endpoint.protocol
@@ -868,25 +969,24 @@ export const useSettingsStore = defineStore('settings', () => {
       return { success: false, message: t('runtime.settings.addressNotFound') }
     }
 
-    const isConnected = await validateConnection(address.host, address.protocol)
+    const addrType: DeviceSourceType = address.sourceType === 'passport' ? 'passport' : 'fmo'
+    const isConnected = await validateConnection(address.host, address.protocol, addrType)
 
     if (isConnected) {
       fmoAddressStorage.value.activeId = id
 
       try {
-        const host = normalizeHost(address.host)
-        const deviceConfig = getFmoDeviceConfig(host, address.protocol)
-        const userInfo: any = await deviceConfig.getUserInfo()
+        const host =
+          addrType === 'passport'
+            ? normalizePassportHost(address.host)
+            : normalizeHost(address.host)
+        const userInfo = await fetchDeviceUserInfo(host, address.protocol, addrType)
 
         const index = fmoAddressStorage.value.addresses.findIndex((a) => a.id === id)
         if (index !== -1 && userInfo) {
           fmoAddressStorage.value.addresses[index] = {
             ...fmoAddressStorage.value.addresses[index],
-            userInfo: {
-              callsign: normalizeCallsign(userInfo.callsign),
-              uid: userInfo.uid || null,
-              wlanIP: userInfo.wlanIP || ''
-            }
+            userInfo
           }
         }
       } catch (err) {
@@ -900,7 +1000,7 @@ export const useSettingsStore = defineStore('settings', () => {
         reconnect: true
       }
     } else {
-      if (isHttps && address.protocol === 'ws') {
+      if (isHttps && (address.protocol === 'ws' || address.protocol === 'http')) {
         return {
           success: false,
           message: t('runtime.settings.connectFailedHttps')
@@ -928,19 +1028,16 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     try {
-      const host = normalizeHost(address.host)
-      const deviceConfig = getFmoDeviceConfig(host, address.protocol)
-      const userInfo: any = await deviceConfig.getUserInfo()
+      const addrType: DeviceSourceType = address.sourceType === 'passport' ? 'passport' : 'fmo'
+      const host =
+        addrType === 'passport' ? normalizePassportHost(address.host) : normalizeHost(address.host)
+      const userInfo = await fetchDeviceUserInfo(host, address.protocol, addrType)
 
       const index = fmoAddressStorage.value.addresses.findIndex((a) => a.id === id)
       if (index !== -1 && userInfo) {
         fmoAddressStorage.value.addresses[index] = {
           ...fmoAddressStorage.value.addresses[index],
-          userInfo: {
-            callsign: normalizeCallsign(userInfo.callsign),
-            uid: userInfo.uid || null,
-            wlanIP: userInfo.wlanIP || ''
-          }
+          userInfo
         }
         await saveFmoSourceList(fmoAddressStorage.value)
       }
@@ -1045,6 +1142,9 @@ export const useSettingsStore = defineStore('settings', () => {
     // state / getters
     fmoAddress,
     protocol,
+    activeSourceType,
+    activeCapabilities,
+    hasPassportSource,
     todayContactedCallsigns,
     isHttps,
     isMobileDevice,

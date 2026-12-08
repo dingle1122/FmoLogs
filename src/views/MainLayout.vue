@@ -429,7 +429,7 @@ async function doPullRefresh() {
       messageService.handleNewMessageSummary(data)
     })
 
-    if (settings.fmoAddress.value) {
+    if (settings.fmoAddress.value && settings.activeCapabilities.value.messaging) {
       messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
         console.error('消息服务连接失败:', err)
       })
@@ -533,6 +533,8 @@ const _settingsRefs = storeToRefs(_settingsStore)
 const settings = {
   fmoAddress: _settingsRefs.fmoAddress,
   protocol: _settingsRefs.protocol,
+  activeSourceType: _settingsRefs.activeSourceType,
+  activeCapabilities: _settingsRefs.activeCapabilities,
   todayContactedCallsigns: _settingsRefs.todayContactedCallsigns,
   remoteControlUrl: _settingsRefs.remoteControlUrl,
   addressList: _settingsRefs.addressList,
@@ -716,11 +718,28 @@ function inferFromCallsign() {
   }
 }
 
-// 复用 QsoEngine 连接池中的 FmoStationControl 能力
+// 复用 QsoEngine 连接池中的 StationControl 能力（FMO / Passport 通用）
 function createStationClient() {
   if (!settings.fmoAddress.value) return null
   const host = normalizeHost(settings.fmoAddress.value)
-  return getFmoStationControl(host, settings.protocol.value)
+  return getFmoStationControl(host, settings.protocol.value, settings.activeSourceType.value)
+}
+
+function isStationSwitchSuccess(result) {
+  return result?.result === 0 || result?.ok === true
+}
+
+async function refreshStationAfterSwitch(result) {
+  const primaryId = speakingStatus.primaryAddressId.value
+  if (!primaryId) return
+  await speakingStatus.getServerInfo(primaryId, true)
+  if (result?.async) {
+    setTimeout(() => {
+      if (speakingStatus.primaryAddressId.value === primaryId) {
+        void speakingStatus.getServerInfo(primaryId, true)
+      }
+    }, 1800)
+  }
 }
 
 async function handleStationPrev() {
@@ -731,11 +750,8 @@ async function handleStationPrev() {
   stationBusy.value = true
   try {
     const result = await client.prevStation()
-    if (result?.result === 0) {
-      const primaryId = speakingStatus.primaryAddressId.value
-      if (primaryId) {
-        await speakingStatus.getServerInfo(primaryId, true)
-      }
+    if (isStationSwitchSuccess(result)) {
+      await refreshStationAfterSwitch(result)
     }
   } catch (err) {
     console.error('切换上一个服务器失败:', err)
@@ -757,11 +773,8 @@ async function handleStationNext() {
   stationBusy.value = true
   try {
     const result = await client.nextStation()
-    if (result?.result === 0) {
-      const primaryId = speakingStatus.primaryAddressId.value
-      if (primaryId) {
-        await speakingStatus.getServerInfo(primaryId, true)
-      }
+    if (isStationSwitchSuccess(result)) {
+      await refreshStationAfterSwitch(result)
     }
   } catch (err) {
     console.error('切换下一个服务器失败:', err)
@@ -794,17 +807,27 @@ async function fetchAllStations() {
   if (!client) return
   stationListLoading.value = true
   try {
-    const [list, pinnedList] = await Promise.all([
-      client.getAllStations(),
-      client.getPinnedStations()
-    ])
+    let mergedList
+    if (settings.activeSourceType.value === 'passport') {
+      // Passport 暂不映射收藏标记，单次拉取即可
+      const list = await client.getAllStations()
+      mergedList = list.map((station) => ({
+        ...station,
+        isPinned: false
+      }))
+    } else {
+      const [list, pinnedList] = await Promise.all([
+        client.getAllStations(),
+        client.getPinnedStations()
+      ])
 
-    // 将收藏信息合并到服务器列表
-    const pinnedUids = new Set(pinnedList.map((s) => s.uid))
-    const mergedList = list.map((station) => ({
-      ...station,
-      isPinned: pinnedUids.has(station.uid)
-    }))
+      // 将收藏信息合并到服务器列表
+      const pinnedUids = new Set(pinnedList.map((s) => s.uid))
+      mergedList = list.map((station) => ({
+        ...station,
+        isPinned: pinnedUids.has(station.uid)
+      }))
+    }
 
     stationList.value = mergedList
     stationListFetchedAt.value = Date.now()
@@ -1012,11 +1035,8 @@ async function handleStationSelect(uid) {
   stationBusy.value = true
   try {
     const result = await client.setCurrentStation(uid)
-    if (result?.result === 0) {
-      const primaryId = speakingStatus.primaryAddressId.value
-      if (primaryId) {
-        await speakingStatus.getServerInfo(primaryId, true)
-      }
+    if (isStationSwitchSuccess(result)) {
+      await refreshStationAfterSwitch(result)
     }
   } catch (err) {
     console.error('设置当前服务器失败:', err)
@@ -1209,9 +1229,9 @@ async function handleBackupLogs() {
   }
 }
 
-// FMO 地址管理
-async function handleAddAddress({ name, host, protocol }) {
-  const result = await settings.addFmoAddress(name, host, protocol)
+// 数据源地址管理（FMO / Passport）
+async function handleAddAddress({ name, host, protocol, sourceType }) {
+  const result = await settings.addFmoAddress(name, host, protocol, sourceType || 'fmo')
   if (!result.success) {
     toast.warning(result.message)
     return
@@ -1230,24 +1250,28 @@ async function handleAddAddress({ name, host, protocol }) {
     speakingStatus.connectEventWs(
       settings.fmoAddress.value,
       settings.protocol.value,
-      settings.activeAddressId.value || 'single'
+      settings.activeAddressId.value || 'single',
+      settings.activeSourceType.value
     )
     speakingStatus.setOnMessageCallback((data) => {
       messageService.handleNewMessageSummary(data)
     })
-    messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
-      console.error('消息服务连接失败:', err)
-    })
+    if (settings.activeCapabilities.value.messaging) {
+      messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
+        console.error('消息服务连接失败:', err)
+      })
+    }
     fmoSync.startAutoSyncTask(getSyncAddresses)
   }
 }
 
-async function handleUpdateAddress({ id, name, host, protocol }) {
+async function handleUpdateAddress({ id, name, host, protocol, sourceType }) {
   const prevAddr = settings.addressList.value.find((a) => a.id === id)
   const prevHost = prevAddr?.host || ''
   const prevProtocol = prevAddr?.protocol || ''
+  const prevSourceType = prevAddr?.sourceType || 'fmo'
 
-  const result = await settings.updateFmoAddress(id, name, host, protocol)
+  const result = await settings.updateFmoAddress(id, name, host, protocol, sourceType)
   if (!result.success) {
     toast.warning(result.message)
     return
@@ -1255,7 +1279,10 @@ async function handleUpdateAddress({ id, name, host, protocol }) {
 
   const updatedAddr = settings.addressList.value.find((a) => a.id === id)
   const endpointChanged =
-    Boolean(updatedAddr) && (updatedAddr.host !== prevHost || updatedAddr.protocol !== prevProtocol)
+    Boolean(updatedAddr) &&
+    (updatedAddr.host !== prevHost ||
+      updatedAddr.protocol !== prevProtocol ||
+      (updatedAddr.sourceType || 'fmo') !== prevSourceType)
   const isActive = id === settings.activeAddressId.value
   const isSelected =
     settings.multiSelectMode.value && settings.selectedAddressIds.value.includes(id)
@@ -1272,9 +1299,11 @@ async function handleUpdateAddress({ id, name, host, protocol }) {
     })
     if (isActive && settings.fmoAddress.value) {
       messageService.disconnect()
-      messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
-        console.error('消息服务连接失败:', err)
-      })
+      if (settings.activeCapabilities.value.messaging) {
+        messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
+          console.error('消息服务连接失败:', err)
+        })
+      }
     }
   }
 }
@@ -1300,14 +1329,20 @@ async function handleDeleteAddress(id) {
       speakingStatus.disconnectAllEventWs()
       const selectedAddresses = settings.addressList.value
         .filter((a) => settings.selectedAddressIds.value.includes(a.id))
-        .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
+        .map((a) => ({
+          id: a.id,
+          host: a.host,
+          protocol: a.protocol,
+          sourceType: a.sourceType || 'fmo'
+        }))
       speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
     } else if (settings.fmoAddress.value) {
       // 单选模式：连接到新的选中地址
       speakingStatus.connectEventWs(
         settings.fmoAddress.value,
         settings.protocol.value,
-        settings.activeAddressId.value || 'single'
+        settings.activeAddressId.value || 'single',
+        settings.activeSourceType.value
       )
     } else {
       // 没有地址了，断开所有连接
@@ -1318,7 +1353,7 @@ async function handleDeleteAddress(id) {
       messageService.handleNewMessageSummary(data)
     })
 
-    if (settings.fmoAddress.value) {
+    if (settings.fmoAddress.value && settings.activeCapabilities.value.messaging) {
       messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
         console.error('消息服务连接失败:', err)
       })
@@ -1347,14 +1382,20 @@ async function handleSelectAddress(id) {
         speakingStatus.disconnectAllEventWs()
         const selectedAddresses = settings.addressList.value
           .filter((a) => settings.selectedAddressIds.value.includes(a.id))
-          .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
+          .map((a) => ({
+            id: a.id,
+            host: a.host,
+            protocol: a.protocol,
+            sourceType: a.sourceType || 'fmo'
+          }))
         speakingStatus.connectMultipleEventWs(selectedAddresses, id)
       } else {
         // 单选模式：使用真实地址 ID，避免重建连接池已有连接
         speakingStatus.connectEventWs(
           settings.fmoAddress.value,
           settings.protocol.value,
-          settings.activeAddressId.value || 'single'
+          settings.activeAddressId.value || 'single',
+          settings.activeSourceType.value
         )
       }
 
@@ -1362,9 +1403,11 @@ async function handleSelectAddress(id) {
         messageService.handleNewMessageSummary(data)
       })
       messageService.disconnect()
-      messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
-        console.error('消息服务连接失败:', err)
-      })
+      if (settings.activeCapabilities.value.messaging) {
+        messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
+          console.error('消息服务连接失败:', err)
+        })
+      }
       // 定时同步不需要重启（因为用的是 getAddresses 函数，自动获取最新地址）
     }
   } else {
@@ -1409,7 +1452,8 @@ async function handleSyncDays(days = 1) {
       settings.fmoAddress.value,
       settings.protocol.value,
       days,
-      settings.activeAddressId.value || undefined
+      settings.activeAddressId.value || undefined,
+      settings.activeSourceType.value
     )
   } catch (err) {
     dataQuery.error.value = t('common.app.syncFailed', { reason: err.message })
@@ -1421,7 +1465,8 @@ async function handleSyncIncremental() {
     await fmoSync.syncIncremental(
       settings.fmoAddress.value,
       settings.protocol.value,
-      settings.activeAddressId.value || undefined
+      settings.activeAddressId.value || undefined,
+      settings.activeSourceType.value
     )
   } catch (err) {
     dataQuery.error.value = t('common.app.syncIncrementalFailed', { reason: err.message })
@@ -1433,7 +1478,8 @@ async function handleSyncFull() {
     await fmoSync.syncFull(
       settings.fmoAddress.value,
       settings.protocol.value,
-      settings.activeAddressId.value || undefined
+      settings.activeAddressId.value || undefined,
+      settings.activeSourceType.value
     )
   } catch (err) {
     dataQuery.error.value = t('common.app.syncFullFailed', { reason: err.message })
@@ -1474,10 +1520,10 @@ async function handleSyncMultiple({ syncType, days }) {
 }
 
 // 多选模式下验证并选中地址
-async function handleValidateAndSelect({ id, host, protocol, onDone }) {
+async function handleValidateAndSelect({ id, host, protocol, sourceType, onDone }) {
   try {
     // 测试连接
-    const isConnected = await settings.validateConnection(host, protocol)
+    const isConnected = await settings.validateConnection(host, protocol, sourceType || 'fmo')
 
     if (isConnected) {
       inferFromCallsign()
@@ -1486,7 +1532,12 @@ async function handleValidateAndSelect({ id, host, protocol, onDone }) {
 
       const selectedAddresses = settings.addressList.value
         .filter((a) => settings.selectedAddressIds.value.includes(a.id) || a.id === id)
-        .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
+        .map((a) => ({
+          id: a.id,
+          host: a.host,
+          protocol: a.protocol,
+          sourceType: a.sourceType || 'fmo'
+        }))
       const activeInSelected = selectedAddresses.some(
         (a) => a.id === settings.activeAddressId.value
       )
@@ -1526,7 +1577,12 @@ async function handleSetMultiSelectMode(value) {
       if (settings.selectedAddressIds.value.length > 0) {
         const selectedAddresses = settings.addressList.value
           .filter((a) => settings.selectedAddressIds.value.includes(a.id))
-          .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
+          .map((a) => ({
+            id: a.id,
+            host: a.host,
+            protocol: a.protocol,
+            sourceType: a.sourceType || 'fmo'
+          }))
         speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
       } else {
         speakingStatus.disconnectAllEventWs()
@@ -1537,7 +1593,8 @@ async function handleSetMultiSelectMode(value) {
         speakingStatus.connectEventWs(
           settings.fmoAddress.value,
           settings.protocol.value,
-          settings.activeAddressId.value || 'single'
+          settings.activeAddressId.value || 'single',
+          settings.activeSourceType.value
         )
       } else {
         speakingStatus.disconnectAllEventWs()
@@ -1637,6 +1694,10 @@ watch(
 
 // 音频控制
 async function handleToggleAudio() {
+  if (!settings.activeCapabilities.value.audioStream) {
+    toast.warning(t('settings.fmo.passportUnsupportedAudio'))
+    return
+  }
   await toggleAudio(settings.fmoAddress.value, settings.protocol.value, settings.audioVolume.value)
   // 同步播放状态到缓存
   settings.setAudioPlaying(isAudioPlaying.value)
@@ -1648,6 +1709,7 @@ async function handleToggleAudio() {
 
 // 恢复音频播放状态（页面加载时调用）
 async function restoreAudioPlayback() {
+  if (!settings.activeCapabilities.value.audioStream) return
   if (settings.audioPlaying.value && settings.fmoAddress.value) {
     await toggleAudio(
       settings.fmoAddress.value,
@@ -1713,7 +1775,12 @@ function getSyncAddresses() {
   if (settings.multiSelectMode.value && settings.selectedAddressIds.value.length > 0) {
     return settings.addressList.value
       .filter((a) => settings.selectedAddressIds.value.includes(a.id))
-      .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
+      .map((a) => ({
+        id: a.id,
+        host: a.host,
+        protocol: a.protocol,
+        sourceType: a.sourceType || 'fmo'
+      }))
   }
   // 单选模式：使用真实地址 ID，与连接池和呼号缓存保持一致
   if (settings.fmoAddress.value) {
@@ -1721,7 +1788,8 @@ function getSyncAddresses() {
       {
         id: settings.activeAddressId.value || 'single',
         host: settings.fmoAddress.value,
-        protocol: settings.protocol.value
+        protocol: settings.protocol.value,
+        sourceType: settings.activeSourceType.value
       }
     ]
   }
@@ -1737,14 +1805,20 @@ function connectEventsWebSocket() {
     // 多选模式：连接所有选中地址的 events
     const selectedAddresses = settings.addressList.value
       .filter((a) => settings.selectedAddressIds.value.includes(a.id))
-      .map((a) => ({ id: a.id, host: a.host, protocol: a.protocol }))
+      .map((a) => ({
+        id: a.id,
+        host: a.host,
+        protocol: a.protocol,
+        sourceType: a.sourceType || 'fmo'
+      }))
     speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
   } else {
     // 单选模式：使用真实地址 ID，直接复用 engine 连接池里的已有客户端
     speakingStatus.connectEventWs(
       settings.fmoAddress.value,
       settings.protocol.value,
-      settings.activeAddressId.value || 'single'
+      settings.activeAddressId.value || 'single',
+      settings.activeSourceType.value
     )
   }
 }
@@ -1897,10 +1971,12 @@ onMounted(async () => {
     speakingStatus.setOnMessageCallback((data) => {
       messageService.handleNewMessageSummary(data)
     })
-    // 按需获取消息列表（短连接，获取后自动断开）- 只连主服务器
-    messageService.getList(settings.fmoAddress.value, settings.protocol.value, 0).catch((err) => {
-      console.error('获取消息列表失败:', err)
-    })
+    // 按需获取消息列表（仅支持消息能力的设备，如 FMO）
+    if (settings.activeCapabilities.value.messaging) {
+      messageService.getList(settings.fmoAddress.value, settings.protocol.value, 0).catch((err) => {
+        console.error('获取消息列表失败:', err)
+      })
+    }
   }
 
   // 定时同步：使用 getAddresses 函数模式

@@ -49,7 +49,7 @@
             :class="{
               active: currentStation && String(currentStation.uid) === String(station.uid)
             }"
-            :disabled="loading || importing"
+            :disabled="loading || importing || station.connectable === false"
             :title="station.name"
             @click="handleStationClick(station)"
           >

@@ -34,6 +34,7 @@ export const misc: MessageSchema['misc'] = {
     settings: 'FMO servers, audio playback and data management',
     themes: 'Upload, switch and manage custom CSS themes',
     sstv: 'Decode images from PD90, PD120 or Robot36 audio',
+    passport: 'Passport device status, stamp album and roll call',
     remoteControl: 'APRS remote device control',
     friendLinks: 'Amateur radio community sites',
     locationReport: 'Periodically report GPS location to FMO',
