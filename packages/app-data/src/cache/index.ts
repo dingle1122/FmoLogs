@@ -8,6 +8,7 @@ export const CACHE_KEYS = {
 export interface StationListCachePayload<T = unknown> {
   list: T[]
   fetchedAt: number | null
+  sourceKey?: string
 }
 
 export interface FriendLinksCachePayload<T = unknown> {
@@ -27,7 +28,8 @@ export class CacheRepository {
       if (!parsed || !Array.isArray(parsed.list)) return null
       return {
         list: parsed.list,
-        fetchedAt: typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : null
+        fetchedAt: typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : null,
+        ...(typeof parsed.sourceKey === 'string' ? { sourceKey: parsed.sourceKey } : {})
       }
     } catch {
       return null

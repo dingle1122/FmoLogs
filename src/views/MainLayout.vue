@@ -474,18 +474,8 @@ async function doPullRefresh() {
 const stationList = ref([])
 const stationListLoading = ref(false)
 const stationListFetchedAt = ref(null)
-
-// 从 @fmologs/app-data 异步恢复缓存的服务器列表
-void getBridge()
-  .appData.cache.getStationListCache()
-  .then((cached) => {
-    if (!cached || stationList.value.length > 0) return
-    stationList.value = cached.list
-    stationListFetchedAt.value = cached.fetchedAt
-  })
-  .catch((e) => {
-    console.error('读取服务器列表缓存失败:', e)
-  })
+const stationListSourceKey = ref('')
+const stationListCacheByKey = new Map()
 const stationImport = ref({ visible: false, status: '', failed: false, error: '' })
 const stationImportCloseSeconds = ref(null)
 let stationImportCloseTimer = null
@@ -788,10 +778,70 @@ async function handleStationNext() {
   }
 }
 
+const currentStationListKey = computed(() => {
+  const host = settings.fmoAddress.value ? normalizeHost(settings.fmoAddress.value) : ''
+  if (!host) return ''
+  return `${settings.activeSourceType.value || 'fmo'}:${host}`
+})
+
+// 从 @fmologs/app-data 异步恢复缓存的服务器列表（仅当与当前设备匹配时使用）
+void getBridge()
+  .appData.cache.getStationListCache()
+  .then((cached) => {
+    if (!cached || stationList.value.length > 0) return
+    const key = currentStationListKey.value
+    if (!key) return
+    const matchesCurrent = cached.sourceKey
+      ? cached.sourceKey === key
+      : settings.activeSourceType.value !== 'passport'
+    if (!matchesCurrent) return
+    stationList.value = cached.list
+    stationListFetchedAt.value = cached.fetchedAt
+    stationListSourceKey.value = key
+    if (cached.fetchedAt) {
+      stationListCacheByKey.set(key, { list: cached.list, fetchedAt: cached.fetchedAt })
+    }
+  })
+  .catch((e) => {
+    console.error('读取服务器列表缓存失败:', e)
+  })
+
+// 切换设备（如 FMO ↔ Passport 或更换地址）时，同步切换或清空服务器列表
+watch(currentStationListKey, (nextKey, prevKey) => {
+  if (nextKey === prevKey) return
+  const cached = nextKey ? stationListCacheByKey.get(nextKey) : null
+  if (cached) {
+    stationList.value = cached.list
+    stationListFetchedAt.value = cached.fetchedAt
+    stationListSourceKey.value = nextKey
+  } else {
+    stationList.value = []
+    stationListFetchedAt.value = null
+    stationListSourceKey.value = ''
+  }
+  if (showStationList.value && nextKey) {
+    const expired =
+      !stationListFetchedAt.value || Date.now() - stationListFetchedAt.value > 60 * 60 * 1000
+    if (expired) {
+      void fetchAllStations()
+    }
+  }
+})
+
 function handleOpenStationList() {
   showStationList.value = true
+  const key = currentStationListKey.value
+  const staleSource = stationListSourceKey.value !== key
   const expired =
-    !stationListFetchedAt.value || Date.now() - stationListFetchedAt.value > 60 * 60 * 1000
+    staleSource ||
+    !stationListFetchedAt.value ||
+    Date.now() - stationListFetchedAt.value > 60 * 60 * 1000
+  if (staleSource) {
+    const cached = key ? stationListCacheByKey.get(key) : null
+    stationList.value = cached?.list || []
+    stationListFetchedAt.value = cached?.fetchedAt || null
+    stationListSourceKey.value = cached ? key : ''
+  }
   if (expired) {
     fetchAllStations()
   }
@@ -805,10 +855,12 @@ async function fetchAllStations() {
   if (stationListLoading.value) return
   const client = createStationClient()
   if (!client) return
+  const requestKey = currentStationListKey.value
+  const requestSourceType = settings.activeSourceType.value
   stationListLoading.value = true
   try {
     let mergedList
-    if (settings.activeSourceType.value === 'passport') {
+    if (requestSourceType === 'passport') {
       // Passport 暂不映射收藏标记，单次拉取即可
       const list = await client.getAllStations()
       mergedList = list.map((station) => ({
@@ -829,13 +881,22 @@ async function fetchAllStations() {
       }))
     }
 
+    const fetchedAt = Date.now()
+    if (requestKey) {
+      stationListCacheByKey.set(requestKey, { list: mergedList, fetchedAt })
+    }
+    // 若请求期间已切换设备，不覆盖新设备的列表
+    if (requestKey !== currentStationListKey.value) return mergedList
+
     stationList.value = mergedList
-    stationListFetchedAt.value = Date.now()
+    stationListFetchedAt.value = fetchedAt
+    stationListSourceKey.value = requestKey
     // 写入 @fmologs/app-data 缓存
     try {
       await getBridge().appData.cache.setStationListCache({
         list: stationList.value,
-        fetchedAt: stationListFetchedAt.value
+        fetchedAt: stationListFetchedAt.value,
+        sourceKey: requestKey
       })
     } catch (e) {
       console.error('保存服务器列表缓存失败:', e)
