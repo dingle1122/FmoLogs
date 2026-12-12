@@ -51,8 +51,7 @@ export interface PassportClientOptions extends PassportHttpClientOptions {
 export const PASSPORT_CAPABILITIES: SourceCapabilities = {
   /** Passport 仅提供按呼号去重的章册汇总（/api/stamps），并非逐条通联 QSO 日志 */
   qsoSync: false,
-  /** 暂不接入全局实时发言事件（点名台按需显式轮询） */
-  realtimeEvents: false,
+  realtimeEvents: true,
   stationControl: true,
   messaging: false,
   audioStream: false,
@@ -145,7 +144,7 @@ export class PassportSourceClient implements ISourceClient {
     )
     this.currentRollIntervalMs = this.rollPollIntervalMs
     this.infoPollIntervalMs = options.infoPollIntervalMs ?? DEFAULT_INFO_POLL_INTERVAL_MS
-    this.autoPoll = options.autoPoll ?? false
+    this.autoPoll = options.autoPoll ?? true
 
     this.http = new PassportHttpClient(this.endpoints, hooks.httpFetch, {
       requestTimeoutMs: options.requestTimeoutMs,

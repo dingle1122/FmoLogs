@@ -10,6 +10,8 @@ export const passport = {
     grid: '网格',
     relay: '当前中继',
     online: '在线 / 峰值',
+    speaking: '正在发言',
+    speakingIdle: '暂无发言',
     disconnected: '获取设备信息失败'
   },
   tabs: {
@@ -33,7 +35,10 @@ export const passport = {
     colLast: '最近时间',
     empty: '暂无章册记录',
     loadFailed: '获取章册失败：{reason}',
-    exportEmpty: '当前没有可导出的章册记录'
+    exportEmpty: '当前没有可导出的章册记录',
+    clearSearch: '清空搜索',
+    loadMore: '加载更多（剩余 {count} 条）',
+    showAll: '显示全部'
   },
   roll: {
     arrivedCount: '已到',
@@ -48,6 +53,9 @@ export const passport = {
     exportCsv: '导出 CSV',
     confirmNewRound: '清空当前 {count} 条记录，开始新一局？',
     confirmClear: '确定要清空当前点名记录吗？',
+    confirmRemoveRow: '确定要删除 {callsign} 的点名记录吗？',
+    manualAddPlaceholder: '手动补录呼号...',
+    manualAddBtn: '补录',
     startedToast: '已开始点名，正在接收实时语音到达记录',
     stoppedToast: '本局已结束，记录已保留，可继续导出 CSV',
     exportEmpty: '当前没有可导出的点名记录',

@@ -688,7 +688,7 @@ async function refreshContactIndicators(callsign = selectedFromCallsign.value) {
 watch(
   () => route.name,
   async (newName, oldName) => {
-    if (newName !== 'dashboard') isDashboardFullscreen.value = false
+    if (newName !== 'dashboard' && newName !== 'passport') isDashboardFullscreen.value = false
     const queryType = routeToQueryType[newName]
     if (queryType && dataQuery.currentQueryType.value !== queryType) {
       dataQuery.currentQueryType.value = queryType

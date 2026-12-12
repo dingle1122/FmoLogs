@@ -1,5 +1,10 @@
 export const dashboard = {
   title: '仪表盘',
+  unsupported: {
+    title: '当前设备暂不支持仪表盘',
+    hint: '仪表盘目前为 FMO 设备专用，当前选中的是 FMO Passport，请前往 Passport 页面查看设备状态与章册记录。',
+    goPassport: '前往 Passport'
+  },
   hero: {
     doubleClickFullscreen: '双击切换全屏',
     currentTime: '当前时间',

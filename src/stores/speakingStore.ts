@@ -513,14 +513,9 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     sourceType: DeviceSourceType = 'fmo'
   ) {
     if (!host) return
-    const resolvedType: DeviceSourceType = sourceType === 'passport' ? 'passport' : 'fmo'
-    // Passport 暂不接入全局实时发言事件：清理已有连接并直接返回
-    if (resolvedType === 'passport') {
-      disconnectAllEventWs()
-      return
-    }
     installListeners()
     const resolvedId = addressId || 'single'
+    const resolvedType: DeviceSourceType = sourceType === 'passport' ? 'passport' : 'fmo'
     const existingCfg = connectionConfigs.get(resolvedId)
     const currentStatus = statusMap.get(resolvedId)
     if (
@@ -605,16 +600,10 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     primaryId: string
   ) {
     if (!addresses || addresses.length === 0) return
-    // Passport 暂不接入全局实时发言事件，仅托管 FMO 设备
-    const fmoAddresses = addresses.filter((a) => a.sourceType !== 'passport')
-    if (fmoAddresses.length === 0) {
-      disconnectAllEventWs()
-      return
-    }
     installListeners()
 
     // 保留仍在列表且端点未变的历史，移除不再需要或端点变更的旧连接状态
-    const nextIds = new Set(fmoAddresses.map((a) => a.id))
+    const nextIds = new Set(addresses.map((a) => a.id))
     for (const oldId of Array.from(connectionConfigs.keys())) {
       if (!nextIds.has(oldId)) {
         connectionConfigs.delete(oldId)
@@ -622,18 +611,17 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
       }
     }
 
-    const resolvedPrimaryId = nextIds.has(primaryId) ? primaryId : fmoAddresses[0]?.id || ''
-    primaryAddressId.value = resolvedPrimaryId
+    primaryAddressId.value = primaryId
     primaryConnected.value = false
 
     if (hasNativeEvents) {
-      pushCachedServerNameIfAny(resolvedPrimaryId)
-      void getPlatform().events.setPrimary(resolvedPrimaryId || '')
+      pushCachedServerNameIfAny(primaryId)
+      void getPlatform().events.setPrimary(primaryId || '')
     }
 
-    for (const addr of fmoAddresses) {
-      const isPrimary = addr.id === resolvedPrimaryId
-      const resolvedType: DeviceSourceType = 'fmo'
+    for (const addr of addresses) {
+      const isPrimary = addr.id === primaryId
+      const resolvedType: DeviceSourceType = addr.sourceType === 'passport' ? 'passport' : 'fmo'
       const prevCfg = connectionConfigs.get(addr.id)
       if (
         prevCfg &&

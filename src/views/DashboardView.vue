@@ -1,763 +1,795 @@
 <template>
   <div class="dashboard-view">
-    <section
-      class="dashboard-hero"
-      :class="{ active: isDisplaySpeakerActive, 'self-speaking': isOwnSpeaking }"
-      :title="t('dashboard.hero.doubleClickFullscreen')"
-      @dblclick="$emit('toggle-dashboard-fullscreen')"
-    >
-      <span
-        v-if="displaySpeaker && heroElements.watermark"
-        class="hero-watermark"
-        aria-hidden="true"
+    <div v-if="isPassportDevice" class="dashboard-unsupported">
+      <svg
+        viewBox="0 0 24 24"
+        width="48"
+        height="48"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
       >
-        {{ displaySpeaker.callsign }}
-        <span class="hero-watermark-count"
-          >x{{ contactCounts.get(displaySpeaker.callsign) || 0 }}</span
-        >
-      </span>
-      <div
-        v-if="displaySpeaker && showSpeakerClock"
-        class="speaker-clock"
-        :aria-label="t('dashboard.hero.currentTime')"
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+      <h3>{{ t('dashboard.unsupported.title') }}</h3>
+      <p>{{ t('dashboard.unsupported.hint') }}</p>
+      <button type="button" class="btn-primary" @click="goPassport">
+        {{ t('dashboard.unsupported.goPassport') }}
+      </button>
+    </div>
+
+    <template v-else>
+      <section
+        class="dashboard-hero"
+        :class="{ active: isDisplaySpeakerActive, 'self-speaking': isOwnSpeaking }"
+        :title="t('dashboard.hero.doubleClickFullscreen')"
+        @dblclick="$emit('toggle-dashboard-fullscreen')"
       >
-        <time v-if="heroElements['local-time']" :datetime="currentLocalIso">{{
-          currentLocalTimeText
-        }}</time>
         <span
-          v-if="heroElements['local-time'] && heroElements['utc-time']"
-          class="speaker-clock-divider"
+          v-if="displaySpeaker && heroElements.watermark"
+          class="hero-watermark"
           aria-hidden="true"
-          >|</span
         >
-        <time v-if="heroElements['utc-time']" :datetime="currentUtcIso">{{
-          currentUtcTimeText
-        }}</time>
-      </div>
-      <div
-        v-if="displaySpeaker"
-        class="hero-content"
-        :class="{
-          'without-clock': !showSpeakerClock,
-          'with-stacked-clock': showStackedSpeakerClock
-        }"
-      >
-        <div class="hero-station">
-          <div v-if="showSpeakerIdentity" class="speaker-title">
-            <div class="speaker-identity">
-              <span
-                v-if="heroElements.callsign"
-                class="speaker-callsign"
-                :class="{ idle: !isDisplaySpeakerActive }"
-              >
-                {{ displaySpeaker.callsign }}
-              </span>
-              <span v-if="heroElements['contact-meta']" class="speaker-contact-meta">
-                <span class="speaker-contact-count"
-                  >x{{ contactCounts.get(displaySpeaker.callsign) || 0 }}</span
-                >
+          {{ displaySpeaker.callsign }}
+          <span class="hero-watermark-count"
+            >x{{ contactCounts.get(displaySpeaker.callsign) || 0 }}</span
+          >
+        </span>
+        <div
+          v-if="displaySpeaker && showSpeakerClock"
+          class="speaker-clock"
+          :aria-label="t('dashboard.hero.currentTime')"
+        >
+          <time v-if="heroElements['local-time']" :datetime="currentLocalIso">{{
+            currentLocalTimeText
+          }}</time>
+          <span
+            v-if="heroElements['local-time'] && heroElements['utc-time']"
+            class="speaker-clock-divider"
+            aria-hidden="true"
+            >|</span
+          >
+          <time v-if="heroElements['utc-time']" :datetime="currentUtcIso">{{
+            currentUtcTimeText
+          }}</time>
+        </div>
+        <div
+          v-if="displaySpeaker"
+          class="hero-content"
+          :class="{
+            'without-clock': !showSpeakerClock,
+            'with-stacked-clock': showStackedSpeakerClock
+          }"
+        >
+          <div class="hero-station">
+            <div v-if="showSpeakerIdentity" class="speaker-title">
+              <div class="speaker-identity">
                 <span
-                  v-if="
-                    displaySpeaker.callsign !== selectedFromCallsign &&
-                    todayContactedCallsigns.has(displaySpeaker.callsign)
-                  "
-                  class="speaker-contact-star"
+                  v-if="heroElements.callsign"
+                  class="speaker-callsign"
+                  :class="{ idle: !isDisplaySpeakerActive }"
                 >
-                  <img src="/img/star_2b50.webp" alt="" />
+                  {{ displaySpeaker.callsign }}
                 </span>
+                <span v-if="heroElements['contact-meta']" class="speaker-contact-meta">
+                  <span class="speaker-contact-count"
+                    >x{{ contactCounts.get(displaySpeaker.callsign) || 0 }}</span
+                  >
+                  <span
+                    v-if="
+                      displaySpeaker.callsign !== selectedFromCallsign &&
+                      todayContactedCallsigns.has(displaySpeaker.callsign)
+                    "
+                    class="speaker-contact-star"
+                  >
+                    <img src="/img/star_2b50.webp" alt="" />
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div v-if="showSpeakerDetails" class="speaker-details">
+              <span
+                v-if="heroElements['server-name'] && displaySpeaker.serverName"
+                class="detail-tag"
+                >{{ displaySpeaker.serverName }}</span
+              >
+              <span v-if="heroElements.grid && displaySpeaker.grid" class="speaker-grid">{{
+                displaySpeaker.grid
+              }}</span>
+              <span v-if="heroElements.address && displaySpeakerAddress">{{
+                displaySpeakerAddress
+              }}</span>
+            </div>
+
+            <div v-if="heroElements.geo" class="metric-block geo-block">
+              <span
+                v-if="displaySpeakerGeoText"
+                class="geo-icon"
+                :style="{ transform: `rotate(${displaySpeakerBearing || 0}deg)` }"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 4 19 20 12 16 5 20 12 4Z" />
+                </svg>
               </span>
+              <strong>{{ displaySpeakerGeoText }}</strong>
             </div>
           </div>
 
-          <div v-if="showSpeakerDetails" class="speaker-details">
-            <span
-              v-if="heroElements['server-name'] && displaySpeaker.serverName"
-              class="detail-tag"
-              >{{ displaySpeaker.serverName }}</span
-            >
-            <span v-if="heroElements.grid && displaySpeaker.grid" class="speaker-grid">{{
-              displaySpeaker.grid
-            }}</span>
-            <span v-if="heroElements.address && displaySpeakerAddress">{{
-              displaySpeakerAddress
-            }}</span>
-          </div>
-
-          <div v-if="heroElements.geo" class="metric-block geo-block">
-            <span
-              v-if="displaySpeakerGeoText"
-              class="geo-icon"
-              :style="{ transform: `rotate(${displaySpeakerBearing || 0}deg)` }"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 4 19 20 12 16 5 20 12 4Z" />
-              </svg>
-            </span>
-            <strong>{{ displaySpeakerGeoText }}</strong>
+          <div v-if="heroElements.duration" class="hero-metrics">
+            <div class="metric-block duration-block">
+              <span
+                class="duration-own-callsign"
+                :class="{ visible: isOwnSpeaking && !isDisplaySpeakerActive }"
+              >
+                {{ heroOwnCallsign }}
+              </span>
+              <span>{{
+                isOwnSpeaking && !isDisplaySpeakerActive
+                  ? t('dashboard.hero.selfSpeaking')
+                  : isDisplaySpeakerActive
+                    ? t('dashboard.hero.durationActive')
+                    : t('dashboard.hero.durationIdle')
+              }}</span>
+              <strong v-if="isDisplaySpeakerActive">
+                {{ speakingDuration }}
+              </strong>
+              <strong v-else-if="isOwnSpeaking" class="self-speaking-duration">
+                {{ ownSpeakingDuration }}
+              </strong>
+              <strong v-else-if="displaySpeaker.endTime" class="idle-duration">
+                {{ formatDurationMmSs(displaySpeaker.endTime - displaySpeaker.startTime) }}
+              </strong>
+            </div>
           </div>
         </div>
 
-        <div v-if="heroElements.duration" class="hero-metrics">
-          <div class="metric-block duration-block">
-            <span
-              class="duration-own-callsign"
-              :class="{ visible: isOwnSpeaking && !isDisplaySpeakerActive }"
-            >
+        <div v-else class="hero-empty">
+          <div>
+            <span class="hero-own-callsign" :class="{ visible: isOwnSpeaking }">
               {{ heroOwnCallsign }}
             </span>
-            <span>{{
-              isOwnSpeaking && !isDisplaySpeakerActive
+            <strong>{{
+              isOwnSpeaking
                 ? t('dashboard.hero.selfSpeaking')
-                : isDisplaySpeakerActive
-                  ? t('dashboard.hero.durationActive')
-                  : t('dashboard.hero.durationIdle')
-            }}</span>
-            <strong v-if="isDisplaySpeakerActive">
-              {{ speakingDuration }}
-            </strong>
-            <strong v-else-if="isOwnSpeaking" class="self-speaking-duration">
-              {{ ownSpeakingDuration }}
-            </strong>
-            <strong v-else-if="displaySpeaker.endTime" class="idle-duration">
-              {{ formatDurationMmSs(displaySpeaker.endTime - displaySpeaker.startTime) }}
-            </strong>
+                : hasAnySpeakingHistory
+                  ? t('dashboard.hero.noRemoteSpeaker')
+                  : t('dashboard.hero.noSpeaker')
+            }}</strong>
+            <span>{{ heroEmptyText }}</span>
           </div>
         </div>
+      </section>
+
+      <div v-if="isEditingLayout" class="hero-elements-editor">
+        <span>{{ t('dashboard.hero.cardTitle') }}</span>
+        <label v-for="item in dashboardHeroElementOptions" :key="item.id">
+          <input
+            type="checkbox"
+            :checked="heroElements[item.id]"
+            @change="settingsStore.setDashboardHeroElementVisible(item.id, $event.target.checked)"
+          />
+          <span>{{ item.label }}</span>
+        </label>
       </div>
 
-      <div v-else class="hero-empty">
-        <div>
-          <span class="hero-own-callsign" :class="{ visible: isOwnSpeaking }">
-            {{ heroOwnCallsign }}
-          </span>
-          <strong>{{
-            isOwnSpeaking
-              ? t('dashboard.hero.selfSpeaking')
-              : hasAnySpeakingHistory
-                ? t('dashboard.hero.noRemoteSpeaker')
-                : t('dashboard.hero.noSpeaker')
-          }}</strong>
-          <span>{{ heroEmptyText }}</span>
-        </div>
-      </div>
-    </section>
+      <template v-for="panel in dashboardLayout" :key="panel.id">
+        <section
+          v-if="panel.visible && panel.id === 'reachability-info'"
+          class="reachability-panel"
+        >
+          <h3>
+            <span>{{ t('dashboard.panels.reachabilityInfo') }}</span>
+            <span v-if="isEditingLayout" class="panel-layout-actions">
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveUp')"
+                :disabled="isFirstDashboardPanel(panel.id)"
+                @click="settingsStore.moveDashboardPanel(panel.id, -1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveDown')"
+                :disabled="isLastDashboardPanel(panel.id)"
+                @click="settingsStore.moveDashboardPanel(panel.id, 1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.hide')"
+                @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 3 21 21" />
+                  <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
+                  <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
+                  <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
+                </svg>
+              </button>
+            </span>
+          </h3>
 
-    <div v-if="isEditingLayout" class="hero-elements-editor">
-      <span>{{ t('dashboard.hero.cardTitle') }}</span>
-      <label v-for="item in dashboardHeroElementOptions" :key="item.id">
-        <input
-          type="checkbox"
-          :checked="heroElements[item.id]"
-          @change="settingsStore.setDashboardHeroElementVisible(item.id, $event.target.checked)"
-        />
-        <span>{{ item.label }}</span>
-      </label>
-    </div>
-
-    <template v-for="panel in dashboardLayout" :key="panel.id">
-      <section v-if="panel.visible && panel.id === 'reachability-info'" class="reachability-panel">
-        <h3>
-          <span>{{ t('dashboard.panels.reachabilityInfo') }}</span>
-          <span v-if="isEditingLayout" class="panel-layout-actions">
-            <button
-              type="button"
-              :title="t('dashboard.actions.moveUp')"
-              :disabled="isFirstDashboardPanel(panel.id)"
-              @click="settingsStore.moveDashboardPanel(panel.id, -1)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
-            </button>
-            <button
-              type="button"
-              :title="t('dashboard.actions.moveDown')"
-              :disabled="isLastDashboardPanel(panel.id)"
-              @click="settingsStore.moveDashboardPanel(panel.id, 1)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-            </button>
-            <button
-              type="button"
-              :title="t('dashboard.actions.hide')"
-              @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 3 21 21" />
-                <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-                <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
-                <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
-              </svg>
-            </button>
-          </span>
-        </h3>
-
-        <div v-if="stationInfoCards.length" class="station-info-strip">
-          <div v-for="item in stationInfoCards" :key="item.id" class="station-info-item">
-            <component
-              :is="item.id === 'station' && !isEditingLayout ? 'button' : 'div'"
-              class="station-info-card"
-              :class="{
-                'station-info-card-action': item.id === 'station' && !isEditingLayout,
-                'station-info-card-editing': isEditingLayout,
-                'station-info-card-active': item.id === 'audio-control' && item.active
-              }"
-              :type="item.id === 'station' && !isEditingLayout ? 'button' : undefined"
-              :title="item.title"
-              :aria-label="`${item.title}：${item.value}`"
-              @click="item.id === 'station' && !isEditingLayout && $emit('open-channel-list')"
-            >
-              <div v-if="isEditingLayout" class="station-card-layout-actions">
-                <button
-                  type="button"
-                  :title="t('dashboard.actions.moveLeft')"
-                  :disabled="isFirstStationInfoCard(item.id)"
-                  @click.stop="settingsStore.moveDashboardStationInfoCard(item.id, -1)"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-                </button>
-                <button
-                  type="button"
-                  :title="t('dashboard.actions.moveRight')"
-                  :disabled="isLastStationInfoCard(item.id)"
-                  @click.stop="settingsStore.moveDashboardStationInfoCard(item.id, 1)"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-                </button>
-                <button
-                  type="button"
-                  :title="t('dashboard.actions.hide')"
-                  @click.stop="settingsStore.setDashboardStationInfoCardVisible(item.id, false)"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M3 3 21 21" />
-                    <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-                    <path
-                      d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1"
-                    />
-                    <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
-                  </svg>
-                </button>
-              </div>
-              <svg
-                v-if="item.icon === 'radio'"
-                class="station-info-watermark"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
+          <div v-if="stationInfoCards.length" class="station-info-strip">
+            <div v-for="item in stationInfoCards" :key="item.id" class="station-info-item">
+              <component
+                :is="item.id === 'station' && !isEditingLayout ? 'button' : 'div'"
+                class="station-info-card"
+                :class="{
+                  'station-info-card-action': item.id === 'station' && !isEditingLayout,
+                  'station-info-card-editing': isEditingLayout,
+                  'station-info-card-active': item.id === 'audio-control' && item.active
+                }"
+                :type="item.id === 'station' && !isEditingLayout ? 'button' : undefined"
+                :title="item.title"
+                :aria-label="`${item.title}：${item.value}`"
+                @click="item.id === 'station' && !isEditingLayout && $emit('open-channel-list')"
               >
-                <path d="m4 7 13-4" />
-                <rect x="3" y="7" width="18" height="14" rx="2" />
-                <circle cx="15.5" cy="14" r="3" />
-                <path d="M7 12h3M7 16h2" />
-              </svg>
-              <svg
-                v-else-if="item.icon === 'frequency'"
-                class="station-info-watermark"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M2 12h3l2-6 4 12 3-9 3 6h5" />
-              </svg>
-              <svg
-                v-else-if="item.icon === 'coordinate'"
-                class="station-info-watermark"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z" />
-                <circle cx="12" cy="10" r="2.5" />
-              </svg>
-              <svg
-                v-else-if="item.icon === 'grid'"
-                class="station-info-watermark"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
-              </svg>
-              <svg
-                v-else-if="item.icon === 'address'"
-                class="station-info-watermark"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20Z" />
-                <path d="M9 4v13.5M15 6.5V20" />
-              </svg>
-              <svg
-                v-else-if="item.icon === 'contacts'"
-                class="station-info-watermark"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-              <svg
-                v-else-if="item.icon === 'audio'"
-                class="station-info-watermark"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M11 5 6 9H3v6h3l5 4z" />
-                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
-              </svg>
-              <svg
-                v-else-if="item.icon === 'screen-mode'"
-                class="station-info-watermark"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <rect x="3" y="4" width="18" height="12" rx="2" />
-                <path d="M8 20h8M12 16v4" />
-              </svg>
-              <svg
-                v-else
-                class="station-info-watermark station-channel-icon"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  d="M20 13H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-6c0-.55-.45-1-1-1zM7 19c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM20 3H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1V4c0-.55-.45-1-1-1zM7 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"
-                />
-              </svg>
-              <div v-if="item.id === 'coordinate'" class="coordinate-content">
-                <div v-for="row in coordinateRows" :key="row.key" class="coordinate-row">
-                  <span>{{ row.integer }}</span>
-                  <i>.</i>
-                  <span>{{ row.fraction }}</span>
-                </div>
-              </div>
-              <div v-else-if="item.id === 'radio-setup'" class="radio-setup-content">
-                <div class="radio-setup-primary">
-                  <span>{{ formatFrequency(radioProfile.freq) }}</span>
-                  <i v-if="radioProfile.freq && radioProfile.height" aria-hidden="true"></i>
-                  <span>{{ formatHeight(radioProfile.height) }}</span>
-                </div>
-                <div v-if="radioProfile.ant" class="radio-setup-antenna">
-                  <span>{{ radioProfile.ant }}</span>
-                </div>
-              </div>
-              <div v-else-if="item.id === 'contact-stats'" class="contact-stats-content">
-                <strong>{{ todayLogs }}/{{ totalLogs }}</strong>
-                <span>{{ t('dashboard.labels.peopleCount', { count: uniqueCallsigns }) }}</span>
-              </div>
-              <div v-else-if="item.id === 'screen-mode'" class="screen-mode-content">
-                <strong>
-                  <span>{{ screenModeText }}</span>
+                <div v-if="isEditingLayout" class="station-card-layout-actions">
                   <button
                     type="button"
-                    :title="t('dashboard.screenMode.refreshTitle')"
-                    :disabled="screenModeLoading || screenModeSetting"
-                    @click="refreshScreenMode"
+                    :title="t('dashboard.actions.moveLeft')"
+                    :disabled="isFirstStationInfoCard(item.id)"
+                    @click.stop="settingsStore.moveDashboardStationInfoCard(item.id, -1)"
                   >
-                    {{ t('dashboard.screenMode.refresh') }}
-                  </button>
-                </strong>
-                <span class="screen-mode-actions">
-                  <button
-                    type="button"
-                    class="screen-mode-toggle"
-                    :disabled="screenModeLoading || screenModeSetting"
-                    @click="toggleScreenMode"
-                  >
-                    {{ screenModeToggleText }}
-                  </button>
-                </span>
-              </div>
-              <div v-else-if="item.id === 'audio-control'" class="audio-control-content">
-                <div class="audio-control-main">
-                  <strong class="audio-control-status">{{ item.value }}</strong>
-                  <button
-                    type="button"
-                    class="audio-control-text"
-                    :class="{ playing: item.status === 'playing' }"
-                    :disabled="item.disabled"
-                    @click="toggleDashboardAudio"
-                  >
-                    {{ item.actionText }}
-                  </button>
-                </div>
-                <div class="audio-volume-row" :aria-label="t('dashboard.audio.currentVolume')">
-                  <span class="audio-volume-label">{{ t('dashboard.audio.volume') }}</span>
-                  <button
-                    type="button"
-                    class="audio-volume-text"
-                    :class="{ playing: item.status === 'playing' }"
-                    :disabled="item.volumeDownDisabled"
-                    :aria-label="t('dashboard.audio.volumeDown')"
-                    @click="adjustDashboardAudioVolume(-5)"
-                  >
-                    -
-                  </button>
-                  <span class="audio-volume-value">{{ item.volumeText }}</span>
-                  <button
-                    type="button"
-                    class="audio-volume-text"
-                    :class="{ playing: item.status === 'playing' }"
-                    :disabled="item.volumeUpDisabled"
-                    :aria-label="t('dashboard.audio.volumeUp')"
-                    @click="adjustDashboardAudioVolume(5)"
-                  >
-                    +
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
                   </button>
                   <button
                     type="button"
-                    class="audio-mute-icon"
-                    :class="{ active: item.muted, playing: item.status === 'playing' }"
-                    :disabled="item.muteDisabled"
-                    :aria-label="item.muteText"
-                    :title="item.muteText"
-                    @click="toggleDashboardAudioMute"
+                    :title="t('dashboard.actions.moveRight')"
+                    :disabled="isLastStationInfoCard(item.id)"
+                    @click.stop="settingsStore.moveDashboardStationInfoCard(item.id, 1)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                  </button>
+                  <button
+                    type="button"
+                    :title="t('dashboard.actions.hide')"
+                    @click.stop="settingsStore.setDashboardStationInfoCardVisible(item.id, false)"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M11 5 6 9H3v6h3l5 4z" />
-                      <path v-if="item.muted" d="M15 9 19 15M19 9l-4 6" />
-                      <path v-else d="M15.5 8.5a5 5 0 0 1 0 7" />
+                      <path d="M3 3 21 21" />
+                      <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
+                      <path
+                        d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1"
+                      />
+                      <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
                     </svg>
                   </button>
                 </div>
-              </div>
-              <span v-else>{{ item.value }}</span>
-            </component>
-          </div>
-        </div>
-
-        <div v-if="isEditingLayout && hiddenStationInfoCards.length" class="hidden-panels">
-          <span>{{ t('dashboard.actions.hiddenCards') }}</span>
-          <button
-            v-for="card in hiddenStationInfoCards"
-            :key="card.id"
-            type="button"
-            @click="settingsStore.setDashboardStationInfoCardVisible(card.id, true)"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-            {{ stationInfoCardLabels[card.id] }}
-          </button>
-        </div>
-
-        <div
-          v-if="!stationInfoCards.length && !(isEditingLayout && hiddenStationInfoCards.length)"
-          class="empty-state"
-        >
-          <div class="empty-state-copy">
-            <strong>{{ t('dashboard.empty.reachabilityTitle') }}</strong>
-            <span>{{ t('dashboard.empty.reachabilityDesc') }}</span>
-          </div>
-        </div>
-      </section>
-
-      <section v-else-if="panel.visible && panel.id === 'recent-speaking'" class="event-strip-wrap">
-        <h3>
-          <span>{{ t('dashboard.panels.recentSpeaking') }}</span>
-          <span v-if="isEditingLayout" class="panel-layout-actions">
-            <button
-              type="button"
-              :title="t('dashboard.actions.moveUp')"
-              :disabled="isFirstDashboardPanel(panel.id)"
-              @click="settingsStore.moveDashboardPanel(panel.id, -1)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
-            </button>
-            <button
-              type="button"
-              :title="t('dashboard.actions.moveDown')"
-              :disabled="isLastDashboardPanel(panel.id)"
-              @click="settingsStore.moveDashboardPanel(panel.id, 1)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-            </button>
-            <button
-              type="button"
-              :title="t('dashboard.actions.hide')"
-              @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 3 21 21" />
-                <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-                <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
-                <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
-              </svg>
-            </button>
-          </span>
-        </h3>
-
-        <div v-if="displayHistoryEvents.length === 0" class="empty-state">
-          <div class="empty-state-copy">
-            <strong>{{ t('dashboard.empty.recentTitle') }}</strong>
-            <span>{{ t('dashboard.empty.recentDesc') }}</span>
-          </div>
-        </div>
-        <div v-else class="event-strip">
-          <div
-            v-for="(event, index) in displayHistoryEvents"
-            :key="index"
-            class="event-chip"
-            :class="{ self: event.callsign === selectedFromCallsign }"
-            @click="
-              event.callsign !== selectedFromCallsign &&
-              $emit('show-callsign-records', event.callsign)
-            "
-          >
-            <span class="event-index-bg" aria-hidden="true">{{ index + 1 }}</span>
-            <div class="event-main">
-              <div class="event-callsign-line">
-                <strong>{{ event.callsign }}</strong>
-                <span
-                  v-if="
-                    event.callsign !== selectedFromCallsign &&
-                    todayContactedCallsigns.has(event.callsign)
-                  "
-                  class="event-contact-star"
+                <svg
+                  v-if="item.icon === 'radio'"
+                  class="station-info-watermark"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
                 >
-                  <img src="/img/star_2b50.webp" alt="" />
-                </span>
-              </div>
-              <span class="event-address">{{ historyAddressMap[event.callsign] || '' }}</span>
-              <span class="event-time">{{ formatEventTime(event.utcTime) }}</span>
+                  <path d="m4 7 13-4" />
+                  <rect x="3" y="7" width="18" height="14" rx="2" />
+                  <circle cx="15.5" cy="14" r="3" />
+                  <path d="M7 12h3M7 16h2" />
+                </svg>
+                <svg
+                  v-else-if="item.icon === 'frequency'"
+                  class="station-info-watermark"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M2 12h3l2-6 4 12 3-9 3 6h5" />
+                </svg>
+                <svg
+                  v-else-if="item.icon === 'coordinate'"
+                  class="station-info-watermark"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z" />
+                  <circle cx="12" cy="10" r="2.5" />
+                </svg>
+                <svg
+                  v-else-if="item.icon === 'grid'"
+                  class="station-info-watermark"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+                </svg>
+                <svg
+                  v-else-if="item.icon === 'address'"
+                  class="station-info-watermark"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20Z" />
+                  <path d="M9 4v13.5M15 6.5V20" />
+                </svg>
+                <svg
+                  v-else-if="item.icon === 'contacts'"
+                  class="station-info-watermark"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+                <svg
+                  v-else-if="item.icon === 'audio'"
+                  class="station-info-watermark"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M11 5 6 9H3v6h3l5 4z" />
+                  <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                  <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
+                </svg>
+                <svg
+                  v-else-if="item.icon === 'screen-mode'"
+                  class="station-info-watermark"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="4" width="18" height="12" rx="2" />
+                  <path d="M8 20h8M12 16v4" />
+                </svg>
+                <svg
+                  v-else
+                  class="station-info-watermark station-channel-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M20 13H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-6c0-.55-.45-1-1-1zM7 19c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM20 3H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1V4c0-.55-.45-1-1-1zM7 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"
+                  />
+                </svg>
+                <div v-if="item.id === 'coordinate'" class="coordinate-content">
+                  <div v-for="row in coordinateRows" :key="row.key" class="coordinate-row">
+                    <span>{{ row.integer }}</span>
+                    <i>.</i>
+                    <span>{{ row.fraction }}</span>
+                  </div>
+                </div>
+                <div v-else-if="item.id === 'radio-setup'" class="radio-setup-content">
+                  <div class="radio-setup-primary">
+                    <span>{{ formatFrequency(radioProfile.freq) }}</span>
+                    <i v-if="radioProfile.freq && radioProfile.height" aria-hidden="true"></i>
+                    <span>{{ formatHeight(radioProfile.height) }}</span>
+                  </div>
+                  <div v-if="radioProfile.ant" class="radio-setup-antenna">
+                    <span>{{ radioProfile.ant }}</span>
+                  </div>
+                </div>
+                <div v-else-if="item.id === 'contact-stats'" class="contact-stats-content">
+                  <strong>{{ todayLogs }}/{{ totalLogs }}</strong>
+                  <span>{{ t('dashboard.labels.peopleCount', { count: uniqueCallsigns }) }}</span>
+                </div>
+                <div v-else-if="item.id === 'screen-mode'" class="screen-mode-content">
+                  <strong>
+                    <span>{{ screenModeText }}</span>
+                    <button
+                      type="button"
+                      :title="t('dashboard.screenMode.refreshTitle')"
+                      :disabled="screenModeLoading || screenModeSetting"
+                      @click="refreshScreenMode"
+                    >
+                      {{ t('dashboard.screenMode.refresh') }}
+                    </button>
+                  </strong>
+                  <span class="screen-mode-actions">
+                    <button
+                      type="button"
+                      class="screen-mode-toggle"
+                      :disabled="screenModeLoading || screenModeSetting"
+                      @click="toggleScreenMode"
+                    >
+                      {{ screenModeToggleText }}
+                    </button>
+                  </span>
+                </div>
+                <div v-else-if="item.id === 'audio-control'" class="audio-control-content">
+                  <div class="audio-control-main">
+                    <strong class="audio-control-status">{{ item.value }}</strong>
+                    <button
+                      type="button"
+                      class="audio-control-text"
+                      :class="{ playing: item.status === 'playing' }"
+                      :disabled="item.disabled"
+                      @click="toggleDashboardAudio"
+                    >
+                      {{ item.actionText }}
+                    </button>
+                  </div>
+                  <div class="audio-volume-row" :aria-label="t('dashboard.audio.currentVolume')">
+                    <span class="audio-volume-label">{{ t('dashboard.audio.volume') }}</span>
+                    <button
+                      type="button"
+                      class="audio-volume-text"
+                      :class="{ playing: item.status === 'playing' }"
+                      :disabled="item.volumeDownDisabled"
+                      :aria-label="t('dashboard.audio.volumeDown')"
+                      @click="adjustDashboardAudioVolume(-5)"
+                    >
+                      -
+                    </button>
+                    <span class="audio-volume-value">{{ item.volumeText }}</span>
+                    <button
+                      type="button"
+                      class="audio-volume-text"
+                      :class="{ playing: item.status === 'playing' }"
+                      :disabled="item.volumeUpDisabled"
+                      :aria-label="t('dashboard.audio.volumeUp')"
+                      @click="adjustDashboardAudioVolume(5)"
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      class="audio-mute-icon"
+                      :class="{ active: item.muted, playing: item.status === 'playing' }"
+                      :disabled="item.muteDisabled"
+                      :aria-label="item.muteText"
+                      :title="item.muteText"
+                      @click="toggleDashboardAudioMute"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M11 5 6 9H3v6h3l5 4z" />
+                        <path v-if="item.muted" d="M15 9 19 15M19 9l-4 6" />
+                        <path v-else d="M15.5 8.5a5 5 0 0 1 0 7" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <span v-else>{{ item.value }}</span>
+              </component>
             </div>
-            <span class="event-count">x{{ contactCounts.get(event.callsign) || 0 }}</span>
           </div>
-        </div>
-      </section>
 
-      <section v-else-if="panel.visible && panel.id === 'speaking-history'" class="history-panel">
-        <h3>
-          <span>{{ t('dashboard.panels.speakingHistory') }}</span>
-          <span v-if="isEditingLayout" class="panel-layout-actions">
+          <div v-if="isEditingLayout && hiddenStationInfoCards.length" class="hidden-panels">
+            <span>{{ t('dashboard.actions.hiddenCards') }}</span>
             <button
+              v-for="card in hiddenStationInfoCards"
+              :key="card.id"
               type="button"
-              :title="t('dashboard.actions.moveUp')"
-              :disabled="isFirstDashboardPanel(panel.id)"
-              @click="settingsStore.moveDashboardPanel(panel.id, -1)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
-            </button>
-            <button
-              type="button"
-              :title="t('dashboard.actions.moveDown')"
-              :disabled="isLastDashboardPanel(panel.id)"
-              @click="settingsStore.moveDashboardPanel(panel.id, 1)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-            </button>
-            <button
-              type="button"
-              :title="t('dashboard.actions.hide')"
-              @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
+              @click="settingsStore.setDashboardStationInfoCardVisible(card.id, true)"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 3 21 21" />
-                <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-                <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
-                <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                <circle cx="12" cy="12" r="3" />
               </svg>
+              {{ stationInfoCardLabels[card.id] }}
             </button>
-          </span>
-        </h3>
+          </div>
 
-        <div class="history-list">
-          <div v-if="displayHistory.length === 0" class="empty-state">
+          <div
+            v-if="!stationInfoCards.length && !(isEditingLayout && hiddenStationInfoCards.length)"
+            class="empty-state"
+          >
             <div class="empty-state-copy">
-              <strong>{{ t('dashboard.empty.historyTitle') }}</strong>
-              <span>{{ t('dashboard.empty.historyDesc') }}</span>
+              <strong>{{ t('dashboard.empty.reachabilityTitle') }}</strong>
+              <span>{{ t('dashboard.empty.reachabilityDesc') }}</span>
             </div>
           </div>
+        </section>
 
-          <div
-            v-for="(record, index) in displayHistory"
-            :key="index"
-            class="history-row"
-            :class="{
-              active: !record.endTime,
-              self: record.callsign === selectedFromCallsign
-            }"
-            @click="
-              record.callsign !== selectedFromCallsign &&
-              $emit('show-callsign-records', record.callsign)
-            "
-          >
-            <span class="history-index-bg" aria-hidden="true">{{ index + 1 }}</span>
-            <div class="history-name">
-              <div class="history-topline">
-                <strong :class="{ on: !record.endTime }">
-                  {{ record.callsign }}
-                </strong>
-                <span class="contact-count">
-                  <span v-if="record.callsign === selectedFromCallsign" class="self-label">{{
-                    t('dashboard.labels.self')
+        <section
+          v-else-if="panel.visible && panel.id === 'recent-speaking'"
+          class="event-strip-wrap"
+        >
+          <h3>
+            <span>{{ t('dashboard.panels.recentSpeaking') }}</span>
+            <span v-if="isEditingLayout" class="panel-layout-actions">
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveUp')"
+                :disabled="isFirstDashboardPanel(panel.id)"
+                @click="settingsStore.moveDashboardPanel(panel.id, -1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveDown')"
+                :disabled="isLastDashboardPanel(panel.id)"
+                @click="settingsStore.moveDashboardPanel(panel.id, 1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.hide')"
+                @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 3 21 21" />
+                  <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
+                  <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
+                  <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
+                </svg>
+              </button>
+            </span>
+          </h3>
+
+          <div v-if="displayHistoryEvents.length === 0" class="empty-state">
+            <div class="empty-state-copy">
+              <strong>{{ t('dashboard.empty.recentTitle') }}</strong>
+              <span>{{ t('dashboard.empty.recentDesc') }}</span>
+            </div>
+          </div>
+          <div v-else class="event-strip">
+            <div
+              v-for="(event, index) in displayHistoryEvents"
+              :key="index"
+              class="event-chip"
+              :class="{ self: event.callsign === selectedFromCallsign }"
+              @click="
+                event.callsign !== selectedFromCallsign &&
+                $emit('show-callsign-records', event.callsign)
+              "
+            >
+              <span class="event-index-bg" aria-hidden="true">{{ index + 1 }}</span>
+              <div class="event-main">
+                <div class="event-callsign-line">
+                  <strong>{{ event.callsign }}</strong>
+                  <span
+                    v-if="
+                      event.callsign !== selectedFromCallsign &&
+                      todayContactedCallsigns.has(event.callsign)
+                    "
+                    class="event-contact-star"
+                  >
+                    <img src="/img/star_2b50.webp" alt="" />
+                  </span>
+                </div>
+                <span class="event-address">{{ historyAddressMap[event.callsign] || '' }}</span>
+                <span class="event-time">{{ formatEventTime(event.utcTime) }}</span>
+              </div>
+              <span class="event-count">x{{ contactCounts.get(event.callsign) || 0 }}</span>
+            </div>
+          </div>
+        </section>
+
+        <section v-else-if="panel.visible && panel.id === 'speaking-history'" class="history-panel">
+          <h3>
+            <span>{{ t('dashboard.panels.speakingHistory') }}</span>
+            <span v-if="isEditingLayout" class="panel-layout-actions">
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveUp')"
+                :disabled="isFirstDashboardPanel(panel.id)"
+                @click="settingsStore.moveDashboardPanel(panel.id, -1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveDown')"
+                :disabled="isLastDashboardPanel(panel.id)"
+                @click="settingsStore.moveDashboardPanel(panel.id, 1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.hide')"
+                @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 3 21 21" />
+                  <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
+                  <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
+                  <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
+                </svg>
+              </button>
+            </span>
+          </h3>
+
+          <div class="history-list">
+            <div v-if="displayHistory.length === 0" class="empty-state">
+              <div class="empty-state-copy">
+                <strong>{{ t('dashboard.empty.historyTitle') }}</strong>
+                <span>{{ t('dashboard.empty.historyDesc') }}</span>
+              </div>
+            </div>
+
+            <div
+              v-for="(record, index) in displayHistory"
+              :key="index"
+              class="history-row"
+              :class="{
+                active: !record.endTime,
+                self: record.callsign === selectedFromCallsign
+              }"
+              @click="
+                record.callsign !== selectedFromCallsign &&
+                $emit('show-callsign-records', record.callsign)
+              "
+            >
+              <span class="history-index-bg" aria-hidden="true">{{ index + 1 }}</span>
+              <div class="history-name">
+                <div class="history-topline">
+                  <strong :class="{ on: !record.endTime }">
+                    {{ record.callsign }}
+                  </strong>
+                  <span class="contact-count">
+                    <span v-if="record.callsign === selectedFromCallsign" class="self-label">{{
+                      t('dashboard.labels.self')
+                    }}</span>
+                    <template v-else>x{{ contactCounts.get(record.callsign) || 0 }}</template>
+                  </span>
+                  <span
+                    v-if="
+                      record.callsign !== selectedFromCallsign &&
+                      todayContactedCallsigns.has(record.callsign)
+                    "
+                    class="history-contact-star"
+                  >
+                    <img class="star-img" src="/img/star_2b50.webp" alt="" />
+                  </span>
+                </div>
+
+                <div class="history-meta">
+                  <span v-if="record.serverName" class="detail-tag">{{ record.serverName }}</span>
+                  <span class="history-address">{{
+                    historyAddressMap[record.callsign] || ''
                   }}</span>
-                  <template v-else>x{{ contactCounts.get(record.callsign) || 0 }}</template>
-                </span>
-                <span
-                  v-if="
-                    record.callsign !== selectedFromCallsign &&
-                    todayContactedCallsigns.has(record.callsign)
-                  "
-                  class="history-contact-star"
-                >
-                  <img class="star-img" src="/img/star_2b50.webp" alt="" />
-                </span>
+                </div>
               </div>
 
-              <div class="history-meta">
-                <span v-if="record.serverName" class="detail-tag">{{ record.serverName }}</span>
-                <span class="history-address">{{ historyAddressMap[record.callsign] || '' }}</span>
+              <div class="history-times">
+                <span class="history-time-summary" :class="{ on: !record.endTime }">
+                  <template v-if="!record.endTime">{{ t('dashboard.labels.speaking') }}</template>
+                  <template v-else>{{ formatTimeAgo(record.endTime) }}</template>
+                  {{ formatDurationMmSs((record.endTime || now) - record.startTime) }}
+                </span>
               </div>
-            </div>
-
-            <div class="history-times">
-              <span class="history-time-summary" :class="{ on: !record.endTime }">
-                <template v-if="!record.endTime">{{ t('dashboard.labels.speaking') }}</template>
-                <template v-else>{{ formatTimeAgo(record.endTime) }}</template>
-                {{ formatDurationMmSs((record.endTime || now) - record.startTime) }}
-              </span>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <section
+          v-else-if="panel.visible && panel.id === 'today-contacts'"
+          class="today-contact-panel"
+        >
+          <h3>
+            <span>{{ t('dashboard.panels.todayContacts') }}</span>
+            <span v-if="isEditingLayout" class="panel-layout-actions">
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveUp')"
+                :disabled="isFirstDashboardPanel(panel.id)"
+                @click="settingsStore.moveDashboardPanel(panel.id, -1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveDown')"
+                :disabled="isLastDashboardPanel(panel.id)"
+                @click="settingsStore.moveDashboardPanel(panel.id, 1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.hide')"
+                @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 3 21 21" />
+                  <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
+                  <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
+                  <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
+                </svg>
+              </button>
+            </span>
+          </h3>
+
+          <div class="contact-list">
+            <div v-if="todayContactRecords.length === 0" class="empty-state">
+              <div class="empty-state-copy">
+                <strong>{{ t('dashboard.empty.todayTitle') }}</strong>
+                <span>{{ t('dashboard.empty.todayDesc') }}</span>
+              </div>
+            </div>
+
+            <div
+              v-for="(record, index) in todayContactRecords"
+              :key="`${record.timestamp}-${record.toCallsign}-${index}`"
+              class="contact-row"
+              @click="$emit('show-callsign-records', record.toCallsign)"
+            >
+              <span class="contact-index-bg" aria-hidden="true">{{ index + 1 }}</span>
+              <div class="contact-name">
+                <div class="contact-topline">
+                  <strong>{{ record.toCallsign }}</strong>
+                  <span class="contact-record-count">
+                    x{{ contactCounts.get(record.toCallsign) || 0 }}
+                  </span>
+                </div>
+
+                <div class="contact-meta">
+                  <span class="contact-service">{{
+                    record.relayName || t('dashboard.labels.unknownService')
+                  }}</span>
+                  <span class="contact-address">{{ getTodayContactAddress(record) }}</span>
+                </div>
+              </div>
+
+              <div class="contact-times">
+                <span class="contact-time-summary">{{ formatContactTime(record.timestamp) }}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </template>
+
+      <div v-if="isEditingLayout && hiddenDashboardPanels.length" class="hidden-panels">
+        <span>{{ t('dashboard.actions.hiddenPanels') }}</span>
+        <button
+          v-for="panel in hiddenDashboardPanels"
+          :key="panel.id"
+          type="button"
+          @click="settingsStore.setDashboardPanelVisible(panel.id, true)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          {{ dashboardPanelLabels[panel.id] }}
+        </button>
+      </div>
 
       <section
-        v-else-if="panel.visible && panel.id === 'today-contacts'"
-        class="today-contact-panel"
+        ref="dashboardLayoutSectionRef"
+        class="dashboard-layout-section"
+        :class="{ editing: isEditingLayout }"
       >
-        <h3>
-          <span>{{ t('dashboard.panels.todayContacts') }}</span>
-          <span v-if="isEditingLayout" class="panel-layout-actions">
+        <div class="dashboard-layout-section-divider" aria-hidden="true"></div>
+
+        <div class="dashboard-layout-drawer">
+          <div class="dashboard-layout-toolbar" :class="{ editing: isEditingLayout }">
             <button
+              v-if="!isEditingLayout"
+              class="dashboard-layout-text-button"
               type="button"
-              :title="t('dashboard.actions.moveUp')"
-              :disabled="isFirstDashboardPanel(panel.id)"
-              @click="settingsStore.moveDashboardPanel(panel.id, -1)"
+              :title="t('dashboard.actions.editLayout')"
+              @click="isEditingLayout = true"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
+              {{ t('dashboard.actions.editLayout') }}
             </button>
-            <button
-              type="button"
-              :title="t('dashboard.actions.moveDown')"
-              :disabled="isLastDashboardPanel(panel.id)"
-              @click="settingsStore.moveDashboardPanel(panel.id, 1)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-            </button>
-            <button
-              type="button"
-              :title="t('dashboard.actions.hide')"
-              @click="settingsStore.setDashboardPanelVisible(panel.id, false)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 3 21 21" />
-                <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-                <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
-                <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
-              </svg>
-            </button>
-          </span>
-        </h3>
-
-        <div class="contact-list">
-          <div v-if="todayContactRecords.length === 0" class="empty-state">
-            <div class="empty-state-copy">
-              <strong>{{ t('dashboard.empty.todayTitle') }}</strong>
-              <span>{{ t('dashboard.empty.todayDesc') }}</span>
-            </div>
-          </div>
-
-          <div
-            v-for="(record, index) in todayContactRecords"
-            :key="`${record.timestamp}-${record.toCallsign}-${index}`"
-            class="contact-row"
-            @click="$emit('show-callsign-records', record.toCallsign)"
-          >
-            <span class="contact-index-bg" aria-hidden="true">{{ index + 1 }}</span>
-            <div class="contact-name">
-              <div class="contact-topline">
-                <strong>{{ record.toCallsign }}</strong>
-                <span class="contact-record-count">
-                  x{{ contactCounts.get(record.toCallsign) || 0 }}
-                </span>
-              </div>
-
-              <div class="contact-meta">
-                <span class="contact-service">{{
-                  record.relayName || t('dashboard.labels.unknownService')
-                }}</span>
-                <span class="contact-address">{{ getTodayContactAddress(record) }}</span>
-              </div>
-            </div>
-
-            <div class="contact-times">
-              <span class="contact-time-summary">{{ formatContactTime(record.timestamp) }}</span>
-            </div>
+            <template v-else>
+              <button
+                class="dashboard-layout-text-button is-primary"
+                type="button"
+                :title="t('dashboard.actions.finishEditTitle')"
+                @click="finishLayoutEditing"
+              >
+                {{ t('dashboard.actions.finishEdit') }}
+              </button>
+              <button
+                class="dashboard-layout-text-button"
+                type="button"
+                :title="t('dashboard.actions.resetDefaultTitle')"
+                @click="resetLayoutAndFinishEditing"
+              >
+                {{ t('dashboard.actions.resetDefault') }}
+              </button>
+            </template>
           </div>
         </div>
       </section>
     </template>
-
-    <div v-if="isEditingLayout && hiddenDashboardPanels.length" class="hidden-panels">
-      <span>{{ t('dashboard.actions.hiddenPanels') }}</span>
-      <button
-        v-for="panel in hiddenDashboardPanels"
-        :key="panel.id"
-        type="button"
-        @click="settingsStore.setDashboardPanelVisible(panel.id, true)"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-          <circle cx="12" cy="12" r="3" />
-        </svg>
-        {{ dashboardPanelLabels[panel.id] }}
-      </button>
-    </div>
-
-    <section
-      ref="dashboardLayoutSectionRef"
-      class="dashboard-layout-section"
-      :class="{ editing: isEditingLayout }"
-    >
-      <div class="dashboard-layout-section-divider" aria-hidden="true"></div>
-
-      <div class="dashboard-layout-drawer">
-        <div class="dashboard-layout-toolbar" :class="{ editing: isEditingLayout }">
-          <button
-            v-if="!isEditingLayout"
-            class="dashboard-layout-text-button"
-            type="button"
-            :title="t('dashboard.actions.editLayout')"
-            @click="isEditingLayout = true"
-          >
-            {{ t('dashboard.actions.editLayout') }}
-          </button>
-          <template v-else>
-            <button
-              class="dashboard-layout-text-button is-primary"
-              type="button"
-              :title="t('dashboard.actions.finishEditTitle')"
-              @click="finishLayoutEditing"
-            >
-              {{ t('dashboard.actions.finishEdit') }}
-            </button>
-            <button
-              class="dashboard-layout-text-button"
-              type="button"
-              :title="t('dashboard.actions.resetDefaultTitle')"
-              @click="resetLayoutAndFinishEditing"
-            >
-              {{ t('dashboard.actions.resetDefault') }}
-            </button>
-          </template>
-        </div>
-      </div>
-    </section>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, inject, reactive, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { t } from '@/i18n'
 import { storeToRefs } from 'pinia'
 import { useSpeakingStatusStore } from '../stores/speakingStore'
@@ -793,9 +825,15 @@ const props = defineProps({
 
 defineEmits(['show-callsign-records', 'open-channel-list', 'toggle-dashboard-fullscreen'])
 
+const router = useRouter()
 const speakingStore = useSpeakingStatusStore()
 const audioStore = useAudioPlayerStore()
 const settingsStore = useSettingsStore()
+const isPassportDevice = computed(() => settingsStore.activeSourceType === 'passport')
+
+function goPassport() {
+  router.push('/passport')
+}
 const isEditingLayout = ref(false)
 const dashboardLayoutSectionRef = ref(null)
 
@@ -1612,6 +1650,31 @@ watch(
   --dashboard-action-bg: var(--bg-card);
   --dashboard-self-speaking-bg: var(--alpha-success-08);
   --dashboard-speaking-shadow: var(--alpha-success-25);
+}
+
+.dashboard-unsupported {
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 2rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.dashboard-unsupported h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--text-primary);
+}
+
+.dashboard-unsupported p {
+  margin: 0;
+  max-width: 380px;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 @supports (color: color-mix(in srgb, red 50%, transparent)) {

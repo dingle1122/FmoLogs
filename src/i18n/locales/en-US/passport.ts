@@ -13,6 +13,8 @@ export const passport: MessageSchema['passport'] = {
     grid: 'Grid',
     relay: 'Current Relay',
     online: 'Online / Peak',
+    speaking: 'Speaking',
+    speakingIdle: 'Idle',
     disconnected: 'Failed to load device info'
   },
   tabs: {
@@ -36,7 +38,10 @@ export const passport: MessageSchema['passport'] = {
     colLast: 'Last Seen',
     empty: 'No stamp records yet',
     loadFailed: 'Failed to load stamps: {reason}',
-    exportEmpty: 'No stamp records to export'
+    exportEmpty: 'No stamp records to export',
+    clearSearch: 'Clear search',
+    loadMore: 'Load more ({count} left)',
+    showAll: 'Show all'
   },
   roll: {
     arrivedCount: 'Arrived',
@@ -51,6 +56,9 @@ export const passport: MessageSchema['passport'] = {
     exportCsv: 'Export CSV',
     confirmNewRound: 'Clear current {count} record(s) and start a new round?',
     confirmClear: 'Clear current roll call records?',
+    confirmRemoveRow: 'Remove {callsign} from roll call?',
+    manualAddPlaceholder: 'Add callsign manually...',
+    manualAddBtn: 'Add',
     startedToast: 'Roll call started, listening for voice arrivals',
     stoppedToast: 'Roll call ended. Records are kept and ready for CSV export.',
     exportEmpty: 'No roll call records to export',

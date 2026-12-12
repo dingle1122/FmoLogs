@@ -1,5 +1,10 @@
 export const dashboard = {
   title: 'Panel',
+  unsupported: {
+    title: 'Panel is unavailable for this device',
+    hint: 'The Panel view is currently for FMO devices only. Please open the Passport page to view your FMO Passport status and stamps.',
+    goPassport: 'Open Passport'
+  },
   hero: {
     doubleClickFullscreen: 'Double-click to toggle fullscreen',
     currentTime: 'Current time',
