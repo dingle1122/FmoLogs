@@ -2280,6 +2280,8 @@ watch(
   padding: 0.9rem 1.1rem;
   border: 1px solid var(--border-secondary);
   background: linear-gradient(135deg, var(--bg-card), var(--bg-table-stripe));
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .dashboard-hero.active {
