@@ -1,7 +1,7 @@
 <template>
-  <div class="passport-view">
+  <div class="dashboard-view">
     <!-- 未配置 Passport 设备 -->
-    <div v-if="passportDevices.length === 0" class="empty-device-state">
+    <div v-if="passportDevices.length === 0" class="dashboard-unsupported">
       <svg
         viewBox="0 0 24 24"
         width="48"
@@ -17,11 +17,13 @@
       </svg>
       <h3>{{ t('passport.noDeviceTitle') }}</h3>
       <p>{{ t('passport.noDeviceHint') }}</p>
-      <button class="btn-primary" @click="goSettings">{{ t('passport.goSettings') }}</button>
+      <button type="button" class="btn-primary" @click="goSettings">
+        {{ t('passport.goSettings') }}
+      </button>
     </div>
 
-    <div v-else class="passport-dashboard">
-      <!-- ===== 1. 仪表盘风格 Hero 发言面板（支持双击全屏） ===== -->
+    <template v-else>
+      <!-- ===== 1. Hero 发言面板（与仪表盘一致，支持双击全屏） ===== -->
       <section
         class="dashboard-hero"
         :class="{ active: isSpeakerActive }"
@@ -34,9 +36,7 @@
           aria-hidden="true"
         >
           {{ displaySpeaker.call }}
-          <span v-if="displaySpeakerStampCount > 0" class="hero-watermark-count"
-            >x{{ displaySpeakerStampCount }}</span
-          >
+          <span class="hero-watermark-count">x{{ displaySpeakerStampCount }}</span>
         </span>
 
         <div
@@ -55,7 +55,7 @@
               {{ dev.name }}
             </option>
           </select>
-          <span v-if="showHeroClock" class="clock-text">
+          <template v-if="showHeroClock">
             <time v-if="heroElements['local-time']" :datetime="currentLocalIso">{{
               currentLocalTimeText
             }}</time>
@@ -68,7 +68,7 @@
             <time v-if="heroElements['utc-time']" :datetime="currentUtcIso">{{
               currentUtcTimeText
             }}</time>
-          </span>
+          </template>
         </div>
 
         <div
@@ -76,7 +76,8 @@
           class="hero-content"
           :class="{
             'without-clock': !showHeroClock && passportDevices.length <= 1,
-            'with-stacked-clock': showStackedSpeakerClock
+            'with-stacked-clock': showStackedSpeakerClock,
+            'with-device-select': passportDevices.length > 1
           }"
         >
           <div class="hero-station">
@@ -85,22 +86,19 @@
                 <span class="speaker-callsign" :class="{ idle: !isSpeakerActive }">
                   {{ displaySpeaker.call }}
                 </span>
-                <span v-if="displaySpeakerStampCount > 0" class="speaker-contact-count">
-                  x{{ displaySpeakerStampCount }}
+                <span class="speaker-contact-meta">
+                  <span class="speaker-contact-count">x{{ displaySpeakerStampCount }}</span>
                 </span>
               </div>
             </div>
+
             <div v-if="heroElements.details" class="speaker-details">
               <span v-if="displaySpeaker.relay || deviceInfo?.relay" class="detail-tag">{{
                 displaySpeaker.relay || deviceInfo?.relay
               }}</span>
-              <span v-if="displaySpeaker.qth" class="detail-text">{{ displaySpeaker.qth }}</span>
-              <span v-if="displaySpeaker.freq" class="detail-text mono"
-                >{{ displaySpeaker.freq }} MHz</span
-              >
-              <span v-if="displaySpeaker.device" class="detail-text">{{
-                displaySpeaker.device
-              }}</span>
+              <span v-if="displaySpeaker.qth">{{ displaySpeaker.qth }}</span>
+              <span v-if="displaySpeaker.device">{{ displaySpeaker.device }}</span>
+              <span v-if="displaySpeaker.freq">{{ displaySpeaker.freq }} MHz</span>
             </div>
           </div>
 
@@ -118,7 +116,14 @@
           </div>
         </div>
 
-        <div v-else class="hero-empty">
+        <div
+          v-else
+          class="hero-empty"
+          :class="{
+            'with-clock': showHeroClock || passportDevices.length > 1,
+            'with-stacked-clock': showStackedSpeakerClock
+          }"
+        >
           <div>
             <strong>{{ t('dashboard.hero.noSpeaker') }}</strong>
             <span>{{ deviceInfo?.relay || t('passport.info.speakingIdle') }}</span>
@@ -138,18 +143,13 @@
         </label>
       </div>
 
-      <!-- ===== 可排序/可隐藏的模块列表 ===== -->
+      <!-- ===== 可排序/可隐藏的模块列表（完全对齐仪表盘结构与边框风格） ===== -->
       <template v-for="panel in passportLayout" :key="panel.id">
-        <!-- ===== 2. 简化为两张无标题信息卡：当前中继信息 + 本机信息 ===== -->
-        <section
-          v-if="panel.visible && panel.id === 'info-cards'"
-          class="dashboard-section info-cards-panel"
-        >
-          <div v-if="isEditingLayout" class="section-header">
-            <h3 class="section-title">
-              <span>{{ panelLabels['info-cards'] }}</span>
-            </h3>
-            <span class="panel-layout-actions">
+        <!-- ===== 2. 通联可达信息 ===== -->
+        <section v-if="panel.visible && panel.id === 'info-cards'" class="reachability-panel">
+          <h3>
+            <span>{{ panelLabels['info-cards'] }}</span>
+            <span v-if="isEditingLayout" class="panel-layout-actions">
               <button
                 type="button"
                 :title="t('dashboard.actions.moveUp')"
@@ -179,108 +179,133 @@
                 </svg>
               </button>
             </span>
-          </div>
+          </h3>
 
           <div class="station-info-strip">
-            <!-- 卡片 1：当前中继信息（点击切换信道，纯数字展示在线/峰值） -->
-            <button
-              type="button"
-              class="station-info-card station-info-card-action"
-              :disabled="!deviceInfo || relaySwitching"
-              @click="openRelayModal"
-            >
-              <div class="info-card-content">
-                <strong class="info-card-main">
-                  <span>{{ deviceInfo?.relay || '--' }}</span>
-                  <span class="relay-arrow">▼</span>
-                </strong>
-                <span class="info-card-sub mono">
-                  {{ deviceInfo ? `${deviceInfo.online} / ${deviceInfo.peak}` : '--' }}
-                </span>
-              </div>
-              <svg class="station-info-watermark" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="2.5" />
-                <path d="M8.5 8.5a5 5 0 0 0 0 7" />
-                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                <path d="M5.5 5.5a9.2 9.2 0 0 0 0 13" />
-                <path d="M18.5 5.5a9.2 9.2 0 0 1 0 13" />
-              </svg>
-            </button>
-
-            <!-- 卡片 2：本机信息（呼号 + 网格与解析地址分行显示） -->
-            <div class="station-info-card">
-              <div class="info-card-content">
-                <div class="info-main-row">
-                  <strong class="info-card-main info-card-callsign">{{
-                    deviceInfo?.call || '--'
-                  }}</strong>
-                  <button
-                    type="button"
-                    class="info-inline-action"
-                    :disabled="infoLoading"
-                    @click="refreshDeviceInfo(true)"
-                  >
-                    {{ infoLoading ? t('common.status.refreshing') : t('passport.refreshInfo') }}
-                  </button>
+            <!-- 卡片 1：当前中继（点击切换信道） -->
+            <div class="station-info-item">
+              <button
+                type="button"
+                class="station-info-card station-info-card-action"
+                :title="t('passport.info.relay')"
+                :disabled="!deviceInfo || relaySwitching"
+                @click="openRelayModal"
+              >
+                <svg
+                  class="station-info-watermark station-channel-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M20 13H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-6c0-.55-.45-1-1-1zM7 19c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM20 3H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1V4c0-.55-.45-1-1-1zM7 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"
+                  />
+                </svg>
+                <div class="station-card-stack">
+                  <strong class="station-card-title">
+                    <span>{{ deviceInfo?.relay || '--' }}</span>
+                  </strong>
+                  <span class="station-card-sub">
+                    {{ deviceInfo ? `${deviceInfo.online} / ${deviceInfo.peak}` : '--' }}
+                  </span>
                 </div>
-                <span class="info-card-sub mono">{{ deviceInfo?.grid || '--' }}</span>
-                <span v-if="resolvedGridAddress" class="info-card-sub info-card-addr">{{
-                  resolvedGridAddress
-                }}</span>
+              </button>
+            </div>
+
+            <!-- 卡片 2：本机呼号与状态刷新 -->
+            <div class="station-info-item">
+              <div class="station-info-card" :title="t('passport.info.callsign')">
+                <svg class="station-info-watermark" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m4 7 13-4" />
+                  <rect x="3" y="7" width="18" height="14" rx="2" />
+                  <circle cx="15.5" cy="14" r="3" />
+                  <path d="M7 12h3M7 16h2" />
+                </svg>
+                <div class="screen-mode-content">
+                  <strong>
+                    <span>{{ deviceInfo?.call || '--' }}</span>
+                    <button type="button" :disabled="infoLoading" @click="refreshDeviceInfo(true)">
+                      {{ infoLoading ? t('common.status.refreshing') : t('passport.refreshInfo') }}
+                    </button>
+                  </strong>
+                  <span class="station-card-sub">{{ t('passport.info.callsign') }}</span>
+                </div>
               </div>
-              <svg class="station-info-watermark" viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="4" y="2" width="16" height="20" rx="2" />
-                <circle cx="12" cy="10" r="3" />
-                <line x1="8" y1="17" x2="16" y2="17" />
-              </svg>
+            </div>
+
+            <!-- 卡片 3：本机网格 -->
+            <div v-if="deviceInfo?.grid" class="station-info-item">
+              <div class="station-info-card" :title="t('passport.info.grid')">
+                <svg class="station-info-watermark" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+                </svg>
+                <span>{{ deviceInfo.grid }}</span>
+              </div>
+            </div>
+
+            <!-- 卡片 4：网格解析地址 -->
+            <div v-if="resolvedGridAddress" class="station-info-item">
+              <div class="station-info-card" :title="resolvedGridAddress">
+                <svg class="station-info-watermark" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20Z" />
+                  <path d="M9 4v13.5M15 6.5V20" />
+                </svg>
+                <span>{{ resolvedGridAddress }}</span>
+              </div>
+            </div>
+
+            <!-- 卡片 5：章册统计 -->
+            <div class="station-info-item">
+              <div class="station-info-card" :title="t('passport.tabs.stamps')">
+                <svg class="station-info-watermark" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+                <div class="contact-stats-content">
+                  <strong>{{ stamps.length }}/{{ totalAllStampHits }}</strong>
+                  <span>{{ t('passport.tabs.stamps') }}</span>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- ===== 2.5 发言历史（与 FMO 一致，本地持久化 1 小时） ===== -->
-        <section
-          v-else-if="panel.visible && panel.id === 'speaking-history'"
-          class="dashboard-section history-panel"
-        >
-          <div class="section-header">
-            <h3 class="section-title">
-              <span>{{ t('dashboard.panels.speakingHistory') }}</span>
-            </h3>
-            <div v-if="isEditingLayout" class="section-actions">
-              <span class="panel-layout-actions">
-                <button
-                  type="button"
-                  :title="t('dashboard.actions.moveUp')"
-                  :disabled="isFirstPanel(panel.id)"
-                  @click="movePanel(panel.id, -1)"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
-                </button>
-                <button
-                  type="button"
-                  :title="t('dashboard.actions.moveDown')"
-                  :disabled="isLastPanel(panel.id)"
-                  @click="movePanel(panel.id, 1)"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-                </button>
-                <button
-                  type="button"
-                  :title="t('dashboard.actions.hide')"
-                  @click="setPanelVisible(panel.id, false)"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M3 3 21 21" />
-                    <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-                    <path
-                      d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1"
-                    />
-                    <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
-                  </svg>
-                </button>
-              </span>
-            </div>
-          </div>
+        <!-- ===== 3. 发言历史（与仪表盘完全一致） ===== -->
+        <section v-else-if="panel.visible && panel.id === 'speaking-history'" class="history-panel">
+          <h3>
+            <span>{{ t('dashboard.panels.speakingHistory') }}</span>
+            <span v-if="isEditingLayout" class="panel-layout-actions">
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveUp')"
+                :disabled="isFirstPanel(panel.id)"
+                @click="movePanel(panel.id, -1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.moveDown')"
+                :disabled="isLastPanel(panel.id)"
+                @click="movePanel(panel.id, 1)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <button
+                type="button"
+                :title="t('dashboard.actions.hide')"
+                @click="setPanelVisible(panel.id, false)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 3 21 21" />
+                  <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
+                  <path d="M9.4 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.1 3.1" />
+                  <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4" />
+                </svg>
+              </button>
+            </span>
+          </h3>
 
           <div class="history-list">
             <div v-if="speakingHistory.length === 0" class="empty-state">
@@ -296,8 +321,7 @@
               class="history-row"
               :class="{
                 active: record.endTime === null,
-                self: isOwnCallsign(record.call),
-                clickable: !isOwnCallsign(record.call)
+                self: isOwnCallsign(record.call)
               }"
               @click="!isOwnCallsign(record.call) && jumpToStamp(record.call)"
             >
@@ -309,18 +333,16 @@
                     <span v-if="isOwnCallsign(record.call)" class="self-label">{{
                       t('dashboard.labels.self')
                     }}</span>
-                    <template v-else-if="stampHitCountMap.has(record.call)">
-                      x{{ stampHitCountMap.get(record.call) }}
-                    </template>
+                    <template v-else>x{{ stampHitCountMap.get(record.call) || 0 }}</template>
                   </span>
                 </div>
 
                 <div class="history-meta">
                   <span v-if="record.relay" class="detail-tag">{{ record.relay }}</span>
                   <span class="history-address">{{
-                    [record.qth, record.freq ? `${record.freq} MHz` : '', record.device]
+                    [record.qth, record.device, record.freq ? `${record.freq} MHz` : '']
                       .filter(Boolean)
-                      .join(' · ')
+                      .join(' ')
                   }}</span>
                 </div>
               </div>
@@ -340,22 +362,23 @@
           </div>
         </section>
 
-        <!-- ===== 3. 大模块一：章册记录（参考仪表盘今日通联记录样式，搜索/排序独立在网格外） ===== -->
+        <!-- ===== 4. 章册记录（对齐仪表盘今日通联记录面板样式） ===== -->
         <section
           v-else-if="panel.visible && panel.id === 'stamps'"
           ref="stampsSectionRef"
-          class="dashboard-section stamps-section"
+          class="today-contact-panel"
         >
-          <div class="section-header">
-            <h3 class="section-title">
+          <h3>
+            <span class="panel-heading-main">
               <span>{{ t('passport.tabs.stamps') }}</span>
-              <span v-if="stamps.length > 0" class="section-count mono">
+              <span v-if="stamps.length > 0" class="panel-heading-count">
                 {{ filteredStamps.length }} / {{ totalAllStampHits }}
               </span>
-            </h3>
-            <div class="section-actions">
+            </span>
+            <span class="panel-header-right">
               <button
-                class="btn-secondary btn-sm"
+                type="button"
+                class="panel-action-btn"
                 :disabled="stampsLoading"
                 @click="loadStamps(true)"
               >
@@ -371,7 +394,8 @@
                 }}
               </button>
               <button
-                class="btn-secondary btn-sm"
+                type="button"
+                class="panel-action-btn"
                 :disabled="filteredStamps.length === 0"
                 @click="exportStampsCsv"
               >
@@ -409,16 +433,15 @@
                   </svg>
                 </button>
               </span>
-            </div>
-          </div>
+            </span>
+          </h3>
 
-          <!-- 独立搜索与排序栏（不与下方记录挤在同一个框里） -->
           <div class="stamps-filter-bar">
             <div class="search-box">
               <input
                 v-model="stampSearch"
                 type="text"
-                class="search-input"
+                class="panel-input search-input"
                 :placeholder="t('passport.stamps.searchPlaceholder')"
               />
               <button
@@ -432,14 +455,13 @@
                 &times;
               </button>
             </div>
-            <select v-model="stampSort" class="sort-select">
+            <select v-model="stampSort" class="panel-select">
               <option value="last">{{ t('passport.stamps.sortLast') }}</option>
               <option value="count">{{ t('passport.stamps.sortCount') }}</option>
               <option value="first">{{ t('passport.stamps.sortFirst') }}</option>
             </select>
           </div>
 
-          <!-- 参考仪表盘今日通联记录的卡片网格（不限日期，大数据量分批渲染） -->
           <div class="contact-list">
             <div v-if="stampsLoading && filteredStamps.length === 0" class="empty-state">
               <div class="empty-state-copy">
@@ -479,22 +501,19 @@
           </div>
 
           <div v-if="remainingStampsCount > 0" class="stamps-more-bar">
-            <button type="button" class="btn-secondary btn-sm" @click="loadMoreStamps">
+            <button type="button" class="panel-action-btn" @click="loadMoreStamps">
               {{ t('passport.stamps.loadMore', { count: remainingStampsCount }) }}
             </button>
-            <button type="button" class="btn-secondary btn-sm" @click="showAllStamps">
+            <button type="button" class="panel-action-btn" @click="showAllStamps">
               {{ t('passport.stamps.showAll') }}
             </button>
           </div>
         </section>
 
-        <!-- ===== 4. 大模块二：点名台 ===== -->
-        <section
-          v-else-if="panel.visible && panel.id === 'roll'"
-          class="dashboard-section roll-section"
-        >
-          <div class="section-header">
-            <h3 class="section-title">
+        <!-- ===== 5. 点名台（对齐仪表盘透明面板与轻量卡片风格） ===== -->
+        <section v-else-if="panel.visible && panel.id === 'roll'" class="roll-panel">
+          <h3>
+            <span class="panel-heading-main">
               <span>{{ t('passport.tabs.roll') }}</span>
               <span
                 class="roll-status-pill"
@@ -508,16 +527,19 @@
                       : t('passport.roll.statusIdle')
                 }}
               </span>
-            </h3>
-            <div class="section-actions">
+            </span>
+            <span class="panel-header-right">
               <button
-                :class="rollStarted ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'"
+                type="button"
+                class="panel-action-btn"
+                :class="{ 'is-primary': !rollStarted }"
                 @click="toggleRoll"
               >
                 {{ rollStarted ? t('passport.roll.stop') : t('passport.roll.start') }}
               </button>
               <button
-                class="btn-secondary btn-sm"
+                type="button"
+                class="panel-action-btn"
                 :disabled="rollRows.length === 0"
                 @click="exportRollCsv"
               >
@@ -525,7 +547,8 @@
               </button>
               <button
                 v-if="rollRows.length > 0 && !rollStarted"
-                class="btn-text-danger btn-sm"
+                type="button"
+                class="panel-action-btn is-danger"
                 @click="clearRollRows"
               >
                 {{ t('passport.roll.clear') }}
@@ -562,8 +585,8 @@
                   </svg>
                 </button>
               </span>
-            </div>
-          </div>
+            </span>
+          </h3>
 
           <div class="roll-meta-bar">
             <div class="roll-stat">
@@ -581,84 +604,117 @@
               <input
                 v-model="manualRollCall"
                 type="text"
-                class="roll-manual-input"
+                class="panel-input roll-manual-input"
                 :placeholder="t('passport.roll.manualAddPlaceholder')"
               />
-              <button type="submit" class="btn-secondary btn-sm" :disabled="!manualRollCall.trim()">
+              <button type="submit" class="panel-action-btn" :disabled="!manualRollCall.trim()">
                 {{ t('passport.roll.manualAddBtn') }}
               </button>
             </form>
             <span class="inline-tip">{{ t('passport.roll.inlineEditTip') }}</span>
           </div>
 
-          <div v-if="rollRows.length > 0">
-            <!-- 桌面端表格 -->
-            <div class="table-wrap desktop-only">
-              <table class="data-table roll-table">
-                <colgroup>
-                  <col class="col-w-idx" />
-                  <col class="col-w-call" />
-                  <col class="col-w-first" />
-                  <col class="col-w-freq" />
-                  <col class="col-w-device" />
-                  <col class="col-w-qth" />
-                  <col class="col-w-ant" />
-                  <col class="col-w-cnt" />
-                  <col class="col-w-act" />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th class="col-num">{{ t('passport.roll.colIndex') }}</th>
-                    <th>{{ t('passport.roll.colCallsign') }}</th>
-                    <th>{{ t('passport.roll.colFirst') }}</th>
-                    <th>{{ t('passport.roll.colFreq') }}</th>
-                    <th>{{ t('passport.roll.colDevice') }}</th>
-                    <th>{{ t('passport.roll.colQth') }}</th>
-                    <th>{{ t('passport.roll.colAntenna') }}</th>
-                    <th class="col-num">{{ t('passport.roll.colCount') }}</th>
-                    <th class="col-num"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(row, idx) in rollRows" :key="row.call" :class="{ hot: row.hot }">
-                    <td class="col-num dim">{{ idx + 1 }}</td>
-                    <td class="callsign-cell">{{ row.call }}</td>
-                    <td class="mono dim">{{ formatWallTime(row.first) }}</td>
-                    <td
-                      v-for="field in editableFields"
-                      :key="field"
-                      class="editable-cell"
-                      :class="{
-                        mono: field === 'f',
-                        'is-editing':
-                          editingCell && editingCell.idx === idx && editingCell.field === field
-                      }"
-                      :title="row[field] || t('passport.roll.editHint')"
-                      @click="startCellEdit(idx, field)"
-                    >
-                      <span
-                        class="cell-text"
+          <div class="roll-body">
+            <template v-if="rollRows.length > 0">
+              <!-- 桌面端表格 -->
+              <div class="table-wrap desktop-only">
+                <table class="data-table roll-table">
+                  <colgroup>
+                    <col class="col-w-idx" />
+                    <col class="col-w-call" />
+                    <col class="col-w-first" />
+                    <col class="col-w-freq" />
+                    <col class="col-w-device" />
+                    <col class="col-w-qth" />
+                    <col class="col-w-ant" />
+                    <col class="col-w-cnt" />
+                    <col class="col-w-act" />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th class="col-num">{{ t('passport.roll.colIndex') }}</th>
+                      <th>{{ t('passport.roll.colCallsign') }}</th>
+                      <th>{{ t('passport.roll.colFirst') }}</th>
+                      <th>{{ t('passport.roll.colFreq') }}</th>
+                      <th>{{ t('passport.roll.colDevice') }}</th>
+                      <th>{{ t('passport.roll.colQth') }}</th>
+                      <th>{{ t('passport.roll.colAntenna') }}</th>
+                      <th class="col-num">{{ t('passport.roll.colCount') }}</th>
+                      <th class="col-num"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(row, idx) in rollRows" :key="row.call" :class="{ hot: row.hot }">
+                      <td class="col-num dim">{{ idx + 1 }}</td>
+                      <td class="callsign-cell">{{ row.call }}</td>
+                      <td class="mono dim">{{ formatWallTime(row.first) }}</td>
+                      <td
+                        v-for="field in editableFields"
+                        :key="field"
+                        class="editable-cell"
                         :class="{
-                          'cell-ph': !row[field],
-                          'is-hidden':
+                          mono: field === 'f',
+                          'is-editing':
                             editingCell && editingCell.idx === idx && editingCell.field === field
                         }"
-                        >{{ row[field] || '--' }}</span
+                        :title="row[field] || t('passport.roll.editHint')"
+                        @click="startCellEdit(idx, field)"
                       >
-                      <input
-                        v-if="editingCell && editingCell.idx === idx && editingCell.field === field"
-                        ref="cellInputRef"
-                        v-model="editingValue"
-                        type="text"
-                        class="cell-input cell-input-overlay"
-                        :placeholder="fieldPlaceholder(field)"
-                        @keydown="handleCellKeydown"
-                        @blur="commitCellEdit(true)"
-                        @click.stop
-                      />
-                    </td>
-                    <td class="col-num mono">{{ row.n }}</td>
-                    <td class="col-num">
+                        <span
+                          class="cell-text"
+                          :class="{
+                            'cell-ph': !row[field],
+                            'is-hidden':
+                              editingCell && editingCell.idx === idx && editingCell.field === field
+                          }"
+                          >{{ row[field] || '--' }}</span
+                        >
+                        <input
+                          v-if="
+                            editingCell && editingCell.idx === idx && editingCell.field === field
+                          "
+                          ref="cellInputRef"
+                          v-model="editingValue"
+                          type="text"
+                          class="cell-input cell-input-overlay"
+                          :placeholder="fieldPlaceholder(field)"
+                          @keydown="handleCellKeydown"
+                          @blur="commitCellEdit(true)"
+                          @click.stop
+                        />
+                      </td>
+                      <td class="col-num mono">{{ row.n }}</td>
+                      <td class="col-num">
+                        <button
+                          type="button"
+                          class="row-del-btn"
+                          :title="t('settings.fmo.delete')"
+                          @click="removeRollRow(idx)"
+                        >
+                          &times;
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- 移动端卡片列表 -->
+              <div class="mobile-cards">
+                <div
+                  v-for="(row, idx) in rollRows"
+                  :key="row.call"
+                  class="m-card"
+                  :class="{ hot: row.hot }"
+                >
+                  <div class="m-card-head">
+                    <div class="m-card-title">
+                      <span class="dim mono">#{{ idx + 1 }}</span>
+                      <span class="callsign-cell">{{ row.call }}</span>
+                      <span class="dim mono m-time">{{ formatWallTime(row.first) }}</span>
+                    </div>
+                    <div class="m-card-right">
+                      <span class="dim mono">x{{ row.n }}</span>
                       <button
                         type="button"
                         class="row-del-btn"
@@ -667,80 +723,53 @@
                       >
                         &times;
                       </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- 移动端卡片列表 -->
-            <div class="mobile-cards">
-              <div
-                v-for="(row, idx) in rollRows"
-                :key="row.call"
-                class="m-card"
-                :class="{ hot: row.hot }"
-              >
-                <div class="m-card-head">
-                  <div class="m-card-title">
-                    <span class="dim mono">#{{ idx + 1 }}</span>
-                    <span class="callsign-cell">{{ row.call }}</span>
-                    <span class="dim mono m-time">{{ formatWallTime(row.first) }}</span>
+                    </div>
                   </div>
-                  <div class="m-card-right">
-                    <span class="dim mono">x{{ row.n }}</span>
-                    <button
-                      type="button"
-                      class="row-del-btn"
-                      :title="t('settings.fmo.delete')"
-                      @click="removeRollRow(idx)"
+                  <div class="m-roll-grid">
+                    <div
+                      v-for="field in editableFields"
+                      :key="field"
+                      class="m-roll-field"
+                      @click="startCellEdit(idx, field)"
                     >
-                      &times;
-                    </button>
-                  </div>
-                </div>
-                <div class="m-roll-grid">
-                  <div
-                    v-for="field in editableFields"
-                    :key="field"
-                    class="m-roll-field"
-                    @click="startCellEdit(idx, field)"
-                  >
-                    <span class="m-lbl">{{ fieldLabel(field) }}</span>
-                    <div class="m-roll-val">
-                      <input
-                        v-if="editingCell && editingCell.idx === idx && editingCell.field === field"
-                        ref="cellInputRef"
-                        v-model="editingValue"
-                        type="text"
-                        class="cell-input m-cell-input"
-                        :placeholder="fieldPlaceholder(field)"
-                        @keydown="handleCellKeydown"
-                        @blur="commitCellEdit(true)"
-                        @click.stop
-                      />
-                      <span v-else-if="row[field]" :class="{ mono: field === 'f' }">{{
-                        row[field]
-                      }}</span>
-                      <span v-else class="cell-ph">--</span>
+                      <span class="m-lbl">{{ fieldLabel(field) }}</span>
+                      <div class="m-roll-val">
+                        <input
+                          v-if="
+                            editingCell && editingCell.idx === idx && editingCell.field === field
+                          "
+                          ref="cellInputRef"
+                          v-model="editingValue"
+                          type="text"
+                          class="cell-input m-cell-input"
+                          :placeholder="fieldPlaceholder(field)"
+                          @keydown="handleCellKeydown"
+                          @blur="commitCellEdit(true)"
+                          @click.stop
+                        />
+                        <span v-else-if="row[field]" :class="{ mono: field === 'f' }">{{
+                          row[field]
+                        }}</span>
+                        <span v-else class="cell-ph">--</span>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+            </template>
 
-          <div v-else class="empty-state">
-            <div class="empty-state-copy">
-              <strong>
-                {{
-                  rollStarted
-                    ? t('passport.roll.emptyRunning')
-                    : rollZero !== null
-                      ? t('passport.roll.emptyStopped')
-                      : t('passport.roll.emptyIdle')
-                }}
-              </strong>
+            <div v-else class="empty-state">
+              <div class="empty-state-copy">
+                <strong>
+                  {{
+                    rollStarted
+                      ? t('passport.roll.emptyRunning')
+                      : rollZero !== null
+                        ? t('passport.roll.emptyStopped')
+                        : t('passport.roll.emptyIdle')
+                  }}
+                </strong>
+              </div>
             </div>
           </div>
         </section>
@@ -800,19 +829,21 @@
           </div>
         </div>
       </section>
-    </div>
+    </template>
 
-    <!-- Passport 信道切换弹框（复用 StationListModal） -->
-    <StationListModal
-      :visible="showRelayModal"
-      :station-list="passportStations"
-      :current-station="currentPassportStation"
-      :loading="relayListLoading"
-      :importing="relaySwitching"
-      @close="showRelayModal = false"
-      @refresh="loadPassportStations"
-      @select="handleSelectRelay"
-    />
+    <!-- Passport 信道切换弹框（复用 StationListModal，挂载到 body 避免受 .content-area 滚动容器影响） -->
+    <Teleport to="body">
+      <StationListModal
+        :visible="showRelayModal"
+        :station-list="passportStations"
+        :current-station="currentPassportStation"
+        :loading="relayListLoading"
+        :importing="relaySwitching"
+        @close="showRelayModal = false"
+        @refresh="loadPassportStations"
+        @select="handleSelectRelay"
+      />
+    </Teleport>
   </div>
 </template>
 
@@ -840,8 +871,9 @@ import {
 import StationListModal from '@/components/home/modals/StationListModal.vue'
 import toast from '@/composables/useToast'
 import confirmDialog from '@/composables/useConfirm'
+import { registerModal, useModalBackHandler } from '@/composables/useModalBackHandler'
 
-defineEmits(['toggle-dashboard-fullscreen'])
+const emit = defineEmits(['toggle-dashboard-fullscreen', 'open-channel-list'])
 
 type EditableField = 'f' | 'r' | 'q' | 'a'
 type StampSortKey = 'last' | 'count' | 'first'
@@ -1042,13 +1074,9 @@ function scrollLayoutControlsIntoView(): void {
   if (typeof window === 'undefined') return
   nextTick(() => {
     requestAnimationFrame(() => {
-      const container = layoutSectionRef.value?.closest('.passport-view') as HTMLElement | null
-      if (container && container.scrollHeight > container.clientHeight) {
-        container.scrollTo({ top: 0, behavior: 'smooth' })
-        return
-      }
-      if (container?.scrollIntoView) {
-        container.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      const root = layoutSectionRef.value?.closest('.dashboard-view') as HTMLElement | null
+      if (root?.scrollIntoView) {
+        root.scrollIntoView({ block: 'start', behavior: 'smooth' })
         return
       }
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1106,6 +1134,15 @@ const passportStations = ref<Array<PassportStationItem & { isPinned: boolean }>>
 const relayListLoading = ref(false)
 const relaySwitching = ref(false)
 
+useModalBackHandler([showRelayModal])
+const unregisterRelayModal = registerModal(
+  () => showRelayModal.value,
+  () => {
+    showRelayModal.value = false
+  },
+  50
+)
+
 const currentPassportStation = computed(() => {
   const relayName = deviceInfo.value?.relay?.trim()
   if (!relayName) return null
@@ -1144,11 +1181,13 @@ async function resolveCurrentGrid(grid?: string): Promise<void> {
 }
 
 async function loadPassportStations(): Promise<void> {
+  const devId = selectedDeviceId.value
   const client = getSelectedClient()
-  if (!client || relayListLoading.value) return
+  if (!devId || !client || relayListLoading.value) return
   relayListLoading.value = true
   try {
     const list = await client.stationControl.getAllStations()
+    if (isUnmounted || selectedDeviceId.value !== devId) return
     passportStations.value = list.map((s) => ({ ...s, isPinned: false }))
     const latest = client.getLatestInfo()
     if (latest) {
@@ -1156,17 +1195,23 @@ async function loadPassportStations(): Promise<void> {
       void resolveCurrentGrid(latest.grid)
     }
   } catch (err: any) {
-    toast.error(
-      err?.message
-        ? `${t('realtime.station.refreshListFailed')}: ${err.message}`
-        : t('realtime.station.refreshListFailed')
-    )
+    if (!isUnmounted && selectedDeviceId.value === devId) {
+      toast.error(
+        err?.message
+          ? `${t('realtime.station.refreshListFailed')}: ${err.message}`
+          : t('realtime.station.refreshListFailed')
+      )
+    }
   } finally {
     relayListLoading.value = false
   }
 }
 
 function openRelayModal(): void {
+  if (selectedDeviceId.value && selectedDeviceId.value === settingsStore.activeAddressId) {
+    emit('open-channel-list')
+    return
+  }
   showRelayModal.value = true
   if (passportStations.value.length === 0) {
     void loadPassportStations()
@@ -1174,22 +1219,28 @@ function openRelayModal(): void {
 }
 
 async function handleSelectRelay(uid: number | string): Promise<void> {
+  const devId = selectedDeviceId.value
   const client = getSelectedClient()
-  if (!client || relaySwitching.value) return
+  if (!devId || !client || relaySwitching.value) return
   relaySwitching.value = true
   try {
     const res = await client.stationControl.setCurrentStation(uid)
+    if (isUnmounted || selectedDeviceId.value !== devId) return
     if (res?.ok) {
       showRelayModal.value = false
       await refreshDeviceInfo(false)
       if (res.async) {
         setTimeout(() => {
-          void refreshDeviceInfo(false)
+          if (!isUnmounted && selectedDeviceId.value === devId) {
+            void refreshDeviceInfo(false)
+          }
         }, 1800)
       }
     }
   } catch (err: any) {
-    toast.error(err?.message || t('realtime.station.switchFailed'))
+    if (!isUnmounted && selectedDeviceId.value === devId) {
+      toast.error(err?.message || t('realtime.station.switchFailed'))
+    }
   } finally {
     relaySwitching.value = false
   }
@@ -1602,9 +1653,13 @@ function getSelectedClient(): PassportSourceClient | null {
   return getPooledFmoClient(dev.host, dev.protocol || 'http', 'passport') as PassportSourceClient
 }
 
+let isUnmounted = false
+let localPollGen = 0
+
 async function refreshDeviceInfo(showErrorToast = false): Promise<void> {
+  const devId = selectedDeviceId.value
   const client = getSelectedClient()
-  if (!client) {
+  if (!devId || !client) {
     deviceInfo.value = null
     resolvedGridAddress.value = ''
     return
@@ -1612,10 +1667,11 @@ async function refreshDeviceInfo(showErrorToast = false): Promise<void> {
   infoLoading.value = true
   try {
     const info = await client.http.getInfo()
+    if (isUnmounted || selectedDeviceId.value !== devId) return
     deviceInfo.value = info
     void resolveCurrentGrid(info.grid)
   } catch (err: any) {
-    if (showErrorToast) {
+    if (showErrorToast && !isUnmounted && selectedDeviceId.value === devId) {
       toast.error(err?.message || t('passport.info.disconnected'))
     }
   } finally {
@@ -1712,6 +1768,7 @@ watch(managedByGlobalSpeaking, (managed) => {
 })
 
 function stopLocalPolling(): void {
+  localPollGen += 1
   if (localPollTimer) {
     clearTimeout(localPollTimer)
     localPollTimer = null
@@ -1728,25 +1785,30 @@ function noteLocalOffset(devNow: number, t0: number, t1: number): void {
 
 function scheduleNextLocalPoll(delayMs?: number): void {
   stopLocalPolling()
-  if (!selectedDeviceId.value || isManagedByGlobalSpeaking()) return
+  if (isUnmounted || !selectedDeviceId.value || isManagedByGlobalSpeaking()) return
+  const gen = localPollGen
   const hidden = typeof document !== 'undefined' && document.hidden
   const baseMs =
     delayMs ?? (localEmptyPolls <= 5 ? 1000 : Math.min(5000, 1000 * (localEmptyPolls - 4)))
   const nextMs = hidden ? Math.max(baseMs, 8000) : baseMs
   localPollTimer = setTimeout(() => {
     localPollTimer = null
+    if (isUnmounted || gen !== localPollGen) return
     void pollLocalStep()
   }, nextMs)
 }
 
 async function pollLocalStep(): Promise<void> {
-  if (!selectedDeviceId.value || isManagedByGlobalSpeaking()) return
+  const devId = selectedDeviceId.value
+  if (isUnmounted || !devId || isManagedByGlobalSpeaking()) return
   const client = getSelectedClient()
   if (!client) return
+  const gen = localPollGen
   try {
     if (localSince === null) {
       const t0 = Date.now()
       const base = await client.http.baselineRoll()
+      if (isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId) return
       const t1 = Date.now()
       localSince = base.seq
       localLastNow = base.now
@@ -1756,6 +1818,7 @@ async function pollLocalStep(): Promise<void> {
     }
     const t0 = Date.now()
     const res = await client.http.getRoll(localSince)
+    if (isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId) return
     const t1 = Date.now()
 
     if (Number.isFinite(res.now)) {
@@ -1787,6 +1850,7 @@ async function pollLocalStep(): Promise<void> {
     localEmptyPolls = gotNew ? 0 : localEmptyPolls + 1
     scheduleNextLocalPoll()
   } catch {
+    if (isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId) return
     localEmptyPolls = Math.min(localEmptyPolls + 1, 10)
     scheduleNextLocalPoll(5000)
   }
@@ -1913,8 +1977,12 @@ async function removeRollRow(idx: number): Promise<void> {
     t('passport.roll.confirmRemoveRow', { callsign: row.call })
   )
   if (!confirmed) return
-  if (editingCell.value?.idx === idx) {
-    editingCell.value = null
+  if (editingCell.value) {
+    if (editingCell.value.idx === idx) {
+      editingCell.value = null
+    } else if (editingCell.value.idx > idx) {
+      editingCell.value = { ...editingCell.value, idx: editingCell.value.idx - 1 }
+    }
   }
   rollRows.value.splice(idx, 1)
   saveRollState()
@@ -2022,7 +2090,7 @@ function initSelectedDevice(): void {
 }
 
 watch(
-  passportDevices,
+  [passportDevices, () => settingsStore.activeAddressId],
   () => {
     initSelectedDevice()
   },
@@ -2094,11 +2162,14 @@ onMounted(() => {
     if (ev.sourceId !== selectedDeviceId.value || !ev.name) return
     if (deviceInfo.value && deviceInfo.value.relay !== ev.name) {
       deviceInfo.value = { ...deviceInfo.value, relay: ev.name }
+      void refreshDeviceInfo(false)
     }
   })
 })
 
 onUnmounted(() => {
+  isUnmounted = true
+  unregisterRelayModal()
   stopLocalPolling()
   clearHeroSpeakerTimer()
   if (clockTimer) {
@@ -2125,61 +2196,78 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.passport-view {
-  height: 100%;
-  overflow-y: auto;
-  padding: 0.75rem 1rem 1.25rem;
-  box-sizing: border-box;
-  --passport-card-bg-soft: var(--alpha-neutral-12);
-  --passport-card-bg-subtle: var(--alpha-neutral-12);
-  --passport-card-bg-hover: var(--alpha-black-10);
+.dashboard-view {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  width: 100%;
+  --dashboard-card-bg-soft: var(--alpha-neutral-12);
+  --dashboard-card-bg-subtle: var(--alpha-neutral-12);
+  --dashboard-card-bg-hover: var(--alpha-black-10);
+  --dashboard-action-bg: var(--bg-card);
+  --dashboard-self-speaking-bg: var(--alpha-success-08);
+  --dashboard-speaking-shadow: var(--alpha-success-25);
 }
 
-@supports (color: color-mix(in srgb, red 50%, transparent)) {
-  .passport-view {
-    --passport-card-bg-soft: color-mix(in srgb, var(--text-primary) 5%, transparent);
-    --passport-card-bg-subtle: color-mix(in srgb, var(--text-primary) 3%, transparent);
-    --passport-card-bg-hover: color-mix(in srgb, var(--text-primary) 7%, transparent);
-  }
-}
-
-.empty-device-state {
+.dashboard-unsupported {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
+  padding: 2rem;
   text-align: center;
   color: var(--text-secondary);
 }
 
-.empty-device-state h3 {
+.dashboard-unsupported h3 {
   margin: 0;
   font-size: 1.05rem;
   color: var(--text-primary);
 }
 
-.empty-device-state p {
+.dashboard-unsupported p {
   margin: 0;
   max-width: 380px;
   font-size: 0.875rem;
   line-height: 1.5;
 }
 
-.passport-dashboard {
-  max-width: 1120px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .dashboard-view {
+    --dashboard-card-bg-soft: color-mix(in srgb, var(--text-primary) 5%, transparent);
+    --dashboard-card-bg-subtle: color-mix(in srgb, var(--text-primary) 3%, transparent);
+    --dashboard-card-bg-hover: color-mix(in srgb, var(--text-primary) 7%, transparent);
+    --dashboard-action-bg: color-mix(in srgb, var(--bg-card) 88%, transparent);
+    --dashboard-self-speaking-bg: color-mix(in srgb, var(--color-speaking) 10%, transparent);
+    --dashboard-speaking-shadow: color-mix(in srgb, var(--color-speaking) 32%, transparent);
+  }
 }
 
-/* ===== 1. 仪表盘风格 Hero 发言面板 ===== */
+.dashboard-hero,
+.reachability-panel,
+.today-contact-panel,
+.history-panel,
+.roll-panel {
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.reachability-panel,
+.today-contact-panel,
+.history-panel,
+.roll-panel {
+  background: transparent;
+  overflow: visible;
+}
+
+/* ===== 1. Hero 发言面板 ===== */
 .dashboard-hero {
   position: relative;
   overflow: hidden;
-  border-radius: 10px;
   padding: 0.9rem 1.1rem;
   border: 1px solid var(--border-secondary);
   background: linear-gradient(135deg, var(--bg-card), var(--bg-table-stripe));
@@ -2194,6 +2282,7 @@ onUnmounted(() => {
 .dashboard-hero::before {
   position: absolute;
   top: 0;
+  right: auto;
   bottom: 0;
   left: 0;
   width: 4px;
@@ -2216,6 +2305,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: flex-end;
   color: var(--text-primary);
+  font-size: 6rem;
   font-size: clamp(3.8rem, 15vw, 8.8rem);
   font-weight: 800;
   line-height: 0.9;
@@ -2225,6 +2315,11 @@ onUnmounted(() => {
   text-transform: uppercase;
   white-space: nowrap;
   z-index: 0;
+}
+
+.hero-watermark-count {
+  margin-left: 0.28em;
+  text-transform: none;
 }
 
 .dashboard-hero.active .hero-watermark {
@@ -2249,30 +2344,28 @@ onUnmounted(() => {
   font-weight: 500;
   line-height: 1.2;
   opacity: 0.86;
+  pointer-events: none;
   text-align: right;
   z-index: 3;
 }
 
 .hero-device-select {
   margin-right: auto;
-  padding: 0.2rem 0.5rem;
+  padding: 0.18rem 0.48rem;
   border: 1px solid var(--border-light);
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--bg-card);
   color: var(--text-primary);
-  font-size: 0.8rem;
   font-family: inherit;
+  font-size: 0.78rem;
+  pointer-events: auto;
 }
 
-.clock-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
+.hero-device-select:focus {
+  outline: none;
 }
 
-.clock-text time {
+.speaker-clock time {
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -2297,172 +2390,11 @@ onUnmounted(() => {
   padding-top: 0;
 }
 
-.hero-elements-editor {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px dashed var(--border-light);
-  border-radius: 6px;
-  color: var(--text-tertiary);
-  font-size: 0.78rem;
-}
-
-.hero-elements-editor label {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.28rem;
-  min-height: 1.9rem;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--border-light);
-  border-radius: 4px;
-  background: var(--bg-table-stripe);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.hero-elements-editor input {
-  width: 0.9rem;
-  height: 0.9rem;
-  margin: 0;
-  accent-color: var(--color-primary);
-}
-
-.panel-layout-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
-
-.panel-layout-actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.85rem;
-  height: 1.85rem;
-  padding: 0;
-  border: 1px solid var(--border-light);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.panel-layout-actions button:disabled {
-  cursor: default;
-  opacity: 0.3;
-}
-
-.panel-layout-actions button svg,
-.hidden-panels button svg {
-  width: 1.05rem;
-  height: 1.05rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
-.hidden-panels {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px dashed var(--border-light);
-  border-radius: 6px;
-  color: var(--text-tertiary);
-  font-size: 0.78rem;
-}
-
-.hidden-panels button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  min-height: 1.9rem;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--border-light);
-  border-radius: 4px;
-  background: var(--bg-table-stripe);
-  color: var(--text-secondary);
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-
-.dashboard-layout-section {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  margin-top: 1.25rem;
-  padding-top: 0.75rem;
-}
-
-.dashboard-layout-section-divider {
-  width: 100%;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0,
-    var(--border-light) 8%,
-    var(--border-light) 92%,
-    transparent 100%
-  );
-  opacity: 0.78;
-}
-
-.dashboard-layout-drawer,
-.dashboard-layout-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  min-height: 2rem;
-  width: 100%;
-}
-
-.dashboard-layout-text-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2rem;
-  padding: 0.22rem 0.2rem;
-  border: 0;
-  background: transparent;
-  color: var(--text-tertiary);
-  font-size: 0.82rem;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.dashboard-layout-text-button.is-primary {
-  color: var(--color-primary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .dashboard-layout-text-button:hover {
-    color: var(--text-primary);
-  }
-}
-
 .hero-station {
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-}
-
-.hero-watermark-count {
-  margin-left: 0.25em;
-  font-size: 0.5em;
-  font-weight: 700;
-  opacity: 0.85;
 }
 
 .speaker-title {
@@ -2474,14 +2406,15 @@ onUnmounted(() => {
 
 .speaker-identity {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .speaker-callsign {
   color: var(--color-speaking);
+  font-size: 3.2rem;
   font-size: clamp(2.45rem, 5.8vw, 4.1rem);
   font-weight: 800;
   letter-spacing: 0;
@@ -2494,23 +2427,35 @@ onUnmounted(() => {
   color: var(--text-secondary);
 }
 
-.speaker-contact-count {
-  color: var(--text-tertiary);
-  font-size: clamp(1rem, 2.2vw, 1.4rem);
-  font-weight: 700;
-  line-height: 1;
+.speaker-contact-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   white-space: nowrap;
 }
 
-.speaker-details {
+.speaker-contact-count {
+  color: var(--text-tertiary);
+  font-size: 3.2rem;
+  font-size: clamp(2.45rem, 5.8vw, 4.1rem);
+  font-weight: 800;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+.speaker-details,
+.history-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.4rem 0.55rem;
   min-width: 0;
-  margin-top: 0.45rem;
   color: var(--text-tertiary);
   font-size: 0.88rem;
+}
+
+.speaker-details {
+  margin-top: 0.45rem;
 }
 
 .detail-tag {
@@ -2522,10 +2467,6 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.detail-text {
-  color: var(--text-tertiary);
 }
 
 .hero-metrics {
@@ -2560,7 +2501,6 @@ onUnmounted(() => {
   line-height: 1.1;
   margin-top: 0.22rem;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 
 .duration-block {
@@ -2571,6 +2511,10 @@ onUnmounted(() => {
   border-color: transparent;
   background: transparent;
   text-align: right;
+}
+
+.duration-block strong {
+  font-size: 1.65rem;
 }
 
 .duration-block .idle-duration {
@@ -2587,6 +2531,10 @@ onUnmounted(() => {
   color: var(--text-secondary);
   text-align: center;
   z-index: 1;
+}
+
+.hero-empty.with-clock {
+  padding-top: 1.6rem;
 }
 
 .hero-empty strong,
@@ -2606,11 +2554,16 @@ onUnmounted(() => {
   font-size: 0.92rem;
 }
 
-/* ===== 2. 简化为两张无标题信息卡（自动宽度单行自适应） ===== */
+/* ===== 2. 通联可达信息卡（完全对齐仪表盘 .station-info-*） ===== */
 .station-info-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
-  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+}
+
+.station-info-item {
+  min-width: 11.5rem;
 }
 
 .station-info-card {
@@ -2619,10 +2572,10 @@ onUnmounted(() => {
   align-items: center;
   width: 100%;
   min-height: 4.5rem;
-  padding: 0.75rem 0.9rem;
+  padding: 0.7rem 0.75rem;
   border: 1px solid var(--border-light);
-  border-radius: 8px;
-  background: var(--passport-card-bg-soft);
+  border-radius: 6px;
+  background: var(--dashboard-card-bg-soft);
   color: var(--text-secondary);
   font-family: inherit;
   text-align: left;
@@ -2630,24 +2583,7 @@ onUnmounted(() => {
   box-sizing: border-box;
 }
 
-.station-info-card-action {
-  border-color: var(--component-header-station-hover-border);
-  background: var(--component-header-station-bg);
-  color: var(--component-header-station-text);
-  cursor: pointer;
-  transition: filter 0.15s;
-}
-
-.station-info-card-action:hover:not(:disabled) {
-  filter: brightness(0.97);
-}
-
-.station-info-card-action:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.station-info-watermark {
+.station-info-card .station-info-watermark {
   position: absolute;
   right: -0.15rem;
   bottom: -0.35rem;
@@ -2658,209 +2594,356 @@ onUnmounted(() => {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.6;
-  opacity: 0.08;
+  opacity: 0.075;
   pointer-events: none;
   z-index: 0;
 }
 
-.info-card-content {
+.station-info-card .station-channel-icon {
+  fill: currentColor;
+  stroke: none;
+}
+
+.station-info-card-action {
+  border-color: var(--component-header-station-hover-border);
+  background: var(--component-header-station-bg);
+  color: var(--component-header-station-text);
+  cursor: pointer;
+}
+
+.station-info-card-action:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .station-info-card-action:not(:disabled):hover {
+    border-color: var(--component-header-station-hover-border);
+    background: var(--component-header-station-hover-bg);
+    color: var(--component-header-station-text);
+  }
+}
+
+.station-info-card > span {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  display: -webkit-box;
   min-width: 0;
-  width: 100%;
+  padding-right: 1.6rem;
+  overflow: hidden;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.25;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   z-index: 1;
 }
 
-.info-main-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.info-card-main {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 1.12rem;
-  font-weight: 700;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.info-card-callsign {
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: 0;
-  line-height: 1.15;
-}
-
-.station-info-card-action .info-card-main {
-  color: inherit;
-}
-
-.relay-arrow {
-  font-size: 0.62rem;
-  opacity: 0.7;
-  flex-shrink: 0;
-}
-
-.info-card-sub {
-  font-size: 0.84rem;
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.info-card-addr {
-  font-size: 0.8rem;
-  color: var(--text-tertiary);
-}
-
-.station-info-card-action .info-card-sub {
-  color: inherit;
-  opacity: 0.85;
-}
-
-.info-inline-action {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-primary);
-  font-size: 0.8rem;
-  font-weight: 500;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.info-inline-action:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-/* ===== 3 & 4. 两个独立大模块（对齐仪表盘透明面板风格） ===== */
-.dashboard-section {
+.station-card-stack {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.22rem;
+  width: 100%;
+  min-width: 0;
+  padding-right: 1.6rem;
+  line-height: 1.2;
+  z-index: 1;
 }
 
-.section-header {
+.station-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: inherit;
+}
+
+.station-card-title > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.station-card-sub {
+  color: var(--text-tertiary);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.station-info-card-action .station-card-sub {
+  color: inherit;
+  opacity: 0.82;
+}
+
+.screen-mode-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  width: 100%;
+  min-width: 0;
+  padding-right: 0.75rem;
+  line-height: 1.2;
+  z-index: 1;
+}
+
+.screen-mode-content strong {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-mode-content strong span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.screen-mode-content button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.screen-mode-content button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .screen-mode-content button:not(:disabled):hover {
+    color: var(--text-primary);
+  }
+}
+
+.contact-stats-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-right: 1.6rem;
+  line-height: 1.2;
+  z-index: 1;
+}
+
+.contact-stats-content strong {
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.contact-stats-content span {
+  margin-top: 0.2rem;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ===== 面板标题栏（完全对齐仪表盘 h3） ===== */
+.reachability-panel h3,
+.today-contact-panel h3,
+.history-panel h3,
+.roll-panel h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.6rem;
   flex-wrap: wrap;
-  padding: 0.2rem 0.15rem;
-}
-
-.section-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  flex-shrink: 0;
   margin: 0;
+  padding: 0.8rem 1rem;
+  color: var(--text-primary);
   font-size: 1.05rem;
   font-weight: 600;
-  color: var(--text-primary);
+  letter-spacing: 0;
 }
 
-.section-count {
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--text-tertiary);
-}
-
-.section-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
-}
-
-/* 搜索和排序独立在记录网格外部 */
-.stamps-filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.search-box {
-  position: relative;
+.panel-heading-main {
   display: inline-flex;
   align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
-.search-input,
-.sort-select,
-.roll-manual-input {
-  padding: 0.4rem 0.65rem;
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  background: var(--bg-card);
-  color: var(--text-primary);
-  font-size: 0.84rem;
+.panel-heading-count {
+  color: var(--text-tertiary);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
 }
 
-.search-input {
-  width: 200px;
-  padding-right: 1.75rem;
+.panel-header-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  flex-shrink: 0;
 }
 
-.search-clear-btn {
-  position: absolute;
-  right: 0.3rem;
+.panel-action-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.3rem;
-  height: 1.3rem;
+  min-height: 1.9rem;
+  padding: 0.25rem 0.58rem;
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
+  background: var(--bg-table-stripe);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    background 0.15s;
+}
+
+.panel-action-btn.is-primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-white);
+}
+
+.panel-action-btn.is-danger {
+  color: var(--brand-danger-strong);
+}
+
+.panel-action-btn:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .panel-action-btn:not(:disabled):hover {
+    border-color: var(--border-secondary);
+    color: var(--text-primary);
+  }
+
+  .panel-action-btn.is-primary:not(:disabled):hover {
+    border-color: var(--brand-primary-hover);
+    background: var(--brand-primary-hover);
+    color: var(--color-white);
+  }
+
+  .panel-action-btn.is-danger:not(:disabled):hover {
+    border-color: var(--brand-danger);
+    color: var(--brand-danger-hover);
+  }
+}
+
+.panel-layout-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.panel-layout-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
   padding: 0;
-  border: 0;
-  border-radius: 50%;
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
   background: transparent;
   color: var(--text-tertiary);
-  font-size: 1rem;
-  line-height: 1;
   cursor: pointer;
 }
 
-.search-clear-btn:hover {
-  color: var(--text-primary);
-  background: var(--bg-table-hover);
+.panel-layout-actions button:disabled {
+  cursor: default;
+  opacity: 0.3;
 }
 
-.stamps-more-bar {
-  display: flex;
+.hidden-panels button svg,
+.panel-layout-actions button svg {
+  width: 1.12rem;
+  height: 1.12rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+/* ===== 空状态（完全对齐仪表盘） ===== */
+.empty-state {
+  display: grid;
+  grid-column: 1 / -1;
+  place-items: center;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0;
+  justify-items: center;
+  min-height: 6.8rem;
+  padding: 1.1rem;
+  border: 1px dashed var(--border-light);
+  border-radius: 8px;
+  background: var(--dashboard-card-bg-subtle);
+  color: var(--text-tertiary);
+  text-align: center;
 }
 
-.roll-manual-form {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
+.empty-state-copy {
+  min-width: 0;
 }
 
-.roll-manual-input {
-  width: 145px;
-  padding: 0.32rem 0.55rem;
-  font-size: 0.82rem;
-  text-transform: uppercase;
+.empty-state-copy strong,
+.empty-state-copy span {
+  display: block;
 }
 
-.history-row.clickable {
-  cursor: pointer;
+.empty-state-copy strong {
+  color: var(--text-secondary);
+  font-size: 0.96rem;
+  font-weight: 500;
 }
 
-/* ===== 发言历史 & 章册卡片网格（与仪表盘 .history-list / .contact-list 完全一致） ===== */
+.empty-state-copy span {
+  margin-top: 0.16rem;
+  color: var(--text-tertiary);
+  font-size: 0.86rem;
+}
+
+/* ===== 3 & 4. 发言历史 & 章册卡片网格（完全对齐仪表盘 .history-list / .contact-list） ===== */
 .contact-list,
 .history-list {
   display: grid;
@@ -2879,10 +2962,10 @@ onUnmounted(() => {
   min-width: 11.5rem;
   min-height: 6.1rem;
   padding: 0.72rem 0.8rem 0.78rem;
-  padding-right: 2.65rem;
   border-left: 3px solid transparent;
   border-radius: 6px;
-  background: var(--passport-card-bg-soft);
+  background: var(--dashboard-card-bg-soft);
+  cursor: pointer;
   line-height: 1.35;
   overflow: hidden;
   transition:
@@ -2892,22 +2975,7 @@ onUnmounted(() => {
 
 .contact-row {
   border-left: 0;
-}
-
-.history-row.active {
-  border-left-color: var(--color-speaking);
-  background: var(--alpha-success-08);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .contact-row:hover,
-  .history-row:hover {
-    background: var(--passport-card-bg-hover);
-  }
-
-  .history-row.active:hover {
-    background: var(--alpha-success-08);
-  }
+  cursor: default;
 }
 
 .contact-index-bg,
@@ -2929,6 +2997,25 @@ onUnmounted(() => {
   opacity: 0.095;
 }
 
+.history-row.active {
+  border-left-color: var(--color-speaking);
+  background: var(--alpha-success-08);
+}
+
+.history-row.self {
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .history-row:not(.self):hover {
+    background: var(--dashboard-card-bg-hover);
+  }
+
+  .history-row.active:hover {
+    background: var(--alpha-success-08);
+  }
+}
+
 .contact-name,
 .history-name {
   position: relative;
@@ -2946,6 +3033,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.36rem;
   min-width: 0;
+  padding-right: 2.2rem;
 }
 
 .contact-topline strong,
@@ -2967,7 +3055,7 @@ onUnmounted(() => {
 .history-topline .contact-count {
   position: absolute;
   top: -0.24rem;
-  right: -2.1rem;
+  right: -0.25rem;
   flex-shrink: 0;
   margin-top: 0;
   color: var(--text-tertiary);
@@ -2997,7 +3085,7 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 0.1rem;
   width: 100%;
-  min-height: calc(0.78rem * 1.25 * 2 + 0.1rem);
+  min-height: calc(0.78rem * 1.25 * 3 + 0.2rem);
   margin-top: 0;
   font-size: 0.78rem;
   line-height: 1.25;
@@ -3019,6 +3107,7 @@ onUnmounted(() => {
 .history-address {
   display: -webkit-box;
   width: 100%;
+  min-height: calc(0.78rem * 1.25 * 2);
   max-width: 100%;
   color: var(--text-tertiary);
   font-size: 0.78rem;
@@ -3050,6 +3139,83 @@ onUnmounted(() => {
   font-weight: 400;
   line-height: 1.25;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-time-summary.on {
+  background: transparent;
+}
+
+/* 章册筛选栏与卡片时间行 */
+.stamps-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0 0.65rem 0.2rem;
+}
+
+.search-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.panel-input,
+.panel-select {
+  min-height: 1.9rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
+  background: var(--dashboard-card-bg-soft);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  line-height: 1.25;
+  box-sizing: border-box;
+}
+
+.panel-select {
+  background: var(--bg-card);
+}
+
+.panel-input:focus,
+.panel-select:focus {
+  outline: none;
+}
+
+.panel-input:focus-visible {
+  border-color: var(--color-primary);
+}
+
+.search-input {
+  width: 12.5rem;
+  padding-right: 1.65rem;
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search-clear-btn:hover {
+    color: var(--text-primary);
+    background: var(--dashboard-card-bg-hover);
+  }
 }
 
 .contact-times-block {
@@ -3076,114 +3242,104 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-.empty-state {
-  display: grid;
-  grid-column: 1 / -1;
-  place-items: center;
-  min-height: 6.8rem;
-  padding: 1.1rem;
-  border: 1px dashed var(--border-light);
-  border-radius: 8px;
-  background: var(--passport-card-bg-subtle);
-  color: var(--text-tertiary);
-  text-align: center;
-}
-
-.empty-state-copy strong,
-.empty-state-copy span {
-  display: block;
-}
-
-.empty-state-copy strong {
-  color: var(--text-secondary);
-  font-size: 0.96rem;
-  font-weight: 500;
-}
-
-.empty-state-copy span {
-  margin-top: 0.16rem;
-  color: var(--text-tertiary);
-  font-size: 0.86rem;
-}
-
-/* ===== 点名台大模块 ===== */
-.roll-meta-bar {
+.stamps-more-bar {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding: 0 0.15rem;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.65rem 0.55rem;
 }
 
-.roll-stat {
-  display: flex;
-  align-items: baseline;
-  gap: 0.3rem;
-}
-
-.roll-stat-label {
-  font-size: 0.78rem;
-  color: var(--text-secondary);
-}
-
-.roll-stat-val {
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.roll-stat-val.accent {
-  color: #ff7a1a;
-}
-
-.roll-stat-unit {
-  font-size: 0.78rem;
-  color: var(--text-secondary);
-}
-
+/* ===== 5. 点名台 ===== */
 .roll-status-pill {
-  font-size: 0.74rem;
-  padding: 0.14rem 0.55rem;
+  padding: 0.1rem 0.5rem;
   border-radius: 999px;
-  background: var(--bg-table-hover);
-  color: var(--text-secondary);
+  background: var(--dashboard-card-bg-soft);
+  color: var(--text-tertiary);
+  font-size: 0.74rem;
   font-weight: 500;
 }
 
 .roll-status-pill.running {
-  background: rgba(61, 220, 132, 0.18);
-  color: #22c55e;
+  background: var(--alpha-success-12);
+  color: var(--color-speaking);
   font-weight: 600;
 }
 
 .roll-status-pill.stopped {
-  background: rgba(255, 122, 26, 0.16);
-  color: #ff7a1a;
+  background: var(--alpha-warning-08);
+  color: var(--brand-warning);
+}
+
+.roll-meta-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  padding: 0 0.65rem 0.25rem;
+}
+
+.roll-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28rem;
+}
+
+.roll-stat-label,
+.roll-stat-unit {
+  color: var(--text-tertiary);
+  font-size: 0.78rem;
+}
+
+.roll-stat-val {
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.roll-stat-val.accent {
+  color: var(--color-speaking);
+}
+
+.roll-manual-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.roll-manual-input {
+  width: 9.2rem;
+  text-transform: uppercase;
 }
 
 .inline-tip {
-  font-size: 0.78rem;
   color: var(--text-tertiary);
+  font-size: 0.78rem;
+}
+
+.roll-body {
+  padding: 0.55rem 0.65rem;
 }
 
 .table-wrap {
   width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border-light);
-  border-radius: 8px;
-  background: var(--bg-card);
+  border-radius: 6px;
+  background: var(--dashboard-card-bg-soft);
 }
 
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
 }
 
 .data-table th {
   text-align: left;
-  padding: 0.55rem 0.75rem;
-  background: var(--bg-table-header, var(--bg-container));
+  padding: 0.55rem 0.72rem;
+  background: var(--dashboard-card-bg-subtle);
   color: var(--text-secondary);
   font-weight: 600;
   font-size: 0.78rem;
@@ -3192,7 +3348,7 @@ onUnmounted(() => {
 }
 
 .data-table td {
-  padding: 0.52rem 0.75rem;
+  padding: 0.52rem 0.72rem;
   border-bottom: 1px solid var(--border-light);
   color: var(--text-primary);
   white-space: nowrap;
@@ -3202,13 +3358,15 @@ onUnmounted(() => {
   border-bottom: none;
 }
 
-.data-table tbody tr:hover {
-  background: var(--bg-table-hover);
+@media (hover: hover) and (pointer: fine) {
+  .data-table tbody tr:hover {
+    background: var(--dashboard-card-bg-hover);
+  }
 }
 
 .data-table tbody tr.hot,
 .m-card.hot {
-  background: rgba(255, 122, 26, 0.14);
+  background: var(--alpha-success-08);
   transition: background 1.5s ease-out;
 }
 
@@ -3266,38 +3424,39 @@ onUnmounted(() => {
   width: 22px;
   height: 22px;
   padding: 0;
-  border: none;
+  border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;
-  opacity: 0.55;
+  opacity: 0.65;
   transition:
     opacity 0.15s,
     color 0.15s,
     background 0.15s;
 }
 
-.row-del-btn:hover {
-  opacity: 1;
-  color: var(--color-danger, #ef4444);
-  background: rgba(239, 68, 68, 0.1);
+@media (hover: hover) and (pointer: fine) {
+  .row-del-btn:hover {
+    opacity: 1;
+    color: var(--brand-danger-strong);
+    background: var(--dashboard-card-bg-hover);
+  }
 }
 
 .callsign-cell {
   font-weight: 700;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: 'IntelOneMono', monospace;
   font-variant-numeric: tabular-nums;
 }
 
 .dim {
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
 }
 
 .editable-cell {
@@ -3307,13 +3466,15 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 
-.editable-cell:hover {
-  background: var(--bg-table-hover);
-  box-shadow: inset 0 0 0 1px var(--border-light);
+@media (hover: hover) and (pointer: fine) {
+  .editable-cell:hover {
+    background: var(--dashboard-card-bg-hover);
+    box-shadow: inset 0 0 0 1px var(--border-light);
+  }
 }
 
 .editable-cell.is-editing {
-  background: var(--bg-table-hover);
+  background: var(--dashboard-card-bg-hover);
 }
 
 .cell-text {
@@ -3328,7 +3489,7 @@ onUnmounted(() => {
 }
 
 .cell-ph {
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   opacity: 0.55;
 }
 
@@ -3338,7 +3499,7 @@ onUnmounted(() => {
   padding: 0.2rem 0.4rem;
   border: 1px solid var(--color-primary);
   border-radius: 4px;
-  background: var(--bg-container);
+  background: var(--bg-card);
   color: var(--text-primary);
   font: inherit;
   outline: none;
@@ -3356,17 +3517,16 @@ onUnmounted(() => {
 .mobile-cards {
   display: none;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.45rem;
 }
 
 .m-card {
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  padding: 0.6rem 0.75rem;
-  background: var(--bg-card);
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 6px;
+  background: var(--dashboard-card-bg-soft);
 }
 
 .m-card-head {
@@ -3393,9 +3553,8 @@ onUnmounted(() => {
 }
 
 .m-lbl {
-  font-style: normal;
   font-size: 0.74rem;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
 }
 
 .m-roll-grid {
@@ -3408,10 +3567,10 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  padding: 0.3rem 0.45rem;
-  border-radius: 4px;
-  background: var(--bg-container);
+  padding: 0.32rem 0.48rem;
   border: 1px solid var(--border-light);
+  border-radius: 4px;
+  background: var(--dashboard-card-bg-subtle);
   font-size: 0.8rem;
   cursor: pointer;
 }
@@ -3427,58 +3586,277 @@ onUnmounted(() => {
   padding: 0 0.35rem;
 }
 
-.btn-sm {
-  padding: 0.36rem 0.72rem;
-  font-size: 0.82rem;
+/* ===== 布局编辑栏（完全对齐仪表盘） ===== */
+.dashboard-layout-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 1.65rem;
+  padding-top: 0.75rem;
 }
 
-.btn-text-danger {
-  border: 1px solid transparent;
+.dashboard-layout-section-divider {
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0,
+    var(--border-light) 8%,
+    var(--border-light) 92%,
+    transparent 100%
+  );
+  opacity: 0.78;
+}
+
+.dashboard-layout-drawer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.dashboard-layout-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 2rem;
+  width: 100%;
+}
+
+.dashboard-layout-text-button,
+.hero-elements-editor label,
+.hidden-panels button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dashboard-layout-text-button {
+  min-height: 2rem;
+  padding: 0.22rem 0.2rem;
+  border: 0;
   background: transparent;
-  color: var(--color-danger, #ef4444);
-  border-radius: 6px;
+  color: var(--text-tertiary);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1;
   cursor: pointer;
 }
 
+.dashboard-layout-toolbar.editing .dashboard-layout-text-button {
+  color: var(--text-secondary);
+}
+
+.dashboard-layout-text-button.is-primary,
+.dashboard-layout-toolbar.editing .dashboard-layout-text-button:first-child {
+  color: var(--color-primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-layout-text-button:hover {
+    color: var(--text-primary);
+  }
+}
+
+.hidden-panels,
+.hero-elements-editor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px dashed var(--border-light);
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  font-size: 0.78rem;
+}
+
+.hero-elements-editor label {
+  gap: 0.28rem;
+  min-height: 1.9rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
+  background: var(--bg-table-stripe);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.hero-elements-editor input {
+  width: 0.9rem;
+  height: 0.9rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.hidden-panels button {
+  gap: 0.25rem;
+  min-height: 1.9rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
+  background: var(--bg-table-stripe);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+/* ===== 旧版浏览器降级兼容（与仪表盘一致） ===== */
+@supports not (display: grid) {
+  .station-info-strip,
+  .contact-list,
+  .history-list {
+    display: flex;
+    flex-wrap: wrap;
+    margin: -0.225rem;
+    padding: 0.325rem 0.425rem;
+  }
+
+  .station-info-item,
+  .contact-row,
+  .history-row {
+    flex: 1 1 11.5rem;
+    margin: 0.225rem;
+  }
+
+  .hero-content {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .hero-station {
+    flex: 1 1 auto;
+  }
+
+  .hero-metrics {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+  }
+
+  .hero-empty,
+  .empty-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .empty-state {
+    flex: 1 1 100%;
+    margin: 0.225rem;
+  }
+}
+
+@supports not (gap: 1rem) {
+  .dashboard-view > * + * {
+    margin-top: 0.75rem;
+  }
+
+  .dashboard-layout-toolbar > * + *,
+  .hidden-panels > * + *,
+  .hero-elements-editor > * + *,
+  .panel-layout-actions > * + *,
+  .speaker-identity > * + *,
+  .speaker-contact-meta > * + *,
+  .contact-topline > * + *,
+  .history-topline > * + * {
+    margin-left: 0.4rem;
+  }
+
+  .speaker-details > * + *,
+  .history-meta > * + * {
+    margin-left: 0.45rem;
+  }
+
+  .screen-mode-content > * + *,
+  .contact-name > * + *,
+  .history-name > * + * {
+    margin-top: 0.35rem;
+  }
+
+  .hero-content > * + *,
+  .hero-metrics > * + *,
+  .contact-row > * + *,
+  .history-row > * + * {
+    margin-top: 0.5rem;
+  }
+}
+
+/* ===== 响应式断点（与仪表盘一致：760px / 520px / 375px） ===== */
 @media (max-width: 760px) {
-  .passport-view {
-    padding: 0.6rem;
+  .dashboard-view {
+    height: auto;
+    margin-top: 0.5rem;
+  }
+
+  .hero-content {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+    padding-top: 1.6rem;
+  }
+
+  .hero-content.with-stacked-clock {
+    padding-top: 2.75rem;
+  }
+
+  .hero-content.with-device-select {
+    padding-top: 3.1rem;
+  }
+
+  .hero-content.with-stacked-clock.with-device-select {
+    padding-top: 4.1rem;
+  }
+
+  .hero-content.without-clock {
+    padding-top: 0;
+  }
+
+  .hero-empty.with-clock {
+    padding-top: 2rem;
+  }
+
+  .hero-empty.with-stacked-clock {
+    padding-top: 2.75rem;
+  }
+
+  .hero-metrics {
+    grid-template-columns: auto;
+    justify-content: end;
+    justify-self: stretch;
+  }
+
+  .metric-block {
+    min-width: 0;
+  }
+
+  .metric-block strong {
+    font-size: 1.25rem;
+  }
+
+  .speaker-callsign,
+  .speaker-contact-count {
+    font-size: 2.75rem;
+    font-size: clamp(2.45rem, 12vw, 3.2rem);
+  }
+
+  .speaker-contact-meta {
+    flex-basis: 100%;
   }
 
   .speaker-clock {
     flex-direction: column;
     align-items: flex-end;
-    gap: 0.12rem;
-    font-size: 0.78rem;
-  }
-
-  .clock-text {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.08rem;
+    gap: 0.18rem;
   }
 
   .speaker-clock-divider {
     display: none;
   }
 
-  .hero-content.with-stacked-clock {
-    padding-top: 2.35rem;
-  }
-
-  .station-info-strip {
-    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-  }
-
-  .contact-list,
-  .history-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .contact-row,
   .history-row {
-    min-width: 0;
+    min-height: 6rem;
   }
 
   .desktop-only {
@@ -3490,7 +3868,86 @@ onUnmounted(() => {
   }
 
   .search-input {
-    width: 155px;
+    width: 10rem;
+  }
+
+  @supports not (display: grid) {
+    .hero-content {
+      flex-direction: column;
+    }
+
+    .hero-metrics {
+      align-self: flex-end;
+    }
+  }
+}
+
+@media (max-width: 520px) {
+  .dashboard-hero {
+    padding: 0.8rem 0.9rem;
+  }
+
+  .station-info-strip,
+  .contact-list,
+  .history-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .station-info-item,
+  .contact-row,
+  .history-row {
+    min-width: 0;
+  }
+
+  .station-info-card {
+    min-width: 0;
+    max-width: none;
+    min-height: 4.5rem;
+  }
+
+  .speaker-details {
+    padding-left: 0;
+  }
+
+  .hero-metrics {
+    grid-template-columns: 1fr;
+    justify-self: end;
+  }
+
+  .contact-row,
+  .history-row {
+    gap: 0.5rem;
+    min-height: 5.9rem;
+    padding: 0.72rem 0.75rem 0.65rem;
+  }
+
+  .empty-state {
+    min-height: 6.6rem;
+  }
+
+  @supports not (display: grid) {
+    .station-info-item,
+    .contact-row,
+    .history-row {
+      flex-basis: calc(50% - 0.45rem);
+      min-width: 0;
+    }
+  }
+}
+
+@media (max-width: 375px) {
+  .station-info-strip,
+  .contact-list,
+  .history-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @supports not (display: grid) {
+    .station-info-item,
+    .contact-row,
+    .history-row {
+      flex-basis: 100%;
+    }
   }
 }
 </style>
