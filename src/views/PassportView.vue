@@ -862,6 +862,7 @@ import { t } from '@/i18n'
 import { gridToAddress } from '@/platform/gridService'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useSpeakingStatusStore } from '@/stores/speakingStore'
+import { usePassportStampsStore } from '@/stores/passportStampsStore'
 import { formatDateTime, formatIsoDateTime, unixSecondsToDate } from '@/utils/dateTime'
 import {
   formatDurationMmSs,
@@ -986,6 +987,7 @@ const editableFields: EditableField[] = ['f', 'r', 'q', 'a']
 const router = useRouter()
 const settingsStore = useSettingsStore()
 const speakingStore = useSpeakingStatusStore()
+const passportStampsStore = usePassportStampsStore()
 
 const passportDevices = computed(() =>
   settingsStore.addressList.filter((a) => a.sourceType === 'passport')
@@ -1478,50 +1480,26 @@ function onVoiceArrival(params: {
   if (rollStarted.value) {
     applyRollRow({ call, freq, device, qth, wallMs: now })
   }
+
+  if (devId) {
+    passportStampsStore.scheduleRefreshOnActivity(devId)
+  }
 }
 
-// ===== 章册状态（localStorage 本地缓存秒开 + 分批渲染） =====
-const STAMPS_LS_PREFIX = 'fmologs_passport_stamps_v1:'
+// ===== 章册状态（共享 passportStampsStore：localStorage 缓存秒开 + 分批渲染） =====
 const STAMPS_PAGE_SIZE = 100
-const stampsCache = new Map<string, PassportStampItem[]>()
-const stampsRefreshedInSession = new Set<string>()
-const stamps = ref<PassportStampItem[]>([])
 const stampsSectionRef = ref<HTMLElement | null>(null)
-const stampHitCountMap = computed(() => {
-  const map = new Map<string, number>()
-  for (const item of stamps.value) {
-    if (item.c) map.set(item.c.trim().toUpperCase(), item.t)
-  }
-  return map
-})
-const stampsLoading = ref(false)
-const stampsProgress = ref({ current: 0, total: 0 })
+const stamps = computed<PassportStampItem[]>(() =>
+  passportStampsStore.getStamps(selectedDeviceId.value)
+)
+const stampHitCountMap = computed<Map<string, number>>(() =>
+  passportStampsStore.getHitCountMap(selectedDeviceId.value)
+)
+const stampsLoading = computed<boolean>(() => passportStampsStore.isLoading(selectedDeviceId.value))
+const stampsProgress = computed(() => passportStampsStore.getProgress(selectedDeviceId.value))
 const stampSearch = ref('')
 const stampSort = ref<StampSortKey>('last')
 const visibleStampLimit = ref(STAMPS_PAGE_SIZE)
-
-function loadCachedStamps(deviceId: string): PassportStampItem[] | null {
-  if (stampsCache.has(deviceId)) return stampsCache.get(deviceId) || []
-  try {
-    const raw = localStorage.getItem(`${STAMPS_LS_PREFIX}${deviceId}`)
-    if (!raw) return null
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return null
-    stampsCache.set(deviceId, parsed)
-    return parsed
-  } catch {
-    return null
-  }
-}
-
-function saveCachedStamps(deviceId: string, items: PassportStampItem[]): void {
-  stampsCache.set(deviceId, items)
-  try {
-    localStorage.setItem(`${STAMPS_LS_PREFIX}${deviceId}`, JSON.stringify(items))
-  } catch {
-    /* ignore storage quota */
-  }
-}
 
 const filteredStamps = computed(() => {
   const kw = stampSearch.value.trim().toUpperCase()
@@ -1680,38 +1658,14 @@ async function refreshDeviceInfo(showErrorToast = false): Promise<void> {
 }
 
 async function loadStamps(force = false): Promise<void> {
-  const dev = selectedDevice.value
-  const client = getSelectedClient()
-  if (!dev || !client) {
-    stamps.value = []
-    return
-  }
-  const cached = loadCachedStamps(dev.id)
-  if (cached && cached.length > 0 && stamps.value.length === 0) {
-    stamps.value = cached
-  }
-  if (!force && stampsRefreshedInSession.has(dev.id) && cached) {
-    stamps.value = cached
-    return
-  }
-  stampsLoading.value = true
-  stampsProgress.value = { current: 0, total: 0 }
+  const devId = selectedDeviceId.value
+  if (!devId) return
   try {
-    const res = await client.getAllStamps({
-      onProgress: (current, total) => {
-        stampsProgress.value = { current, total }
-      }
-    })
-    if (selectedDeviceId.value !== dev.id) return
-    saveCachedStamps(dev.id, res.items)
-    stampsRefreshedInSession.add(dev.id)
-    stamps.value = res.items
+    await passportStampsStore.loadStamps(devId, { force, silent: false })
   } catch (err: any) {
-    if (force || stamps.value.length === 0) {
+    if (!isUnmounted && selectedDeviceId.value === devId && (force || stamps.value.length === 0)) {
       toast.error(t('passport.stamps.loadFailed', { reason: err?.message || String(err) }))
     }
-  } finally {
-    stampsLoading.value = false
   }
 }
 
@@ -2113,10 +2067,9 @@ watch(
     if (!id) {
       deviceInfo.value = null
       resolvedGridAddress.value = ''
-      stamps.value = []
       return
     }
-    stamps.value = loadCachedStamps(id) || []
+    passportStampsStore.hydrateFromCache(id)
     loadRollState(id)
     void hydrateSpeakingHistory(id)
     void refreshDeviceInfo(false)

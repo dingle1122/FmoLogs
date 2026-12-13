@@ -21,9 +21,18 @@
               <span v-if="speaker.callsign === selectedFromCallsign" class="self-tag"
                 >&nbsp;{{ t('realtime.speaking.selfTag') }}</span
               >
-              <strong v-if="todayContactedCallsigns.has(speaker.callsign)">&nbsp;&#9733;</strong>
-              <span v-if="contactCounts.get(speaker.callsign)" class="contact-count">
-                &nbsp;x{{ contactCounts.get(speaker.callsign) }}
+              <strong
+                v-if="
+                  !isPassportAddress(speaker.addressId) &&
+                  todayContactedCallsigns.has(speaker.callsign)
+                "
+                >&nbsp;&#9733;</strong
+              >
+              <span
+                v-if="getContactCount(speaker.callsign, speaker.addressId)"
+                class="contact-count"
+              >
+                &nbsp;x{{ getContactCount(speaker.callsign, speaker.addressId) }}
               </span>
               <span v-if="speaker.address" class="speaker-address">{{ speaker.address }}</span>
               <strong v-if="index < allCurrentSpeakers.length - 1">&nbsp;&nbsp;&nbsp;&nbsp;</strong>
@@ -35,9 +44,14 @@
             <span v-if="currentSpeaker === selectedFromCallsign" class="self-tag"
               >&nbsp;{{ t('realtime.speaking.selfTag') }}</span
             >
-            <strong v-if="todayContactedCallsigns.has(currentSpeaker)">&nbsp;&#9733;</strong>
-            <span v-if="contactCounts.get(currentSpeaker)" class="contact-count">
-              &nbsp;x{{ contactCounts.get(currentSpeaker) }}
+            <strong
+              v-if="
+                !isPassportAddress(activeAddressId) && todayContactedCallsigns.has(currentSpeaker)
+              "
+              >&nbsp;&#9733;</strong
+            >
+            <span v-if="getContactCount(currentSpeaker, activeAddressId)" class="contact-count">
+              &nbsp;x{{ getContactCount(currentSpeaker, activeAddressId) }}
             </span>
             <span v-if="currentSpeakerAddress" class="speaker-address">{{
               currentSpeakerAddress
@@ -124,8 +138,29 @@ const props = defineProps({
   contactCounts: {
     type: Map,
     default: () => new Map()
+  },
+  passportContactCounts: {
+    type: Map,
+    default: () => new Map()
   }
 })
+
+function isPassportAddress(addressId) {
+  const targetId = addressId || props.activeAddressId
+  if (!targetId) return false
+  const address = props.addressList.find((a) => a.id === targetId)
+  return address?.sourceType === 'passport'
+}
+
+function getContactCount(callsign, addressId) {
+  if (!callsign) return 0
+  const normalized = String(callsign).trim().toUpperCase()
+  const targetId = addressId || props.activeAddressId
+  if (isPassportAddress(targetId)) {
+    return props.passportContactCounts?.get(targetId)?.get(normalized) || 0
+  }
+  return props.contactCounts.get(callsign) || props.contactCounts.get(normalized) || 0
+}
 
 // 根据 addressId 获取服务器显示名称
 function getServerName(addressId) {

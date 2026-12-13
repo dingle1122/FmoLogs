@@ -141,6 +141,7 @@ defineProps({
         'more',
         'remoteControl',
         'friendLinks',
+        'passport',
         'about',
         'settings',
         'themes',

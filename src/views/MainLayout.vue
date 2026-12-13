@@ -31,6 +31,7 @@
       :is-audio-muted="isAudioMuted"
       :today-contacted-callsigns="settings.todayContactedCallsigns.value"
       :contact-counts="settings.contactCounts.value"
+      :passport-contact-counts="passportStampsStore.hitCountMapByDevice"
       @click="showSpeakingHistory = true"
       @toggle-audio="handleToggleAudio"
     />
@@ -255,6 +256,7 @@ import { useSpeakingStatusStore } from '../stores/speakingStore'
 import { useSyncStore } from '../stores/syncStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useAudioPlayerStore } from '../stores/audioPlayerStore'
+import { usePassportStampsStore } from '../stores/passportStampsStore'
 import { useDataQuery, useCallsignRecords } from '../composables/useDataQuery'
 import { useDbManager } from '../composables/useDbManager'
 import {
@@ -589,6 +591,36 @@ const callsignRecords = useCallsignRecords()
 
 // 消息服务
 const messageService = useMessageStore()
+
+// Passport 章册共享缓存（供顶部发言条与 Passport 页面共用）
+const passportStampsStore = usePassportStampsStore()
+
+watch(
+  [
+    settings.addressList,
+    settings.activeAddressId,
+    settings.multiSelectMode,
+    settings.selectedAddressIds
+  ],
+  ([addresses, activeId, isMulti, selectedIds]) => {
+    const targetIds = isMulti ? selectedIds : activeId ? [activeId] : []
+    for (const id of targetIds) {
+      const addr = addresses.find((a) => a.id === id)
+      if (addr?.sourceType === 'passport') {
+        void passportStampsStore.loadStamps(id, { force: false, silent: true })
+      }
+    }
+  },
+  { immediate: true }
+)
+
+const _unsubPassportSpeakingStamps = getBridge().engine.events.on('realtime:speaking', (ev) => {
+  if (!ev.isSpeaking || !ev.sourceId) return
+  const addr = settings.addressList.value.find((a) => a.id === ev.sourceId)
+  if (addr?.sourceType === 'passport') {
+    passportStampsStore.scheduleRefreshOnActivity(ev.sourceId)
+  }
+})
 
 // 音频播放：直连 audioPlayerStore
 const _audioStore = useAudioPlayerStore()
@@ -1927,6 +1959,7 @@ const _unregSpeakingHistory = registerModal(
 )
 
 onUnmounted(() => {
+  _unsubPassportSpeakingStamps()
   clearStationImportCloseSchedule()
   _unregCallsignRecords()
   _unregStationList()

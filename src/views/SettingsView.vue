@@ -129,6 +129,7 @@
                   </svg>
                 </button>
                 <button
+                  v-if="(addr.sourceType || 'fmo') === 'fmo'"
                   class="btn-icon"
                   :title="t('settings.fmo.openFmoPage')"
                   @click="openFmoPage(addr)"
