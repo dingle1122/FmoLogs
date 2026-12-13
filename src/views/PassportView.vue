@@ -211,7 +211,7 @@
               </button>
             </div>
 
-            <!-- 卡片 2：本机呼号与状态刷新 -->
+            <!-- 卡片 2：本机呼号 -->
             <div class="station-info-item">
               <div class="station-info-card" :title="t('passport.info.callsign')">
                 <svg class="station-info-watermark" viewBox="0 0 24 24" aria-hidden="true">
@@ -220,12 +220,9 @@
                   <circle cx="15.5" cy="14" r="3" />
                   <path d="M7 12h3M7 16h2" />
                 </svg>
-                <div class="screen-mode-content">
-                  <strong>
+                <div class="station-card-stack">
+                  <strong class="station-card-title">
                     <span>{{ deviceInfo?.call || '--' }}</span>
-                    <button type="button" :disabled="infoLoading" @click="refreshDeviceInfo(true)">
-                      {{ infoLoading ? t('common.status.refreshing') : t('passport.refreshInfo') }}
-                    </button>
                   </strong>
                   <span class="station-card-sub">{{ t('passport.info.callsign') }}</span>
                 </div>
@@ -2088,15 +2085,18 @@ onMounted(() => {
   historyCleanupTimer = setInterval(() => {
     cleanupExpiredSpeakingHistory()
   }, 60 * 1000)
-  infoRefreshTimer = setInterval(() => {
-    if (
-      selectedDeviceId.value &&
-      !infoLoading.value &&
-      (typeof document === 'undefined' || document.visibilityState === 'visible')
-    ) {
-      void refreshDeviceInfo(false)
-    }
-  }, 60 * 1000)
+  infoRefreshTimer = setInterval(
+    () => {
+      if (
+        selectedDeviceId.value &&
+        !infoLoading.value &&
+        (typeof document === 'undefined' || document.visibilityState === 'visible')
+      ) {
+        void refreshDeviceInfo(false)
+      }
+    },
+    5 * 60 * 1000
+  )
   unsubEngineSpeaking = getBridge().engine.events.on('realtime:speaking', (ev) => {
     if (!ev.isSpeaking || ev.sourceId !== selectedDeviceId.value) return
     const raw = ev.raw as {
@@ -2615,6 +2615,10 @@ onUnmounted(() => {
   max-width: 100%;
   font-size: 0.92rem;
   font-weight: 700;
+  color: var(--text-primary);
+}
+
+.station-info-card-action .station-card-title {
   color: inherit;
 }
 
@@ -2638,67 +2642,6 @@ onUnmounted(() => {
 .station-info-card-action .station-card-sub {
   color: inherit;
   opacity: 0.82;
-}
-
-.screen-mode-content {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.28rem;
-  width: 100%;
-  min-width: 0;
-  padding-right: 0.75rem;
-  line-height: 1.2;
-  z-index: 1;
-}
-
-.screen-mode-content strong {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 0.92rem;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.screen-mode-content strong span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.screen-mode-content button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  height: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-tertiary);
-  font-family: inherit;
-  font-size: 0.82rem;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.screen-mode-content button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .screen-mode-content button:not(:disabled):hover {
-    color: var(--text-primary);
-  }
 }
 
 .contact-stats-content {

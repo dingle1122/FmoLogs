@@ -42,7 +42,7 @@ export interface PassportClientOptions extends PassportHttpClientOptions {
   rollErrorMaxIntervalMs?: number
   /** 页面处于后台时的轮询间隔（毫秒），默认 8000ms */
   rollHiddenIntervalMs?: number
-  /** 中继与本机信息轮询间隔（毫秒），默认 30000ms；设 <=0 可禁用 */
+  /** 中继与本机信息轮询间隔（毫秒），默认 300000ms（5 分钟）；设 <=0 可禁用 */
   infoPollIntervalMs?: number
   /** 是否在 connect() 时自动开启轮询，默认 true */
   autoPoll?: boolean
@@ -64,7 +64,7 @@ const DEFAULT_ROLL_POLL_MAX_INTERVAL_MS = 5000
 const DEFAULT_ROLL_IDLE_GRACE_POLLS = 5
 const DEFAULT_ROLL_ERROR_MAX_INTERVAL_MS = 10000
 const DEFAULT_ROLL_HIDDEN_INTERVAL_MS = 8000
-const DEFAULT_INFO_POLL_INTERVAL_MS = 30000
+const DEFAULT_INFO_POLL_INTERVAL_MS = 5 * 60 * 1000
 const MAX_CLOCK_OFFSET_SAMPLES = 8
 
 interface MinimalDocumentLike {
