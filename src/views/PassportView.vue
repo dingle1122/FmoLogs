@@ -88,6 +88,32 @@
                 </span>
                 <span class="speaker-contact-meta">
                   <span class="speaker-contact-count">x{{ displaySpeakerStampCount }}</span>
+                  <button
+                    v-if="displaySpeakerStampEntry"
+                    type="button"
+                    class="speaker-stamp-badge"
+                    :class="{ idle: !isSpeakerActive }"
+                    :title="displaySpeakerStampEntry.id"
+                    @click.stop="openHeroStampPreview"
+                    @dblclick.stop
+                  >
+                    <img
+                      v-if="getStampCardImageUrl(displaySpeaker.call)"
+                      class="speaker-stamp-img"
+                      :src="getStampCardImageUrl(displaySpeaker.call)!"
+                      :alt="displaySpeakerStampEntry.id"
+                      decoding="async"
+                      @error="markStampImageFailed(displaySpeaker.call)"
+                    />
+                    <svg v-else class="speaker-stamp-svg" viewBox="0 0 100 100" aria-hidden="true">
+                      <component
+                        :is="shape.tag"
+                        v-for="(shape, sIdx) in getStampCardSvgShapes(displaySpeaker.call)"
+                        :key="sIdx"
+                        v-bind="shape.attrs"
+                      />
+                    </svg>
+                  </button>
                 </span>
               </div>
             </div>
@@ -472,8 +498,35 @@
               </div>
             </div>
 
-            <div v-for="(item, index) in displayedStamps" :key="item.c" class="contact-row">
-              <span class="contact-index-bg" aria-hidden="true">{{ index + 1 }}</span>
+            <div
+              v-for="item in displayedStamps"
+              :key="item.c"
+              class="contact-row"
+              role="button"
+              tabindex="0"
+              @click="openStampPreview(item)"
+              @keydown.enter.prevent="openStampPreview(item)"
+              @keydown.space.prevent="openStampPreview(item)"
+            >
+              <span class="contact-stamp-bg" aria-hidden="true">
+                <img
+                  v-if="getStampCardImageUrl(item.c)"
+                  class="contact-stamp-img"
+                  :src="getStampCardImageUrl(item.c)!"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  @error="markStampImageFailed(item.c)"
+                />
+                <svg v-else class="contact-stamp-svg" viewBox="0 0 100 100" aria-hidden="true">
+                  <component
+                    :is="shape.tag"
+                    v-for="(shape, sIdx) in getStampCardSvgShapes(item.c)"
+                    :key="sIdx"
+                    v-bind="shape.attrs"
+                  />
+                </svg>
+              </span>
               <div class="contact-name">
                 <div class="contact-topline">
                   <strong>{{ item.c || '-' }}</strong>
@@ -841,6 +894,49 @@
         @select="handleSelectRelay"
       />
     </Teleport>
+
+    <!-- 印章放大预览弹框 -->
+    <Teleport to="body">
+      <Transition name="stamp-preview">
+        <div
+          v-if="stampPreviewCall"
+          class="stamp-preview-overlay"
+          role="dialog"
+          aria-modal="true"
+          @click.self="closeStampPreview"
+        >
+          <div class="stamp-preview-dialog">
+            <button
+              type="button"
+              class="stamp-preview-close"
+              :aria-label="t('common.actions.close')"
+              @click="closeStampPreview"
+            >
+              &times;
+            </button>
+            <div class="stamp-preview-stage">
+              <img
+                v-if="getStampCardImageUrl(stampPreviewCall)"
+                class="stamp-preview-img"
+                :src="getStampCardImageUrl(stampPreviewCall)!"
+                :alt="stampPreviewCall"
+                decoding="async"
+                @error="markStampImageFailed(stampPreviewCall)"
+              />
+              <svg v-else class="stamp-preview-svg" viewBox="0 0 100 100" aria-hidden="true">
+                <component
+                  :is="shape.tag"
+                  v-for="(shape, sIdx) in getStampCardSvgShapes(stampPreviewCall)"
+                  :key="sIdx"
+                  v-bind="shape.attrs"
+                />
+              </svg>
+            </div>
+            <strong class="stamp-preview-call">{{ stampPreviewCall }}</strong>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -860,6 +956,12 @@ import { gridToAddress } from '@/platform/gridService'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useSpeakingStatusStore } from '@/stores/speakingStore'
 import { usePassportStampsStore } from '@/stores/passportStampsStore'
+import {
+  getBuiltinPassportStampShapes,
+  getPassportStampImageUrl,
+  isBuiltinPassportStampId,
+  type PassportStampSvgShape
+} from '@/utils/passportStampIcons'
 import { formatDateTime, formatIsoDateTime, unixSecondsToDate } from '@/utils/dateTime'
 import {
   formatDurationMmSs,
@@ -1516,6 +1618,103 @@ const remainingStampsCount = computed(() =>
   Math.max(0, filteredStamps.value.length - displayedStamps.value.length)
 )
 
+const stampStyleMap = computed(() => passportStampsStore.getStampStyleMap(selectedDeviceId.value))
+const displaySpeakerStampEntry = computed(() => {
+  const call = displaySpeaker.value?.call
+  if (!call) return null
+  return stampStyleMap.value[call.trim().toUpperCase()] || null
+})
+const failedStampImgCalls = ref<Set<string>>(new Set())
+const stampPreviewCall = ref<string | null>(null)
+
+function openStampPreview(item: PassportStampItem): void {
+  const call = String(item.c || '')
+    .trim()
+    .toUpperCase()
+  if (!call) return
+  stampPreviewCall.value = call
+}
+
+function openHeroStampPreview(): void {
+  const call = displaySpeaker.value?.call?.trim().toUpperCase()
+  if (!call) return
+  stampPreviewCall.value = call
+}
+
+function closeStampPreview(): void {
+  stampPreviewCall.value = null
+}
+
+function handleStampPreviewKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && stampPreviewCall.value) {
+    closeStampPreview()
+  }
+}
+
+watch(stampPreviewCall, (val, _prev, onCleanup) => {
+  if (!val) return
+  window.addEventListener('keydown', handleStampPreviewKeydown)
+  onCleanup(() => {
+    window.removeEventListener('keydown', handleStampPreviewKeydown)
+  })
+})
+
+function markStampImageFailed(callsign: string): void {
+  const key = String(callsign || '')
+    .trim()
+    .toUpperCase()
+  if (!key || failedStampImgCalls.value.has(key)) return
+  const next = new Set(failedStampImgCalls.value)
+  next.add(key)
+  failedStampImgCalls.value = next
+}
+
+function getStampCardImageUrl(callsign: string): string | null {
+  const key = String(callsign || '')
+    .trim()
+    .toUpperCase()
+  if (!key || failedStampImgCalls.value.has(key)) return null
+  const entry = stampStyleMap.value[key]
+  if (!entry?.id || isBuiltinPassportStampId(entry.id)) return null
+  return getPassportStampImageUrl(entry.id, entry.img)
+}
+
+function getStampCardSvgShapes(callsign: string): PassportStampSvgShape[] {
+  const key = String(callsign || '')
+    .trim()
+    .toUpperCase()
+  const entry = key ? stampStyleMap.value[key] : undefined
+  return getBuiltinPassportStampShapes(entry?.id)
+}
+
+watch(
+  [selectedDeviceId, displayedStamps],
+  ([devId, list]) => {
+    if (!devId) return
+    void passportStampsStore.loadStampStylesFromDevice(devId)
+    if (list.length > 0) {
+      void passportStampsStore.ensureStampStylesForCallsigns(
+        devId,
+        list.map((item) => item.c)
+      )
+    }
+  },
+  { immediate: true }
+)
+
+watch(
+  [selectedDeviceId, () => displaySpeaker.value?.call || ''],
+  ([devId, call]) => {
+    if (!devId || !call) return
+    void passportStampsStore.ensureStampStylesForCallsigns(devId, [call])
+  },
+  { immediate: true }
+)
+
+watch(selectedDeviceId, () => {
+  failedStampImgCalls.value = new Set()
+})
+
 function loadMoreStamps(): void {
   visibleStampLimit.value += STAMPS_PAGE_SIZE
 }
@@ -1659,6 +1858,9 @@ async function loadStamps(force = false): Promise<void> {
   if (!devId) return
   try {
     await passportStampsStore.loadStamps(devId, { force, silent: false })
+    if (force) {
+      void passportStampsStore.loadStampStylesFromDevice(devId, true)
+    }
   } catch (err: any) {
     if (!isUnmounted && selectedDeviceId.value === devId && (force || stamps.value.length === 0)) {
       toast.error(t('passport.stamps.loadFailed', { reason: err?.message || String(err) }))
@@ -2396,6 +2598,43 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
+.speaker-stamp-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(2.35rem, 5.4vw, 3.85rem);
+  height: clamp(2.35rem, 5.4vw, 3.85rem);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.16s ease;
+}
+
+.speaker-stamp-badge:hover {
+  transform: scale(1.06);
+}
+
+.speaker-stamp-badge.idle {
+  opacity: 0.72;
+}
+
+.speaker-stamp-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.speaker-stamp-svg {
+  width: 92%;
+  height: 92%;
+  color: #ff7a1a;
+}
+
 .speaker-details,
 .history-meta {
   display: flex;
@@ -2871,7 +3110,7 @@ onUnmounted(() => {
 
 .contact-row {
   border-left: 0;
-  cursor: default;
+  cursor: pointer;
 }
 
 .contact-index-bg,
@@ -2886,6 +3125,174 @@ onUnmounted(() => {
   opacity: 0.065;
   pointer-events: none;
   z-index: 0;
+}
+
+.contact-stamp-bg {
+  position: absolute;
+  right: 0.36rem;
+  bottom: 0.24rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.contact-stamp-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.34;
+  transition: opacity 0.18s ease;
+}
+
+.contact-stamp-svg {
+  width: 90%;
+  height: 90%;
+  color: #ff7a1a;
+  opacity: 0.26;
+  transition: opacity 0.18s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .contact-row:hover {
+    background: var(--dashboard-card-bg-hover);
+  }
+
+  .contact-row:hover .contact-stamp-img {
+    opacity: 0.56;
+  }
+
+  .contact-row:hover .contact-stamp-svg {
+    opacity: 0.44;
+  }
+}
+
+.stamp-preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(8, 12, 16, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.stamp-preview-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(17rem, 86vw);
+  padding: 2rem 1.5rem 1.45rem;
+  border: 1px solid var(--border-light);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(255, 122, 26, 0.12) 0%, transparent 62%), var(--bg-card);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.stamp-preview-close {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--alpha-neutral-08, rgba(128, 128, 128, 0.1));
+  color: var(--text-tertiary);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    transform 0.15s ease;
+}
+
+.stamp-preview-close:hover {
+  background: var(--alpha-neutral-12);
+  color: var(--text-primary);
+  transform: scale(1.06);
+}
+
+.stamp-preview-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 7.75rem;
+  height: 7.75rem;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 122, 26, 0.12) 0%,
+    rgba(255, 122, 26, 0.02) 64%,
+    transparent 74%
+  );
+}
+
+.stamp-preview-img {
+  width: 104px;
+  height: 104px;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.26));
+  user-select: none;
+}
+
+.stamp-preview-svg {
+  width: 96px;
+  height: 96px;
+  color: #ff7a1a;
+  filter: drop-shadow(0 6px 14px rgba(255, 122, 26, 0.2));
+}
+
+.stamp-preview-call {
+  margin-top: 0.8rem;
+  color: var(--text-primary);
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.stamp-preview-enter-active,
+.stamp-preview-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.stamp-preview-enter-active .stamp-preview-dialog,
+.stamp-preview-leave-active .stamp-preview-dialog {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.stamp-preview-enter-from,
+.stamp-preview-leave-to {
+  opacity: 0;
+}
+
+.stamp-preview-enter-from .stamp-preview-dialog,
+.stamp-preview-leave-to .stamp-preview-dialog {
+  opacity: 0;
+  transform: scale(0.92) translateY(8px);
 }
 
 .history-row.active .history-index-bg {

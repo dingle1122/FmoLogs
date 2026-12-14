@@ -14,6 +14,7 @@ export interface PassportEndpoints {
   muteUrl: string
   stampsUrl: string
   relayUrl: string
+  dumpUrl: string
 }
 
 export interface PassportRollEvent {
@@ -104,6 +105,21 @@ export interface PassportStampsResponse {
   total: number
   /** 当前页条目 */
   page: PassportStampItem[]
+}
+
+export interface PassportStampStyleItem {
+  /** 呼号 */
+  c: string
+  /** 印章样式 ID（内置 G001~G012 或云端发行章如 P001/C040/A002） */
+  id: string
+}
+
+export interface PassportDumpStyleResponse {
+  ok: boolean
+  v?: number
+  call?: string
+  style: PassportStampStyleItem[]
+  err?: string
 }
 
 export interface PassportSwitchRelayResponse {

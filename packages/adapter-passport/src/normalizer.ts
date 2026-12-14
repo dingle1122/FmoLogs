@@ -28,7 +28,8 @@ export function buildPassportEndpoints(host: string, protocol = 'http'): Passpor
     rollUrl: `${httpBaseUrl}/api/roll`,
     muteUrl: `${httpBaseUrl}/api/mute`,
     stampsUrl: `${httpBaseUrl}/api/stamps`,
-    relayUrl: `${httpBaseUrl}/api/relay`
+    relayUrl: `${httpBaseUrl}/api/relay`,
+    dumpUrl: `${httpBaseUrl}/api/dump`
   }
 }
 

@@ -5,6 +5,7 @@ import {
   normalizePassportCallsign
 } from '../normalizer'
 import type {
+  PassportDumpStyleResponse,
   PassportEndpoints,
   PassportInfoResponse,
   PassportMuteListResponse,
@@ -12,6 +13,7 @@ import type {
   PassportMuteOp,
   PassportRollResponse,
   PassportStampItem,
+  PassportStampStyleItem,
   PassportStampsResponse,
   PassportSwitchRelayResponse
 } from '../types'
@@ -226,6 +228,28 @@ export class PassportHttpClient {
     }
 
     return { total, items }
+  }
+
+  /**
+   * 获取设备后台保存的「呼号 -> 印章样式 ID」列表（`GET /api/dump?what=style`）。
+   * 仅在设备处于后台网页设置模式或固件支持该路由时可用。
+   */
+  async getStampStyles(): Promise<PassportStampStyleItem[]> {
+    const url = `${this.endpoints.dumpUrl}?what=style`
+    const data = await this.requestJson<PassportDumpStyleResponse>(url, { method: 'GET' })
+    if (!data?.ok || !Array.isArray(data.style)) {
+      throw new Error(data?.err || `Passport dump style failed (${url})`)
+    }
+    return data.style
+      .map((item) => ({
+        c: String(item?.c || '')
+          .trim()
+          .toUpperCase(),
+        id: String(item?.id || '')
+          .trim()
+          .toUpperCase()
+      }))
+      .filter((item) => item.c.length > 0 && item.id.length > 0)
   }
 
   async switchRelay(idx: number): Promise<PassportSwitchRelayResponse> {

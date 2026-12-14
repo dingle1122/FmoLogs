@@ -23,7 +23,8 @@ import type {
   PassportRollEvent,
   PassportRollProfile,
   PassportSourceConfigData,
-  PassportStampItem
+  PassportStampItem,
+  PassportStampStyleItem
 } from '../types'
 import {
   PassportHttpClient,
@@ -414,6 +415,10 @@ export class PassportSourceClient implements ISourceClient {
     options: PassportGetAllStampsOptions = {}
   ): Promise<{ total: number; items: PassportStampItem[] }> {
     return this.http.getAllStamps(options)
+  }
+
+  async getStampStyles(): Promise<PassportStampStyleItem[]> {
+    return this.http.getStampStyles()
   }
 
   async pullQsoLogs(ctx: SyncPullContext): Promise<SyncPullResult> {
