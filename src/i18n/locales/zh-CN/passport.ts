@@ -65,17 +65,19 @@ export const passport = {
     colFreq: '频率',
     colDevice: '设备',
     colQth: 'QTH',
+    colGrid: '网格',
     colAntenna: '天线',
     colCount: '语音次数',
     editHint: '点击编辑',
     phFreq: '如 438.500',
     phDevice: '如 FT-5DR',
     phQth: '如 上海浦东',
+    phGrid: '如 PM01OA',
     phAntenna: '如 RH770',
     emptyIdle: '点「开启点名」开始记录本局语音到达',
     emptyRunning: '点名进行中，等待有人开口…',
     emptyStopped: '本局已结束，点「开启点名」再来一局',
-    inlineEditTip: '提示：点击「频率 / 设备 / QTH / 天线」可直接编辑，设备广播新值时自动补齐。',
+    inlineEditTip: '提示：点击「频率 / 设备 / QTH / 网格 / 天线」可直接编辑，设备广播新值时自动补齐。',
     notConnectedHint:
       '提示：如需实时记录语音到达，请先将此 Passport 设备设为当前主设备（或在多选模式中选中）。'
   }

@@ -86,7 +86,7 @@
                 <span class="speaker-callsign" :class="{ idle: !isSpeakerActive }">
                   {{ displaySpeaker.call }}
                 </span>
-                <span class="speaker-contact-meta">
+                <span v-if="heroElements['contact-meta']" class="speaker-contact-meta">
                   <span class="speaker-contact-count">x{{ displaySpeakerStampCount }}</span>
                   <button
                     v-if="displaySpeakerStampEntry"
@@ -98,9 +98,9 @@
                     @dblclick.stop
                   >
                     <img
-                      v-if="getStampCardImageUrl(displaySpeaker.call)"
+                      v-if="getStampEntryImageUrl(displaySpeaker.call, displaySpeakerStampEntry)"
                       class="speaker-stamp-img"
-                      :src="getStampCardImageUrl(displaySpeaker.call)!"
+                      :src="getStampEntryImageUrl(displaySpeaker.call, displaySpeakerStampEntry)!"
                       :alt="displaySpeakerStampEntry.id"
                       decoding="async"
                       @error="markStampImageFailed(displaySpeaker.call)"
@@ -108,7 +108,9 @@
                     <svg v-else class="speaker-stamp-svg" viewBox="0 0 100 100" aria-hidden="true">
                       <component
                         :is="shape.tag"
-                        v-for="(shape, sIdx) in getStampCardSvgShapes(displaySpeaker.call)"
+                        v-for="(shape, sIdx) in getBuiltinPassportStampShapes(
+                          displaySpeakerStampEntry.id
+                        )"
                         :key="sIdx"
                         v-bind="shape.attrs"
                       />
@@ -118,13 +120,48 @@
               </div>
             </div>
 
-            <div v-if="heroElements.details" class="speaker-details">
-              <span v-if="displaySpeaker.relay || deviceInfo?.relay" class="detail-tag">{{
-                displaySpeaker.relay || deviceInfo?.relay
+            <div v-if="showSpeakerDetails" class="speaker-details">
+              <span
+                v-if="heroElements['server-name'] && (displaySpeaker.relay || deviceInfo?.relay)"
+                class="detail-tag"
+                >{{ displaySpeaker.relay || deviceInfo?.relay }}</span
+              >
+              <span v-if="heroElements.grid && displaySpeaker.grid" class="speaker-grid">{{
+                displaySpeaker.grid
               }}</span>
-              <span v-if="displaySpeaker.qth">{{ displaySpeaker.qth }}</span>
-              <span v-if="displaySpeaker.device">{{ displaySpeaker.device }}</span>
-              <span v-if="displaySpeaker.freq">{{ displaySpeaker.freq }} MHz</span>
+              <span v-if="heroElements.address && displaySpeakerAddress">{{
+                displaySpeakerAddress
+              }}</span>
+              <span v-if="heroElements.address && displaySpeaker.qth" class="speaker-qth">
+                <svg class="inline-meta-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z" />
+                  <circle cx="12" cy="10" r="3" />
+                </svg>
+                <span>{{ displaySpeaker.qth }}</span>
+              </span>
+              <span v-if="heroElements['server-name'] && displaySpeaker.device">{{
+                displaySpeaker.device
+              }}</span>
+              <span
+                v-if="heroElements['server-name'] && displaySpeaker.freq"
+                class="speaker-freq"
+                >{{ displaySpeaker.freq }}&nbsp;MHz</span
+              >
+            </div>
+
+            <div
+              v-if="heroElements.geo && displaySpeakerGeoText"
+              class="metric-block geo-block"
+            >
+              <span
+                class="geo-icon"
+                :style="{ transform: `rotate(${displaySpeakerBearing || 0}deg)` }"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 4 19 20 12 16 5 20 12 4Z" />
+                </svg>
+              </span>
+              <strong>{{ displaySpeakerGeoText }}</strong>
             </div>
           </div>
 
@@ -362,11 +399,39 @@
 
                 <div class="history-meta">
                   <span v-if="record.relay" class="detail-tag">{{ record.relay }}</span>
-                  <span class="history-address">{{
-                    [record.qth, record.device, record.freq ? `${record.freq} MHz` : '']
-                      .filter(Boolean)
-                      .join(' ')
-                  }}</span>
+                  <div v-if="record.grid || record.freq" class="history-tags-row">
+                    <span v-if="record.grid" class="history-grid-tag">{{
+                      record.grid.toUpperCase()
+                    }}</span>
+                    <span v-if="record.freq" class="history-freq-tag"
+                      >{{ record.freq }}&nbsp;MHz</span
+                    >
+                  </div>
+                  <div v-if="getGridAddressText(record.grid)" class="history-loc">
+                    {{ getGridAddressText(record.grid) }}
+                  </div>
+                  <div v-if="record.qth || record.device" class="history-qth">
+                    <span
+                      v-if="record.qth"
+                      class="history-qth-part"
+                      :class="{ 'has-next': Boolean(record.device) }"
+                      ><span class="history-icon-pair"
+                        ><svg class="history-meta-icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z" />
+                          <circle cx="12" cy="10" r="3" /></svg
+                        >{{ splitFirstChar(record.qth)[0] }}</span
+                      >{{ splitFirstChar(record.qth)[1] }}</span
+                    ><wbr v-if="record.qth && record.device" /><span
+                      v-if="record.device"
+                      class="history-device-part"
+                      ><span class="history-icon-pair"
+                        ><svg class="history-meta-icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="6" y="7" width="12" height="14" rx="2" />
+                          <path d="M9 7V3M10 12h4M10 16h4" /></svg
+                        >{{ splitFirstChar(record.device)[0] }}</span
+                      >{{ splitFirstChar(record.device)[1] }}</span
+                    >
+                  </div>
                 </div>
               </div>
 
@@ -688,6 +753,7 @@
                       <th>{{ t('passport.roll.colFreq') }}</th>
                       <th>{{ t('passport.roll.colDevice') }}</th>
                       <th>{{ t('passport.roll.colQth') }}</th>
+                      <th>{{ t('passport.roll.colGrid') }}</th>
                       <th>{{ t('passport.roll.colAntenna') }}</th>
                       <th class="col-num">{{ t('passport.roll.colCount') }}</th>
                       <th class="col-num"></th>
@@ -703,7 +769,7 @@
                         :key="field"
                         class="editable-cell"
                         :class="{
-                          mono: field === 'f',
+                          mono: field === 'f' || field === 'g',
                           'is-editing':
                             editingCell && editingCell.idx === idx && editingCell.field === field
                         }"
@@ -945,6 +1011,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type {
   PassportInfoResponse,
+  PassportQsoEvent,
   PassportRollEvent,
   PassportSourceClient,
   PassportStampItem,
@@ -958,7 +1025,6 @@ import { useSpeakingStatusStore } from '@/stores/speakingStore'
 import { usePassportStampsStore } from '@/stores/passportStampsStore'
 import {
   getBuiltinPassportStampShapes,
-  getPassportStampImageUrl,
   isBuiltinPassportStampId,
   type PassportStampSvgShape
 } from '@/utils/passportStampIcons'
@@ -975,7 +1041,7 @@ import { registerModal, useModalBackHandler } from '@/composables/useModalBackHa
 
 const emit = defineEmits(['toggle-dashboard-fullscreen', 'open-channel-list'])
 
-type EditableField = 'f' | 'r' | 'q' | 'a'
+type EditableField = 'f' | 'r' | 'q' | 'g' | 'a'
 type StampSortKey = 'last' | 'count' | 'first'
 type PassportPanelId = 'info-cards' | 'speaking-history' | 'stamps' | 'roll'
 type PassportHeroElementId =
@@ -983,7 +1049,11 @@ type PassportHeroElementId =
   | 'utc-time'
   | 'watermark'
   | 'callsign'
-  | 'details'
+  | 'contact-meta'
+  | 'server-name'
+  | 'grid'
+  | 'address'
+  | 'geo'
   | 'duration'
 
 interface PassportPanelLayout {
@@ -1003,7 +1073,11 @@ const DEFAULT_HERO_ELEMENTS: Record<PassportHeroElementId, boolean> = {
   'utc-time': true,
   watermark: true,
   callsign: true,
-  details: true,
+  'contact-meta': true,
+  'server-name': true,
+  grid: true,
+  address: true,
+  geo: true,
   duration: true
 }
 
@@ -1046,12 +1120,18 @@ function loadHeroElements(): Record<PassportHeroElementId, boolean> {
     const raw = localStorage.getItem(HERO_LS_KEY)
     if (!raw) return { ...DEFAULT_HERO_ELEMENTS }
     const parsed = JSON.parse(raw)
+    const legacyDetails = parsed?.details !== false
     return {
       'local-time': parsed?.['local-time'] !== false,
       'utc-time': parsed?.['utc-time'] !== false,
       watermark: parsed?.watermark !== false,
       callsign: parsed?.callsign !== false,
-      details: parsed?.details !== false,
+      'contact-meta': parsed?.['contact-meta'] !== false,
+      'server-name':
+        parsed?.['server-name'] !== undefined ? parsed['server-name'] !== false : legacyDetails,
+      grid: parsed?.grid !== undefined ? parsed.grid !== false : legacyDetails,
+      address: parsed?.address !== undefined ? parsed.address !== false : legacyDetails,
+      geo: parsed?.geo !== undefined ? parsed.geo !== false : legacyDetails,
       duration: parsed?.duration !== false
     }
   } catch {
@@ -1067,6 +1147,7 @@ interface RollRow {
   f: string
   r: string
   q: string
+  g: string
   a: string
   hot?: boolean
 }
@@ -1077,11 +1158,14 @@ interface PassportSpeakingRecord {
   freq: string
   device: string
   qth: string
+  grid?: string
+  stampId?: string
+  blessing?: string
   startTime: number
   endTime: number | null
 }
 
-const editableFields: EditableField[] = ['f', 'r', 'q', 'a']
+const editableFields: EditableField[] = ['f', 'r', 'q', 'g', 'a']
 
 const router = useRouter()
 const settingsStore = useSettingsStore()
@@ -1109,6 +1193,11 @@ const showHeroClock = computed(() =>
 const showStackedSpeakerClock = computed(() =>
   Boolean(heroElements.value['local-time'] && heroElements.value['utc-time'])
 )
+const showSpeakerDetails = computed(() =>
+  Boolean(
+    heroElements.value['server-name'] || heroElements.value.grid || heroElements.value.address
+  )
+)
 
 const panelLabels = computed<Record<PassportPanelId, string>>(() => ({
   'info-cards': t('dashboard.panels.reachabilityInfo'),
@@ -1122,7 +1211,11 @@ const heroElementOptions = computed<Array<{ id: PassportHeroElementId; label: st
   { id: 'utc-time', label: t('dashboard.hero.elements.utcTime') },
   { id: 'watermark', label: t('dashboard.hero.elements.watermark') },
   { id: 'callsign', label: t('dashboard.hero.elements.callsign') },
-  { id: 'details', label: t('dashboard.hero.elements.serverName') },
+  { id: 'contact-meta', label: t('dashboard.hero.elements.contactMeta') },
+  { id: 'server-name', label: t('dashboard.hero.elements.serverName') },
+  { id: 'grid', label: t('dashboard.hero.elements.grid') },
+  { id: 'address', label: t('dashboard.hero.elements.address') },
+  { id: 'geo', label: t('dashboard.hero.elements.geo') },
   { id: 'duration', label: t('dashboard.hero.elements.duration') }
 ])
 
@@ -1265,7 +1358,7 @@ function formatGridAddress(
     const clean = (seg || '').trim()
     if (clean && !parts.includes(clean)) parts.push(clean)
   }
-  if (parts.length > 0) return parts.join(' ')
+  if (parts.length > 0) return parts.join('-')
   return (addr.country || '').trim()
 }
 
@@ -1378,9 +1471,159 @@ const speakerDurationText = computed(() => {
   return formatDurationMmSs(Math.max(0, end - sp.startTime))
 })
 
+function gridToLatLng(grid?: string | null): { lat: number; lng: number } | null {
+  const raw = String(grid || '')
+    .trim()
+    .toUpperCase()
+  if (raw.length < 4) return null
+  const clean = raw.length >= 6 ? raw.slice(0, 6) : raw.slice(0, 4)
+  if (!/^[A-R]{2}\d{2}([A-X]{2})?$/.test(clean)) return null
+  let lng = (clean.charCodeAt(0) - 65) * 20 - 180
+  let lat = (clean.charCodeAt(1) - 65) * 10 - 90
+  lng += parseInt(clean[2], 10) * 2
+  lat += parseInt(clean[3], 10) * 1
+  if (clean.length >= 6) {
+    lng += ((clean.charCodeAt(4) - 65) * 5) / 60
+    lat += ((clean.charCodeAt(5) - 65) * 2.5) / 60
+    lng += 2.5 / 60
+    lat += 1.25 / 60
+  } else {
+    lng += 1
+    lat += 0.5
+  }
+  return { lat, lng }
+}
+
+function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371
+  const dLat = ((lat2 - lat1) * Math.PI) / 180
+  const dLon = ((lon2 - lon1) * Math.PI) / 180
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+function calcBearing(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const dLon = ((lon2 - lon1) * Math.PI) / 180
+  const y = Math.sin(dLon) * Math.cos((lat2 * Math.PI) / 180)
+  const x =
+    Math.cos((lat1 * Math.PI) / 180) * Math.sin((lat2 * Math.PI) / 180) -
+    Math.sin((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.cos(dLon)
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
+}
+
+function bearingToDirection(bearing: number): string {
+  const dirs: Array<[number, string]> = [
+    [22.5, t('dashboard.directions.n')],
+    [67.5, t('dashboard.directions.ne')],
+    [112.5, t('dashboard.directions.e')],
+    [157.5, t('dashboard.directions.se')],
+    [202.5, t('dashboard.directions.s')],
+    [247.5, t('dashboard.directions.sw')],
+    [292.5, t('dashboard.directions.w')],
+    [337.5, t('dashboard.directions.nw')],
+    [360, t('dashboard.directions.n')]
+  ]
+  for (const [limit, label] of dirs) {
+    if (bearing < limit) return label
+  }
+  return t('dashboard.directions.n')
+}
+
+const myDeviceCoords = computed(() => gridToLatLng(deviceInfo.value?.grid))
+const speakerGridAddressMap = ref<Record<string, string>>({})
+const gridAddressInFlight = new Set<string>()
+
+async function ensureGridAddress(grid?: string | null): Promise<void> {
+  const key = String(grid || '')
+    .trim()
+    .toUpperCase()
+  if (!key || key in speakerGridAddressMap.value || gridAddressInFlight.has(key)) return
+  gridAddressInFlight.add(key)
+  try {
+    const addr = await gridToAddress(key)
+    const formatted = formatGridAddress(addr)
+    speakerGridAddressMap.value = {
+      ...speakerGridAddressMap.value,
+      [key]: formatted
+    }
+  } catch {
+    /* ignore */
+  } finally {
+    gridAddressInFlight.delete(key)
+  }
+}
+
+function getGridAddressText(grid?: string | null): string {
+  const key = String(grid || '')
+    .trim()
+    .toUpperCase()
+  if (!key) return ''
+  return speakerGridAddressMap.value[key] || ''
+}
+
+function splitFirstChar(text?: string | null): [string, string] {
+  const chars = Array.from(String(text || '').trim())
+  return [chars[0] || '', chars.slice(1).join('')]
+}
+
+const displaySpeakerAddress = computed(() => getGridAddressText(displaySpeaker.value?.grid))
+
+function getGridDistanceText(grid?: string | null): string {
+  const mine = myDeviceCoords.value
+  if (!mine) return ''
+  const target = gridToLatLng(grid)
+  if (!target) return ''
+  const dist = haversineDistance(mine.lat, mine.lng, target.lat, target.lng)
+  if (!Number.isFinite(dist)) return ''
+  if (dist < 1) return `${Math.round(dist * 1000)}m`
+  return `${dist.toFixed(1)}km`
+}
+
+const displaySpeakerDistance = computed(() => getGridDistanceText(displaySpeaker.value?.grid))
+
+const displaySpeakerBearing = computed<number | null>(() => {
+  const mine = myDeviceCoords.value
+  if (!mine) return null
+  const target = gridToLatLng(displaySpeaker.value?.grid)
+  if (!target) return null
+  const bearing = calcBearing(mine.lat, mine.lng, target.lat, target.lng)
+  return Number.isFinite(bearing) ? bearing : null
+})
+
+const displaySpeakerGeoText = computed(() => {
+  if (displaySpeakerBearing.value === null || !displaySpeakerDistance.value) return ''
+  const deg = displaySpeakerBearing.value
+  return `${bearingToDirection(deg)} ${Math.round(deg)}° ${displaySpeakerDistance.value}`
+})
+
+watch(
+  speakingHistory,
+  (list) => {
+    for (const item of list) {
+      if (item.grid) {
+        void ensureGridAddress(item.grid)
+      }
+    }
+  },
+  { immediate: true }
+)
+
 function loadSpeakingMetaMap(
   deviceId: string
-): Record<string, { freq?: string; device?: string; qth?: string; relay?: string }> {
+): Record<
+  string,
+  {
+    freq?: string
+    device?: string
+    qth?: string
+    grid?: string
+    relay?: string
+    stampId?: string
+    blessing?: string
+  }
+> {
   try {
     const raw = localStorage.getItem(`${SPEAKING_META_LS_PREFIX}${deviceId}`)
     if (!raw) return {}
@@ -1393,14 +1636,28 @@ function loadSpeakingMetaMap(
 
 function saveSpeakingMetaMap(deviceId: string, list: PassportSpeakingRecord[]): void {
   try {
-    const map: Record<string, { freq?: string; device?: string; qth?: string; relay?: string }> = {}
+    const map: Record<
+      string,
+      {
+        freq?: string
+        device?: string
+        qth?: string
+        grid?: string
+        relay?: string
+        stampId?: string
+        blessing?: string
+      }
+    > = {}
     for (const r of list) {
-      if (r.freq || r.device || r.qth || r.relay) {
+      if (r.freq || r.device || r.qth || r.grid || r.relay || r.stampId || r.blessing) {
         map[r.call] = {
           freq: r.freq || undefined,
           device: r.device || undefined,
           qth: r.qth || undefined,
-          relay: r.relay || undefined
+          grid: r.grid || undefined,
+          relay: r.relay || undefined,
+          stampId: r.stampId || undefined,
+          blessing: r.blessing || undefined
         }
       }
     }
@@ -1466,6 +1723,9 @@ async function hydrateSpeakingHistory(deviceId: string): Promise<void> {
         freq: meta?.freq || '',
         device: meta?.device || '',
         qth: meta?.qth || '',
+        grid: meta?.grid || '',
+        stampId: meta?.stampId || '',
+        blessing: meta?.blessing || '',
         startTime: item.startedAt,
         endTime: lastSeen
       })
@@ -1489,6 +1749,9 @@ async function hydrateSpeakingHistory(deviceId: string): Promise<void> {
       freq: prev?.freq || meta?.freq || '',
       device: prev?.device || meta?.device || '',
       qth: prev?.qth || meta?.qth || '',
+      grid: r.grid || prev?.grid || meta?.grid || '',
+      stampId: prev?.stampId || meta?.stampId || '',
+      blessing: prev?.blessing || meta?.blessing || '',
       startTime: r.startTime,
       endTime: r.endTime
     })
@@ -1503,7 +1766,10 @@ async function hydrateSpeakingHistory(deviceId: string): Promise<void> {
       relay: cur.relay || prev?.relay || '',
       freq: cur.freq || prev?.freq || '',
       device: cur.device || prev?.device || '',
-      qth: cur.qth || prev?.qth || ''
+      qth: cur.qth || prev?.qth || '',
+      grid: cur.grid || prev?.grid || '',
+      stampId: cur.stampId || prev?.stampId || '',
+      blessing: cur.blessing || prev?.blessing || ''
     })
   }
 
@@ -1522,6 +1788,7 @@ function onVoiceArrival(params: {
   freq?: string
   device?: string
   qth?: string
+  grid?: string
   wallMs: number
 }): void {
   const call = params.call.trim().toUpperCase()
@@ -1544,6 +1811,7 @@ function onVoiceArrival(params: {
   const freq = (params.freq || '').trim() || existing?.freq || ''
   const device = (params.device || '').trim() || existing?.device || ''
   const qth = (params.qth || '').trim() || existing?.qth || ''
+  const grid = (params.grid || '').trim() || existing?.grid || ''
   const relay = (deviceInfo.value?.relay || '').trim() || existing?.relay || ''
 
   const updated: PassportSpeakingRecord = {
@@ -1552,6 +1820,9 @@ function onVoiceArrival(params: {
     freq,
     device,
     qth,
+    grid,
+    stampId: existing?.stampId || '',
+    blessing: existing?.blessing || '',
     startTime: sameActive && existing ? existing.startTime : now,
     endTime: null
   }
@@ -1577,12 +1848,48 @@ function onVoiceArrival(params: {
   }, SPEAKER_SILENCE_MS)
 
   if (rollStarted.value) {
-    applyRollRow({ call, freq, device, qth, wallMs: now })
+    applyRollRow({ call, freq, device, qth, grid, wallMs: now })
+  }
+}
+
+function onStampArrival(params: { call: string; stampId?: string; blessing?: string }): void {
+  const call = params.call.trim().toUpperCase()
+  const devId = selectedDeviceId.value
+  if (!call || !devId) return
+  const stampId = (params.stampId || '').trim().toUpperCase()
+  const blessing = (params.blessing || '').trim()
+
+  if (stampId) {
+    passportStampsStore.recordStampStyle(devId, call, stampId)
+    if (failedStampImgCalls.value.has(call)) {
+      const next = new Set(failedStampImgCalls.value)
+      next.delete(call)
+      failedStampImgCalls.value = next
+    }
   }
 
-  if (devId) {
-    passportStampsStore.scheduleRefreshOnActivity(devId)
+  if (stampId || blessing) {
+    let changed = false
+    speakingHistory.value = speakingHistory.value.map((item) => {
+      if (item.call !== call) return item
+      const nextStampId = stampId || item.stampId || ''
+      const nextBlessing = blessing || item.blessing || ''
+      if (nextStampId === (item.stampId || '') && nextBlessing === (item.blessing || '')) {
+        return item
+      }
+      changed = true
+      return {
+        ...item,
+        stampId: nextStampId,
+        blessing: nextBlessing
+      }
+    })
+    if (changed) {
+      saveSpeakingMetaMap(devId, speakingHistory.value)
+    }
   }
+
+  void passportStampsStore.loadStamps(devId, { force: true, silent: true })
 }
 
 // ===== 章册状态（共享 passportStampsStore：localStorage 缓存秒开 + 分批渲染） =====
@@ -1619,26 +1926,51 @@ const remainingStampsCount = computed(() =>
 )
 
 const stampStyleMap = computed(() => passportStampsStore.getStampStyleMap(selectedDeviceId.value))
-const displaySpeakerStampEntry = computed(() => {
-  const call = displaySpeaker.value?.call
-  if (!call) return null
-  return stampStyleMap.value[call.trim().toUpperCase()] || null
-})
+
+/**
+ * 发言区域（Hero 与发言历史列表）的印章仅依据设备事件（/api/qso）或设备同步（/api/dump?what=style）展示，
+ * 不再主动请求云端 /stamp/entitle 强行猜测印章。
+ */
+function getSpeakingStampEntry(
+  record: Pick<PassportSpeakingRecord, 'call' | 'stampId'> | null | undefined
+): { id: string; img?: string } | null {
+  if (!record?.call) return null
+  if (record.stampId) {
+    return { id: record.stampId }
+  }
+  const key = record.call.trim().toUpperCase()
+  const entry = stampStyleMap.value[key]
+  if (entry?.id && entry.source === 'device') {
+    return entry
+  }
+  return null
+}
+
+const displaySpeakerStampEntry = computed(() => getSpeakingStampEntry(displaySpeaker.value))
 const failedStampImgCalls = ref<Set<string>>(new Set())
 const stampPreviewCall = ref<string | null>(null)
 
-function openStampPreview(item: PassportStampItem): void {
-  const call = String(item.c || '')
+function openStampPreviewByCall(callsign: string): void {
+  const call = String(callsign || '')
     .trim()
     .toUpperCase()
   if (!call) return
+  const devId = selectedDeviceId.value
+  const speakingMatch = speakingHistory.value.find((item) => item.call === call)
+  if (devId && speakingMatch?.stampId && !stampStyleMap.value[call]) {
+    passportStampsStore.recordStampStyle(devId, call, speakingMatch.stampId)
+  }
   stampPreviewCall.value = call
 }
 
+function openStampPreview(item: PassportStampItem): void {
+  openStampPreviewByCall(item.c)
+}
+
 function openHeroStampPreview(): void {
-  const call = displaySpeaker.value?.call?.trim().toUpperCase()
+  const call = displaySpeaker.value?.call
   if (!call) return
-  stampPreviewCall.value = call
+  openStampPreviewByCall(call)
 }
 
 function closeStampPreview(): void {
@@ -1669,14 +2001,24 @@ function markStampImageFailed(callsign: string): void {
   failedStampImgCalls.value = next
 }
 
-function getStampCardImageUrl(callsign: string): string | null {
+function getStampEntryImageUrl(
+  callsign: string,
+  entry: { id: string; img?: string } | null | undefined
+): string | null {
   const key = String(callsign || '')
     .trim()
     .toUpperCase()
   if (!key || failedStampImgCalls.value.has(key)) return null
-  const entry = stampStyleMap.value[key]
   if (!entry?.id || isBuiltinPassportStampId(entry.id)) return null
-  return getPassportStampImageUrl(entry.id, entry.img)
+  return passportStampsStore.getCachedStampImageUrl(entry.id)
+}
+
+function getStampCardImageUrl(callsign: string): string | null {
+  const key = String(callsign || '')
+    .trim()
+    .toUpperCase()
+  if (!key) return null
+  return getStampEntryImageUrl(key, stampStyleMap.value[key])
 }
 
 function getStampCardSvgShapes(callsign: string): PassportStampSvgShape[] {
@@ -1703,10 +2045,30 @@ watch(
 )
 
 watch(
-  [selectedDeviceId, () => displaySpeaker.value?.call || ''],
-  ([devId, call]) => {
-    if (!devId || !call) return
-    void passportStampsStore.ensureStampStylesForCallsigns(devId, [call])
+  [displaySpeakerStampEntry, displayedStamps, stampStyleMap, stampPreviewCall],
+  ([heroEntry, list, styleMap, previewCall]) => {
+    const entries: Array<{ id: string; img?: string }> = []
+    if (heroEntry?.id) {
+      entries.push(heroEntry)
+    }
+    for (const item of list) {
+      const key = String(item.c || '')
+        .trim()
+        .toUpperCase()
+      const entry = key ? styleMap[key] : undefined
+      if (entry?.id) {
+        entries.push(entry)
+      }
+    }
+    if (previewCall) {
+      const previewEntry = styleMap[previewCall]
+      if (previewEntry?.id) {
+        entries.push(previewEntry)
+      }
+    }
+    if (entries.length > 0) {
+      void passportStampsStore.ensureStampImagesCached(entries)
+    }
   },
   { immediate: true }
 )
@@ -1753,11 +2115,15 @@ const rollRows = ref<RollRow[]>([])
 const manualRollCall = ref('')
 
 let unsubEngineSpeaking: (() => void) | null = null
+let unsubEngineStamp: (() => void) | null = null
 let unsubEngineStation: (() => void) | null = null
 let infoRefreshTimer: ReturnType<typeof setInterval> | null = null
 let localPollTimer: ReturnType<typeof setTimeout> | null = null
 let localSince: number | null = null
 let localLastNow: number | null = null
+let localQsoSince: number | null = null
+let localQsoLastNow: number | null = null
+let localQsoSupported = true
 let localOffsets: number[] = []
 let localOffsetMs: number | null = null
 let localEmptyPolls = 0
@@ -1812,7 +2178,19 @@ function loadRollState(deviceId: string): void {
     rollStarted.value = Boolean(parsed?.started)
     rollZero.value = typeof parsed?.zero === 'number' ? parsed.zero : null
     rollEndAt.value = typeof parsed?.endAt === 'number' ? parsed.endAt : null
-    rollRows.value = Array.isArray(parsed?.rows) ? parsed.rows : []
+    rollRows.value = Array.isArray(parsed?.rows)
+      ? parsed.rows.map((r: Partial<RollRow>) => ({
+          call: String(r?.call || ''),
+          first: Number(r?.first || 0),
+          last: Number(r?.last || 0),
+          n: Number(r?.n || 0),
+          f: typeof r?.f === 'string' ? r.f : '',
+          r: typeof r?.r === 'string' ? r.r : '',
+          q: typeof r?.q === 'string' ? r.q : '',
+          g: typeof r?.g === 'string' ? r.g : '',
+          a: typeof r?.a === 'string' ? r.a : ''
+        }))
+      : []
   } catch {
     rollStarted.value = false
     rollZero.value = null
@@ -1873,8 +2251,10 @@ function applyRollRow(params: {
   freq: string
   device: string
   qth: string
+  grid?: string
   wallMs: number
 }): void {
+  const grid = (params.grid || '').trim().toUpperCase()
   const existing = rollRows.value.find((item) => item.call === params.call)
   if (!existing) {
     const row: RollRow = {
@@ -1885,6 +2265,7 @@ function applyRollRow(params: {
       f: params.freq,
       r: params.device,
       q: params.qth,
+      g: grid,
       a: '',
       hot: true
     }
@@ -1898,6 +2279,7 @@ function applyRollRow(params: {
     if (params.freq) existing.f = params.freq
     if (params.device) existing.r = params.device
     if (params.qth) existing.q = params.qth
+    if (grid) existing.g = grid
   }
   saveRollState()
 }
@@ -1951,6 +2333,56 @@ function scheduleNextLocalPoll(delayMs?: number): void {
   }, nextMs)
 }
 
+async function pollLocalQsoStep(
+  client: PassportSourceClient,
+  devId: string,
+  gen: number
+): Promise<boolean> {
+  if (!localQsoSupported || isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId)
+    return false
+  try {
+    const querySince = localQsoSince ?? 0
+    const res = await client.http.getQso(querySince)
+    if (isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId) return false
+
+    if (Number.isFinite(res.now)) {
+      if (
+        (localQsoSince !== null && res.seq < localQsoSince) ||
+        (localQsoLastNow !== null && res.now < localQsoLastNow - 500)
+      ) {
+        localQsoLastNow = res.now
+        localQsoSince = res.seq
+      } else {
+        localQsoLastNow = res.now
+      }
+    }
+
+    let gotNewQso = false
+    for (const evt of res.evt as PassportQsoEvent[]) {
+      if (localQsoSince !== null && evt.s <= localQsoSince) continue
+      onStampArrival({
+        call: String(evt.c || ''),
+        stampId: typeof evt.st === 'string' ? evt.st : '',
+        blessing: typeof evt.b === 'string' ? evt.b : ''
+      })
+      gotNewQso = true
+      if (localQsoSince === null || evt.s > localQsoSince) {
+        localQsoSince = evt.s
+      }
+    }
+    if (localQsoSince === null || res.seq > localQsoSince) {
+      localQsoSince = res.seq
+    }
+    return gotNewQso
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (msg.includes('HTTP 404')) {
+      localQsoSupported = false
+    }
+    return false
+  }
+}
+
 async function pollLocalStep(): Promise<void> {
   const devId = selectedDeviceId.value
   if (isUnmounted || !devId || isManagedByGlobalSpeaking()) return
@@ -1966,6 +2398,7 @@ async function pollLocalStep(): Promise<void> {
       localSince = base.seq
       localLastNow = base.now
       noteLocalOffset(base.now, t0, t1)
+      await pollLocalQsoStep(client, devId, gen)
       scheduleNextLocalPoll(1000)
       return
     }
@@ -1994,13 +2427,15 @@ async function pollLocalStep(): Promise<void> {
         freq: typeof evt.f === 'string' ? evt.f : '',
         device: typeof evt.r === 'string' ? evt.r : '',
         qth: typeof evt.a === 'string' ? evt.a : '',
+        grid: typeof evt.g === 'string' ? evt.g : '',
         wallMs
       })
       gotNew = true
       if (evt.s > localSince) localSince = evt.s
     }
     if (res.seq > localSince) localSince = res.seq
-    localEmptyPolls = gotNew ? 0 : localEmptyPolls + 1
+    const gotNewQso = localQsoSupported ? await pollLocalQsoStep(client, devId, gen) : false
+    localEmptyPolls = gotNew || gotNewQso ? 0 : localEmptyPolls + 1
     scheduleNextLocalPoll()
   } catch {
     if (isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId) return
@@ -2067,7 +2502,7 @@ async function exportRollCsv(): Promise<void> {
     toast.warning(t('passport.roll.exportEmpty'))
     return
   }
-  const header = '序号,呼号,首次到达,语音到达次数,频率MHz,设备,QTH,天线\n'
+  const header = '序号,呼号,首次到达,语音到达次数,频率MHz,设备,QTH,网格,天线\n'
   const body = rollRows.value
     .map((r, idx) =>
       [
@@ -2078,6 +2513,7 @@ async function exportRollCsv(): Promise<void> {
         escapeCsvCell(r.f),
         escapeCsvCell(r.r),
         escapeCsvCell(r.q),
+        escapeCsvCell(r.g),
         escapeCsvCell(r.a)
       ].join(',')
     )
@@ -2148,7 +2584,7 @@ function addManualRollCall(): void {
   if (rollZero.value === null) {
     rollZero.value = now
   }
-  applyRollRow({ call, freq: '', device: '', qth: '', wallMs: now })
+  applyRollRow({ call, freq: '', device: '', qth: '', grid: '', wallMs: now })
   manualRollCall.value = ''
 }
 
@@ -2156,6 +2592,7 @@ function fieldLabel(field: EditableField): string {
   if (field === 'f') return t('passport.roll.colFreq')
   if (field === 'r') return t('passport.roll.colDevice')
   if (field === 'q') return t('passport.roll.colQth')
+  if (field === 'g') return t('passport.roll.colGrid')
   return t('passport.roll.colAntenna')
 }
 
@@ -2163,6 +2600,7 @@ function fieldPlaceholder(field: EditableField): string {
   if (field === 'f') return t('passport.roll.phFreq')
   if (field === 'r') return t('passport.roll.phDevice')
   if (field === 'q') return t('passport.roll.phQth')
+  if (field === 'g') return t('passport.roll.phGrid')
   return t('passport.roll.phAntenna')
 }
 
@@ -2261,6 +2699,9 @@ watch(
     visibleStampLimit.value = STAMPS_PAGE_SIZE
     localSince = null
     localLastNow = null
+    localQsoSince = null
+    localQsoLastNow = null
+    localQsoSupported = true
     localOffsets = []
     localEmptyPolls = 0
     if (!id) {
@@ -2302,15 +2743,24 @@ onMounted(() => {
   unsubEngineSpeaking = getBridge().engine.events.on('realtime:speaking', (ev) => {
     if (!ev.isSpeaking || ev.sourceId !== selectedDeviceId.value) return
     const raw = ev.raw as {
-      event?: { f?: string; r?: string; a?: string }
-      profile?: { freqMhz?: string; device?: string; qth?: string }
+      event?: { f?: string; r?: string; a?: string; g?: string }
+      profile?: { freqMhz?: string; device?: string; qth?: string; grid?: string }
     }
     onVoiceArrival({
       call: ev.callsign,
       freq: raw?.event?.f || raw?.profile?.freqMhz || '',
       device: raw?.event?.r || raw?.profile?.device || '',
       qth: raw?.event?.a || raw?.profile?.qth || '',
+      grid: raw?.event?.g || raw?.profile?.grid || ev.grid || '',
       wallMs: ev.timestamp || Date.now()
+    })
+  })
+  unsubEngineStamp = getBridge().engine.events.on('realtime:stamp', (ev) => {
+    if (ev.sourceId !== selectedDeviceId.value || !ev.callsign) return
+    onStampArrival({
+      call: ev.callsign,
+      stampId: ev.stampId,
+      blessing: ev.blessing
     })
   })
   unsubEngineStation = getBridge().engine.events.on('realtime:station', (ev) => {
@@ -2342,6 +2792,10 @@ onUnmounted(() => {
   if (unsubEngineSpeaking) {
     unsubEngineSpeaking()
     unsubEngineSpeaking = null
+  }
+  if (unsubEngineStamp) {
+    unsubEngineStamp()
+    unsubEngineStamp = null
   }
   if (unsubEngineStation) {
     unsubEngineStation()
@@ -2650,6 +3104,64 @@ onUnmounted(() => {
   margin-top: 0.45rem;
 }
 
+.speaker-grid {
+  text-transform: uppercase;
+}
+
+.speaker-freq {
+  white-space: nowrap;
+}
+
+.speaker-qth {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+
+.inline-meta-icon {
+  width: 0.88em;
+  height: 0.88em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+
+.hero-station .geo-block {
+  margin-top: 0.55rem;
+}
+
+.geo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border: 2px solid var(--text-disabled);
+  border-radius: 50%;
+  background: var(--alpha-neutral-12);
+  color: var(--text-tertiary);
+  transform-origin: center;
+  flex-shrink: 0;
+}
+
+.geo-icon svg {
+  display: block;
+  width: 1.12rem;
+  height: 1.12rem;
+  fill: currentColor;
+  transform: translateY(-0.08rem);
+}
+
+.dashboard-hero.active .geo-icon {
+  border-color: var(--color-speaking);
+  background: var(--alpha-success-12);
+  color: var(--color-speaking);
+}
+
 .detail-tag {
   max-width: 100%;
   padding: 0.08rem 0.42rem;
@@ -2693,6 +3205,34 @@ onUnmounted(() => {
   line-height: 1.1;
   margin-top: 0.22rem;
   white-space: nowrap;
+}
+
+.geo-block {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  align-self: flex-start;
+  column-gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.geo-block strong {
+  display: block;
+  min-width: 0;
+  margin-top: 0;
+  color: var(--text-tertiary);
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.dashboard-hero.active .geo-block strong {
+  color: var(--color-speaking);
 }
 
 .duration-block {
@@ -3386,9 +3926,9 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.1rem;
+  gap: 0.18rem;
   width: 100%;
-  min-height: calc(0.78rem * 1.25 * 3 + 0.2rem);
+  min-height: calc(0.78rem * 1.3 * 4 + 0.45rem);
   margin-top: 0;
   font-size: 0.78rem;
   line-height: 1.25;
@@ -3403,24 +3943,77 @@ onUnmounted(() => {
   background: transparent;
   color: var(--text-secondary);
   font-size: 0.78rem;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 1.25;
 }
 
-.history-address {
+.history-tags-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.35rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.history-loc,
+.history-qth {
   display: -webkit-box;
   width: 100%;
-  min-height: calc(0.78rem * 1.25 * 2);
   max-width: 100%;
   color: var(--text-tertiary);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 400;
-  line-height: 1.25;
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+.history-meta-icon {
+  display: inline-block;
+  width: 0.74rem;
+  height: 0.74rem;
+  margin-right: 0.22rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+  vertical-align: -0.1em;
+}
+
+.history-grid-tag {
+  display: inline-block;
+  padding: 0 0.28rem;
+  border-radius: 3px;
+  background: var(--alpha-neutral-12);
+  color: var(--text-secondary);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.history-freq-tag {
+  color: var(--text-secondary);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.history-icon-pair {
+  white-space: nowrap;
+}
+
+.history-qth-part.has-next {
+  margin-right: 0.42rem;
 }
 
 .history-times {
@@ -4068,6 +4661,7 @@ onUnmounted(() => {
     margin-left: 0.4rem;
   }
 
+  .geo-block > * + *,
   .speaker-details > * + *,
   .history-meta > * + * {
     margin-left: 0.45rem;

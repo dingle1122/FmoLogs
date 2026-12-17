@@ -73,6 +73,15 @@ export interface RealtimeStationImportEvent {
   raw?: unknown
 }
 
+export interface RealtimeStampEvent {
+  sourceId: string
+  callsign: string
+  stampId?: string
+  blessing?: string
+  timestamp: number
+  raw?: unknown
+}
+
 export interface CoreEventMap {
   'qso:changed': QsoChangedEvent
   'connection:state': ConnectionSnapshot
@@ -83,6 +92,7 @@ export interface CoreEventMap {
   'realtime:stationImport': RealtimeStationImportEvent
   'realtime:messageSummary': RealtimeMessageSummaryEvent
   'realtime:history': RealtimeHistoryEvent
+  'realtime:stamp': RealtimeStampEvent
 }
 
 export type CoreEventName = keyof CoreEventMap

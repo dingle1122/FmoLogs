@@ -20,6 +20,7 @@ import {
 import type {
   PassportEndpoints,
   PassportInfoResponse,
+  PassportQsoEvent,
   PassportRollEvent,
   PassportRollProfile,
   PassportSourceConfigData,
@@ -104,6 +105,9 @@ export class PassportSourceClient implements ISourceClient {
   private latestInfo: PassportInfoResponse | null = null
   private since: number | null = null
   private lastDevNow: number | null = null
+  private qsoSince: number | null = null
+  private qsoLastDevNow: number | null = null
+  private qsoSupported = true
   private clockOffsets: number[] = []
   private clockOffsetMs: number | null = null
   private readonly profiles = new Map<string, PassportRollProfile>()
@@ -285,7 +289,8 @@ export class PassportSourceClient implements ISourceClient {
       freqMhz: patch.freqMhz ?? existing.freqMhz,
       freqHz: patch.freqHz !== undefined ? patch.freqHz : existing.freqHz,
       device: patch.device ?? existing.device,
-      qth: patch.qth ?? existing.qth
+      qth: patch.qth ?? existing.qth,
+      grid: patch.grid ?? existing.grid
     }
     this.profiles.set(callsign, updated)
 
@@ -294,6 +299,7 @@ export class PassportSourceClient implements ISourceClient {
       sourceId: this.sourceId,
       callsign,
       isSpeaking: true,
+      grid: updated.grid,
       relayName: this.latestInfo?.relay || undefined,
       timestamp: Math.round(wallMs),
       raw: {
@@ -301,6 +307,71 @@ export class PassportSourceClient implements ISourceClient {
         profile: updated
       }
     })
+  }
+
+  private handleQsoEvent(evt: PassportQsoEvent, wallMs: number): void {
+    const callsign = String(evt.c || '')
+      .trim()
+      .toUpperCase()
+    if (!callsign) return
+
+    const stampId = typeof evt.st === 'string' ? evt.st.trim().toUpperCase() : ''
+    const blessing = typeof evt.b === 'string' ? evt.b.trim() : ''
+
+    this.emitRealtime({
+      kind: 'stamp',
+      sourceId: this.sourceId,
+      callsign,
+      stampId: stampId || undefined,
+      blessing: blessing || undefined,
+      timestamp: Math.round(wallMs),
+      raw: evt
+    })
+  }
+
+  async pollQsoOnce(): Promise<PassportQsoEvent[]> {
+    if (this.disposed || !this.qsoSupported) return []
+    try {
+      const querySince = this.qsoSince ?? 0
+      const res = await this.http.getQso(querySince)
+
+      if (Number.isFinite(res.now)) {
+        if (
+          (this.qsoSince !== null && res.seq < this.qsoSince) ||
+          (this.qsoLastDevNow !== null && res.now < this.qsoLastDevNow - 500)
+        ) {
+          this.qsoLastDevNow = res.now
+          this.qsoSince = res.seq
+        } else {
+          this.qsoLastDevNow = res.now
+        }
+      }
+
+      const processed: PassportQsoEvent[] = []
+      for (const evt of res.evt) {
+        if (this.qsoSince !== null && evt.s <= this.qsoSince) continue
+        const wallMs =
+          this.clockOffsetMs !== null && Number.isFinite(evt.t)
+            ? this.clockOffsetMs + evt.t
+            : Date.now()
+        this.handleQsoEvent(evt, wallMs)
+        processed.push(evt)
+        if (this.qsoSince === null || evt.s > this.qsoSince) {
+          this.qsoSince = evt.s
+        }
+      }
+
+      if (this.qsoSince === null || res.seq > this.qsoSince) {
+        this.qsoSince = res.seq
+      }
+      return processed
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.includes('HTTP 404')) {
+        this.qsoSupported = false
+      }
+      return []
+    }
   }
 
   async connect(): Promise<void> {
@@ -318,10 +389,16 @@ export class PassportSourceClient implements ISourceClient {
       const t1 = Date.now()
       this.since = baseline.seq
       this.lastDevNow = baseline.now
+      this.qsoSince = null
+      this.qsoLastDevNow = null
+      this.qsoSupported = true
       this.clockOffsets = []
       if (Number.isFinite(baseline.now)) {
         this.noteClockOffset(baseline.now, t0, t1)
       }
+
+      // 读取当前缓冲内已有的盖章事件（老固件无 /api/qso 时静默降级）
+      await this.pollQsoOnce()
 
       this.setState('connected')
       if (this.autoPoll) {
@@ -378,11 +455,15 @@ export class PassportSourceClient implements ISourceClient {
       }
 
       this.consecutiveErrorPolls = 0
-      if (processed.length > 0) {
+      const qsoProcessed =
+        this.qsoSupported && !this.disposed ? await this.pollQsoOnce() : []
+
+      if (processed.length > 0 || qsoProcessed.length > 0) {
         this.consecutiveEmptyPolls = 0
       } else {
         this.consecutiveEmptyPolls++
       }
+
       this.currentRollIntervalMs = this.computeNextRollIntervalMs()
       return processed
     } catch (err) {

@@ -614,11 +614,14 @@ watch(
   { immediate: true }
 )
 
-const _unsubPassportSpeakingStamps = getBridge().engine.events.on('realtime:speaking', (ev) => {
-  if (!ev.isSpeaking || !ev.sourceId) return
+const _unsubPassportQsoStamps = getBridge().engine.events.on('realtime:stamp', (ev) => {
+  if (!ev.sourceId || !ev.callsign) return
   const addr = settings.addressList.value.find((a) => a.id === ev.sourceId)
   if (addr?.sourceType === 'passport') {
-    passportStampsStore.scheduleRefreshOnActivity(ev.sourceId)
+    if (ev.stampId) {
+      passportStampsStore.recordStampStyle(ev.sourceId, ev.callsign, ev.stampId)
+    }
+    void passportStampsStore.loadStamps(ev.sourceId, { force: true, silent: true })
   }
 })
 
@@ -1959,7 +1962,7 @@ const _unregSpeakingHistory = registerModal(
 )
 
 onUnmounted(() => {
-  _unsubPassportSpeakingStamps()
+  _unsubPassportQsoStamps()
   clearStationImportCloseSchedule()
   _unregCallsignRecords()
   _unregStationList()

@@ -61,6 +61,7 @@ export {
   type RealtimeHistoryEvent,
   type RealtimeMessageSummaryEvent,
   type RealtimeSpeakingEvent,
+  type RealtimeStampEvent,
   type RealtimeStationEvent,
   type RealtimeStationImportEvent,
   type SyncFinishedEvent,

@@ -11,6 +11,7 @@ export interface PassportEndpoints {
   httpBaseUrl: string
   infoUrl: string
   rollUrl: string
+  qsoUrl: string
   muteUrl: string
   stampsUrl: string
   relayUrl: string
@@ -30,6 +31,8 @@ export interface PassportRollEvent {
   r?: string
   /** QTH 位置（可选；设备广播的 ANT/a 字段语义为 QTH） */
   a?: string
+  /** 梅登黑德网格（可选） */
+  g?: string
 }
 
 export interface PassportRollResponse {
@@ -39,6 +42,28 @@ export interface PassportRollResponse {
   seq: number
   /** 满足 s > since 的事件数组 */
   evt: PassportRollEvent[]
+}
+
+export interface PassportQsoEvent {
+  /** 盖章事件序号（单调递增，设备重启后重置） */
+  s: number
+  /** 对方呼号 */
+  c: string
+  /** 落印时刻（设备单调时钟，uptime 毫秒） */
+  t: number
+  /** 对方印章编号（内置 G001~G012 或云端发行章如 P001/C040/A002，可选） */
+  st?: string
+  /** 盖章时定格的 QSO 寄语（可选） */
+  b?: string
+}
+
+export interface PassportQsoResponse {
+  /** 设备当前单调时钟（uptime 毫秒） */
+  now: number
+  /** 设备当前最新盖章事件序号 */
+  seq: number
+  /** 满足 s > since 的盖章事件数组 */
+  evt: PassportQsoEvent[]
 }
 
 export interface PassportMuteItem {
@@ -135,4 +160,5 @@ export interface PassportRollProfile {
   freqHz?: number | null
   device?: string
   qth?: string
+  grid?: string
 }

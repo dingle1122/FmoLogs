@@ -64,6 +64,7 @@ describe('@fmologs/adapter-passport normalizer', () => {
     expect(ep.httpBaseUrl).toBe('http://192.168.2.38')
     expect(ep.infoUrl).toBe('http://192.168.2.38/api/info')
     expect(ep.rollUrl).toBe('http://192.168.2.38/api/roll')
+    expect(ep.qsoUrl).toBe('http://192.168.2.38/api/qso')
     expect(ep.muteUrl).toBe('http://192.168.2.38/api/mute')
     expect(ep.stampsUrl).toBe('http://192.168.2.38/api/stamps')
     expect(ep.relayUrl).toBe('http://192.168.2.38/api/relay')
@@ -409,6 +410,138 @@ describe('PassportSourceClient & Capabilities', () => {
     await client.pollRollOnce()
     expect(client.getCurrentRollIntervalMs()).toBe(10000)
 
+    await client.dispose()
+  })
+
+  it('语音事件解析 g 网格字段，并通过 /api/qso 盖章事件流同步轮询并推送 stamp 事件', async () => {
+    let rollSeq = 10
+    let qsoSeq = 0
+    let emitRollEvent = true
+    let emitQsoEvent = false
+    let qsoPollCount = 0
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/api/info')) return makeJsonResponse(SAMPLE_INFO)
+      if (url.includes('/api/roll?since=999999999')) {
+        return makeJsonResponse({ now: 10000, seq: rollSeq, evt: [] })
+      }
+      if (url.includes('/api/roll')) {
+        if (emitRollEvent) {
+          emitRollEvent = false
+          rollSeq++
+          return makeJsonResponse({
+            now: 12000,
+            seq: rollSeq,
+            evt: [
+              {
+                s: rollSeq,
+                c: 'BA3GG',
+                t: 11500,
+                f: '145.100',
+                r: 'Huawei Rflink',
+                a: 'songjiang 20m',
+                g: 'PM01OA'
+              }
+            ]
+          })
+        }
+        return makeJsonResponse({ now: 13000, seq: rollSeq, evt: [] })
+      }
+      if (url.includes('/api/qso')) {
+        qsoPollCount++
+        const now = 10000 + qsoPollCount * 1000
+        if (emitQsoEvent) {
+          emitQsoEvent = false
+          qsoSeq++
+          return makeJsonResponse({
+            now,
+            seq: qsoSeq,
+            evt: [{ s: qsoSeq, c: 'ba3gg', t: 11800, st: 'a002', b: '73, good QSO' }]
+          })
+        }
+        return makeJsonResponse({ now, seq: qsoSeq, evt: [] })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as unknown as typeof fetch
+
+    const client = new PassportSourceClient(makeSource(), makeHooks(mockFetch), {
+      autoPoll: false,
+      rollPollIntervalMs: 1000,
+      rollPollMaxIntervalMs: 5000,
+      rollIdleGracePolls: 1
+    })
+    const events: SourceRealtimeEvent[] = []
+    client.onRealtimeEvent((ev) => events.push(ev))
+
+    await client.connect()
+    expect(qsoPollCount).toBe(1)
+
+    emitQsoEvent = true
+    await client.pollRollOnce()
+
+    const speakingEv = events.find((e) => e.kind === 'speaking')
+    expect(speakingEv).toMatchObject({
+      kind: 'speaking',
+      callsign: 'BA3GG',
+      grid: 'PM01OA'
+    })
+    expect(client.getRollProfile('BA3GG')?.grid).toBe('PM01OA')
+
+    const stampEv = events.find((e) => e.kind === 'stamp')
+    expect(stampEv).toMatchObject({
+      kind: 'stamp',
+      callsign: 'BA3GG',
+      stampId: 'A002',
+      blessing: '73, good QSO'
+    })
+    expect(qsoPollCount).toBe(2)
+
+    // 连续空 /api/roll 轮询时仍同步检查 /api/qso，并在超过宽限期后进入退避
+    await client.pollRollOnce()
+    expect(qsoPollCount).toBe(3)
+    expect(client.getCurrentRollIntervalMs()).toBe(1000)
+
+    await client.pollRollOnce()
+    expect(qsoPollCount).toBe(4)
+    expect(client.getCurrentRollIntervalMs()).toBe(2000)
+
+    // 即使 /api/roll 本轮无新语音，只要 /api/qso 返回新盖章事件即恢复活跃最小轮询间隔
+    emitQsoEvent = true
+    await client.pollRollOnce()
+    expect(qsoPollCount).toBe(5)
+    expect(client.getCurrentRollIntervalMs()).toBe(1000)
+
+    await client.dispose()
+  })
+
+  it('老固件 /api/qso 返回 404 时静默降级且不再重复请求', async () => {
+    let qsoCalls = 0
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/api/info')) return makeJsonResponse(SAMPLE_INFO)
+      if (url.includes('/api/roll?since=999999999')) {
+        return makeJsonResponse({ now: 1000, seq: 0, evt: [] })
+      }
+      if (url.includes('/api/roll')) {
+        return makeJsonResponse({
+          now: 2000,
+          seq: 1,
+          evt: [{ s: 1, c: 'BG1ABC', t: 1900 }]
+        })
+      }
+      if (url.includes('/api/qso')) {
+        qsoCalls++
+        return makeJsonResponse({ error: 'not found' }, 404)
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as unknown as typeof fetch
+
+    const client = new PassportSourceClient(makeSource(), makeHooks(mockFetch), { autoPoll: false })
+    await client.connect()
+    await client.pollRollOnce()
+    await client.pollQsoOnce()
+
+    expect(qsoCalls).toBe(1)
     await client.dispose()
   })
 })

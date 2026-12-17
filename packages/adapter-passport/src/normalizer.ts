@@ -26,6 +26,7 @@ export function buildPassportEndpoints(host: string, protocol = 'http'): Passpor
     httpBaseUrl,
     infoUrl: `${httpBaseUrl}/api/info`,
     rollUrl: `${httpBaseUrl}/api/roll`,
+    qsoUrl: `${httpBaseUrl}/api/qso`,
     muteUrl: `${httpBaseUrl}/api/mute`,
     stampsUrl: `${httpBaseUrl}/api/stamps`,
     relayUrl: `${httpBaseUrl}/api/relay`,
@@ -118,21 +119,25 @@ export function extractRollProfilePatch(evt: PassportRollEvent): {
   freqHz?: number | null
   device?: string
   qth?: string
+  grid?: string
 } {
   const patch: {
     freqMhz?: string
     freqHz?: number | null
     device?: string
     qth?: string
+    grid?: string
   } = {}
   const f = typeof evt.f === 'string' ? evt.f.trim() : ''
   const r = typeof evt.r === 'string' ? evt.r.trim() : ''
   const a = typeof evt.a === 'string' ? evt.a.trim() : ''
+  const g = typeof evt.g === 'string' ? evt.g.trim() : ''
   if (f) {
     patch.freqMhz = f
     patch.freqHz = parsePassportFreqMhzToHz(f)
   }
   if (r) patch.device = r
   if (a) patch.qth = a
+  if (g) patch.grid = g
   return patch
 }

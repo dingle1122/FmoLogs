@@ -4,15 +4,19 @@ import type { PassportSourceClient, PassportStampItem } from '@fmologs/adapter-p
 import { getPooledFmoClient } from '@/bridge'
 import {
   fetchCloudEntitleStamp,
+  isBuiltinPassportStampId,
   normalizeStampId,
   type PassportResolvedStampIcon
 } from '@/utils/passportStampIcons'
+import {
+  extractStampImageRev,
+  getMemoryCachedStampImageUrl,
+  loadCachedStampImageUrl
+} from '@/utils/passportStampImageCache'
 import { useSettingsStore } from './settingsStore'
 
 const STAMPS_LS_PREFIX = 'fmologs_passport_stamps_v1:'
 const STAMP_STYLES_LS_PREFIX = 'fmologs_passport_stamp_styles_v1:'
-const AUTO_REFRESH_DEBOUNCE_MS = 3000
-const AUTO_REFRESH_COOLDOWN_MS = 15000
 const CLOUD_STYLE_TTL_MS = 24 * 60 * 60 * 1000
 const CLOUD_STYLE_CONCURRENCY = 4
 
@@ -91,6 +95,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
 
   const stampsByDevice = ref<Record<string, PassportStampItem[]>>({})
   const stampStylesByDevice = ref<Record<string, Record<string, PassportResolvedStampIcon>>>({})
+  const stampImageUrlById = ref<Record<string, string>>({})
   const hitCountMapByDevice = ref<Map<string, Map<string, number>>>(new Map())
   const loadingByDevice = ref<Record<string, boolean>>({})
   const progressByDevice = ref<Record<string, PassportStampsProgress>>({})
@@ -99,8 +104,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
   const deviceStylesTriedInSession = new Set<string>()
   const cloudInFlightKeys = new Set<string>()
   const cloudMissedInSession = new Set<string>()
-  const lastRefreshAtByDevice = new Map<string, number>()
-  const scheduledTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const stampImageRevById = new Map<string, string>()
 
   function hydrateStampStylesFromCache(
     deviceId: string
@@ -153,6 +157,90 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     const key = String(callsign).trim().toUpperCase()
     if (!key) return null
     return stampStylesByDevice.value[deviceId]?.[key] || null
+  }
+
+  function getCachedStampImageUrl(id: string): string | null {
+    const cleanId = normalizeStampId(id)
+    if (!cleanId || isBuiltinPassportStampId(cleanId)) return null
+    return stampImageUrlById.value[cleanId] || getMemoryCachedStampImageUrl(cleanId) || null
+  }
+
+  /**
+   * 按印章编号批量预加载并持久化缓存云端印章 PNG，避免重复请求云端无缓存图片接口。
+   */
+  async function ensureStampImagesCached(
+    entries: Array<{ id: string; img?: string }>
+  ): Promise<void> {
+    if (!Array.isArray(entries) || entries.length === 0) return
+
+    const dedup = new Map<string, { id: string; img?: string; rev: string }>()
+    for (const entry of entries) {
+      const id = normalizeStampId(entry?.id)
+      if (!id || isBuiltinPassportStampId(id)) continue
+      const rev = extractStampImageRev(entry?.img)
+      const existing = dedup.get(id)
+      if (!existing || (!existing.rev && rev)) {
+        dedup.set(id, { id, img: entry?.img, rev })
+      }
+    }
+
+    const pending: Array<{ id: string; img?: string; rev: string }> = []
+    for (const item of dedup.values()) {
+      const hasReactiveUrl = Boolean(stampImageUrlById.value[item.id])
+      if (hasReactiveUrl) {
+        const storedRev = stampImageRevById.get(item.id) ?? ''
+        const shouldRefresh = item.rev !== '' && storedRev !== '' && storedRev !== item.rev
+        if (!shouldRefresh) continue
+      }
+      pending.push(item)
+    }
+
+    if (pending.length === 0) return
+
+    let cursor = 0
+    const workerCount = Math.min(CLOUD_STYLE_CONCURRENCY, pending.length)
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (cursor < pending.length) {
+        const item = pending[cursor++]
+        const blobUrl = await loadCachedStampImageUrl(item.id, item.img)
+        if (blobUrl) {
+          if (item.rev) {
+            stampImageRevById.set(item.id, item.rev)
+          }
+          if (stampImageUrlById.value[item.id] !== blobUrl) {
+            stampImageUrlById.value = {
+              ...stampImageUrlById.value,
+              [item.id]: blobUrl
+            }
+          }
+        }
+      }
+    })
+
+    await Promise.all(workers)
+  }
+
+  /**
+   * 记录由设备实时盖章事件（GET /api/qso）推送的对方印章编号，
+   * 标记为 source: 'device'，优先级高于云端推断并持久化到 localStorage。
+   */
+  function recordStampStyle(deviceId: string, callsign: string, stampId: string): void {
+    if (!deviceId || !callsign || !stampId) return
+    const call = String(callsign).trim().toUpperCase()
+    const id = normalizeStampId(stampId)
+    if (!call || !id) return
+    hydrateStampStylesFromCache(deviceId)
+    mergeDeviceStampStyles(
+      deviceId,
+      {
+        [call]: {
+          id,
+          source: 'device',
+          updatedAt: Date.now()
+        }
+      },
+      true
+    )
   }
 
   /**
@@ -306,14 +394,6 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     return progressByDevice.value[deviceId] || { current: 0, total: 0 }
   }
 
-  function cancelScheduledRefresh(deviceId: string): void {
-    const timer = scheduledTimers.get(deviceId)
-    if (timer) {
-      clearTimeout(timer)
-      scheduledTimers.delete(deviceId)
-    }
-  }
-
   async function loadStamps(
     deviceId: string,
     options: LoadPassportStampsOptions = {}
@@ -334,7 +414,6 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
       return stampsByDevice.value[deviceId] || EMPTY_STAMPS
     }
 
-    cancelScheduledRefresh(deviceId)
     loadingByDevice.value = { ...loadingByDevice.value, [deviceId]: true }
     if (!silent) {
       progressByDevice.value = {
@@ -360,7 +439,6 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
             }
       })
       refreshedInSession.add(deviceId)
-      lastRefreshAtByDevice.set(deviceId, Date.now())
       setDeviceStamps(deviceId, res.items, true)
       return res.items
     } catch (err) {
@@ -373,35 +451,10 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     }
   }
 
-  /**
-   * 语音事件到达 / 序号变化时调度静默章册刷新：
-   * - 防抖 3 秒（连续发言合并为停顿 3 秒后刷新）
-   * - 最小冷却 15 秒（防止繁忙中继持续占满单 socket）
-   */
-  function scheduleRefreshOnActivity(deviceId: string): void {
-    if (!deviceId) return
-    const dev = settingsStore.addressList.find(
-      (a) => a.id === deviceId && a.sourceType === 'passport'
-    )
-    if (!dev) return
-
-    cancelScheduledRefresh(deviceId)
-    const lastAt = lastRefreshAtByDevice.get(deviceId) || 0
-    const elapsed = Date.now() - lastAt
-    const delayMs = Math.max(AUTO_REFRESH_DEBOUNCE_MS, AUTO_REFRESH_COOLDOWN_MS - elapsed)
-
-    const timer = setTimeout(() => {
-      scheduledTimers.delete(deviceId)
-      if (loadingByDevice.value[deviceId]) return
-      void loadStamps(deviceId, { force: true, silent: true })
-    }, delayMs)
-
-    scheduledTimers.set(deviceId, timer)
-  }
-
   return {
     stampsByDevice,
     stampStylesByDevice,
+    stampImageUrlById,
     hitCountMapByDevice,
     loadingByDevice,
     progressByDevice,
@@ -410,13 +463,14 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     getStamps,
     getStampStyleMap,
     getStampStyle,
+    getCachedStampImageUrl,
+    ensureStampImagesCached,
+    recordStampStyle,
     getHitCountMap,
     isLoading,
     getProgress,
     loadStamps,
     loadStampStylesFromDevice,
-    ensureStampStylesForCallsigns,
-    scheduleRefreshOnActivity,
-    cancelScheduledRefresh
+    ensureStampStylesForCallsigns
   }
 })

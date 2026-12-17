@@ -68,18 +68,20 @@ export const passport: MessageSchema['passport'] = {
     colFreq: 'Freq',
     colDevice: 'Rig',
     colQth: 'QTH',
+    colGrid: 'Grid',
     colAntenna: 'Antenna',
     colCount: 'Hits',
     editHint: 'Click to edit',
     phFreq: 'e.g. 438.500',
     phDevice: 'e.g. FT-5DR',
-    phQth: 'e.g. PM00',
+    phQth: 'e.g. Shanghai',
+    phGrid: 'e.g. PM01OA',
     phAntenna: 'e.g. RH770',
     emptyIdle: 'Click "Start Roll Call" to record voice arrivals',
     emptyRunning: 'Roll call active, waiting for voices…',
     emptyStopped: 'Round ended. Click "Start Roll Call" to start another round.',
     inlineEditTip:
-      'Tip: Click Freq / Rig / QTH / Antenna to edit inline; incoming device beacons auto-fill empty fields.',
+      'Tip: Click Freq / Rig / QTH / Grid / Antenna to edit inline; incoming device beacons auto-fill empty fields.',
     notConnectedHint:
       'Tip: To receive live voice events, set this Passport device as active (or select it in multi-sync mode).'
   }

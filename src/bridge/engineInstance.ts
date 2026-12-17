@@ -257,6 +257,15 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
             timestamp: ev.timestamp,
             raw: ev.raw
           })
+        } else if (ev.kind === 'stamp') {
+          engine.events.emit('realtime:stamp', {
+            sourceId: ev.sourceId,
+            callsign: ev.callsign,
+            stampId: ev.stampId,
+            blessing: ev.blessing,
+            timestamp: ev.timestamp,
+            raw: ev.raw
+          })
         }
       })
       clientRealtimeUnsubs.set(client.sourceId, { client, unsub })

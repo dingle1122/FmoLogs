@@ -141,6 +141,15 @@ export type SourceRealtimeEvent =
       timestamp: number
       raw?: unknown
     }
+  | {
+      kind: 'stamp'
+      sourceId: string
+      callsign: string
+      stampId?: string
+      blessing?: string
+      timestamp: number
+      raw?: unknown
+    }
 
 export interface SourceBackupProgress {
   phase: 'starting' | 'exporting' | 'downloading' | 'completed' | 'error'

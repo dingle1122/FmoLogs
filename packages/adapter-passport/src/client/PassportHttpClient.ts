@@ -11,6 +11,7 @@ import type {
   PassportMuteListResponse,
   PassportMuteMutationResponse,
   PassportMuteOp,
+  PassportQsoResponse,
   PassportRollResponse,
   PassportStampItem,
   PassportStampStyleItem,
@@ -117,6 +118,21 @@ export class PassportHttpClient {
 
   async baselineRoll(): Promise<PassportRollResponse> {
     return this.getRoll(PASSPORT_BASELINE_SINCE)
+  }
+
+  async getQso(since = 0): Promise<PassportQsoResponse> {
+    const safeSince = Number.isFinite(since) && since >= 0 ? Math.floor(since) : 0
+    const url = `${this.endpoints.qsoUrl}?since=${safeSince}`
+    const data = await this.requestJson<PassportQsoResponse>(url, { method: 'GET' })
+    return {
+      now: Number(data?.now ?? 0),
+      seq: Number(data?.seq ?? 0),
+      evt: Array.isArray(data?.evt) ? data.evt : []
+    }
+  }
+
+  async baselineQso(): Promise<PassportQsoResponse> {
+    return this.getQso(PASSPORT_BASELINE_SINCE)
   }
 
   async getMuteList(): Promise<PassportMuteListResponse> {
