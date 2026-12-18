@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "vite",
-    "postinstall": "node scripts/patch-capacitor-android-webview-min.mjs",
+    "postinstall": "node scripts/patch-capacitor-android-webview-min.mjs && node scripts/patch-capacitor-background-mode.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
@@ -20,7 +20,7 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "cap:sync": "node scripts/patch-capacitor-android-webview-min.mjs && cap sync",
+    "cap:sync": "node scripts/patch-capacitor-android-webview-min.mjs && node scripts/patch-capacitor-background-mode.mjs && cap sync",
     "cap:android": "cap open android",
     "cap:build": "bash scripts/build-web-with-update-env.sh && cap sync",
     "android:deploy": "bash scripts/android-deploy.sh",

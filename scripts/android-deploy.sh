@@ -17,7 +17,7 @@ APP_ID="com.fmologs.app"
 APP_ACTIVITY="${APP_ID}/.MainActivity"
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$PROJECT_DIR/android"
-LOG_TAGS=(Capacitor/Console FmoEventsPlugin FmoAudioPlugin WebViewAuth AndroidRuntime)
+LOG_TAGS=(Capacitor/Console FmoEventsPlugin FmoAudioPlugin WebViewAuth BackgroundMode AndroidRuntime System.err)
 
 # ---- 颜色 ----
 RED='\033[0;31m'
@@ -93,6 +93,8 @@ ok "前端构建完成 → dist/"
 
 # ---- Step 3: 同步到 Android ----
 step "同步 web 资源到 Android (cap sync)"
+node scripts/patch-capacitor-android-webview-min.mjs || fail "WebView 最低版本补丁执行失败"
+node scripts/patch-capacitor-background-mode.mjs || fail "BackgroundMode 补丁执行失败"
 npx cap sync android || fail "Capacitor 同步失败"
 ok "Capacitor 同步完成"
 
@@ -121,24 +123,48 @@ ok "APK 编译完成 ($APK_SIZE)"
 
 # ---- Step 5: 安装到设备 ----
 step "安装 APK 到设备"
+adb -s "$DEVICE_NAME" shell am force-stop "$APP_ID" 2>/dev/null || true
 adb -s "$DEVICE_NAME" install -r "$APK_PATTERN" || fail "APK 安装失败"
 ok "安装成功 → $DEVICE_NAME"
 
 # ---- Step 6: 启动 App ----
 if [ "$LAUNCH" = true ]; then
   step "启动 App"
-  adb -s "$DEVICE_NAME" shell am start -n "$APP_ACTIVITY" > /dev/null 2>&1 || warn "启动命令执行异常，请手动打开 App"
-  ok "App 已启动"
+  sleep 1
+  if [ "$SHOW_LOGCAT" = true ]; then
+    adb -s "$DEVICE_NAME" logcat -c 2>/dev/null || true  # 启动前清空旧日志，避免漏掉启动闪退日志
+  fi
 
-  # 等 App 启动
+  LAUNCH_OUTPUT=$(adb -s "$DEVICE_NAME" shell am start -W \
+    -a android.intent.action.MAIN \
+    -c android.intent.category.LAUNCHER \
+    -n "$APP_ACTIVITY" 2>&1) || true
+
+  if grep -q "Status: ok" <<< "$LAUNCH_OUTPUT"; then
+    ok "App 已启动"
+  else
+    warn "启动命令返回异常:"
+    echo "$LAUNCH_OUTPUT"
+  fi
+
+  # 等 App 启动并完成初始化
   sleep 2
+
+  APP_PID=$(adb -s "$DEVICE_NAME" shell "if command -v pidof >/dev/null 2>&1; then pidof $APP_ID; else echo unknown; fi" 2>/dev/null | tr -d '\r\n' || true)
+  if [ "$APP_PID" = "unknown" ]; then
+    :
+  elif [ -n "$APP_PID" ]; then
+    ok "进程运行正常 (PID: $APP_PID)"
+  else
+    warn "检测到 App 启动后已退出，以下为最近崩溃日志："
+    adb -s "$DEVICE_NAME" logcat -d -b crash 2>/dev/null | tail -n 60 || true
+  fi
 
   # ---- Step 7: logcat (可选) ----
   if [ "$SHOW_LOGCAT" = true ]; then
     step "显示 logcat 日志 (Ctrl+C 退出)"
     echo "  Tags: ${LOG_TAGS[*]}"
     echo "  ----------------------------------------"
-    adb -s "$DEVICE_NAME" logcat -c 2>/dev/null || true  # 清空旧日志
     adb -s "$DEVICE_NAME" logcat -s "${LOG_TAGS[@]}"
   fi
 fi
