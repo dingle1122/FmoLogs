@@ -447,8 +447,12 @@
   --component-settings-status-connecting-bg: var(--theme-accent-primary);
   --component-settings-user-callsign-bg: var(--alpha-primary-15);
   --component-settings-user-callsign-text: var(--theme-accent-primary);
-  --component-settings-user-uid-bg: var(--status-success-bg-active);
-  --component-settings-user-uid-text: var(--theme-success);
+  --component-settings-user-uid-bg: var(--status-neutral-bg);
+  --component-settings-user-uid-text: var(--status-neutral-text);
+  --component-settings-device-fmo-bg: rgba(59, 130, 246, 0.14);
+  --component-settings-device-fmo-text: #2563eb;
+  --component-settings-device-passport-bg: rgba(255, 122, 26, 0.16);
+  --component-settings-device-passport-text: #d95b00;
   --component-settings-icon-hover-text: var(--theme-accent-primary);
   --component-settings-sync-status-text: var(--theme-accent-primary);
   --component-settings-toggle-checked-bg: var(--theme-accent-primary);
@@ -864,5 +868,11 @@
     --component-speaking-bar-border: var(--theme-success-panel-border-bright);
     --component-speaking-bar-text-accent: var(--theme-success-soft);
     --component-speaking-bar-hover-bg: var(--theme-current-highlight-bg);
+
+    --component-settings-user-uid-bg: rgba(148, 163, 184, 0.18);
+    --component-settings-device-fmo-bg: rgba(96, 165, 250, 0.18);
+    --component-settings-device-fmo-text: #60a5fa;
+    --component-settings-device-passport-bg: rgba(251, 146, 60, 0.18);
+    --component-settings-device-passport-text: #fb923c;
   }
 }

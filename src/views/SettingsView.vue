@@ -46,7 +46,8 @@
                 active: multiSelectMode
                   ? selectedAddressIds.includes(addr.id)
                   : addr.id === activeAddressId,
-                connecting: connectingId === addr.id
+                connecting: connectingId === addr.id,
+                'menu-open': openAddressMenuId === addr.id
               }"
               @click="handleSelectAddress(addr.id)"
             >
@@ -69,7 +70,7 @@
                   <span class="server-id-tag">
                     {{ getServerNumId(addr, index) }}
                   </span>
-                  {{ addr.name }}
+                  <span class="address-name-text" :title="addr.name">{{ addr.name }}</span>
                   <!-- 主服务器标签 -->
                   <span
                     v-if="multiSelectMode && addr.id === activeAddressId"
@@ -81,7 +82,7 @@
                 <div class="address-user-info">
                   <!-- 设备类型标签（FMO / PP 平级展示） -->
                   <span
-                    class="device-type-badge"
+                    class="address-tag device-type-badge"
                     :class="addr.sourceType === 'passport' ? 'is-passport' : 'is-fmo'"
                     >{{
                       addr.sourceType === 'passport'
@@ -89,75 +90,107 @@
                         : t('settings.fmo.typeFmo')
                     }}</span
                   >
-                  <span v-if="addr.userInfo?.callsign" class="user-callsign">{{
+                  <span v-if="addr.userInfo?.callsign" class="address-tag user-callsign">{{
                     addr.userInfo.callsign
                   }}</span>
-                  <span v-if="addr.userInfo?.uid" class="user-uid"
+                  <span v-if="addr.userInfo?.uid" class="address-tag user-uid"
                     >UID: {{ addr.userInfo.uid }}</span
                   >
-                  <span v-else-if="addr.userInfo?.grid" class="user-uid">{{
+                  <span v-else-if="addr.userInfo?.grid" class="address-tag user-uid">{{
                     addr.userInfo.grid
                   }}</span>
-                  <button
-                    class="btn-icon btn-icon-inline"
-                    :class="{ 'btn-icon-loading': refreshingId === addr.id }"
-                    :title="t('settings.fmo.refreshUserInfo')"
-                    :disabled="refreshingId === addr.id"
-                    @click.stop="handleRefreshUserInfo(addr.id)"
-                  >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                      <path
-                        d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
-                      />
-                    </svg>
-                  </button>
                 </div>
               </div>
               <div class="address-actions" @click.stop>
-                <!-- 多选模式下的设为主服务器按钮 -->
                 <button
-                  v-if="multiSelectMode && addr.id !== activeAddressId"
+                  type="button"
                   class="btn-icon"
-                  :title="t('settings.fmo.setPrimary')"
-                  :disabled="connectingId === addr.id"
-                  @click="handleSetPrimary(addr.id)"
+                  :class="{ 'btn-icon-loading': refreshingId === addr.id }"
+                  :title="t('settings.fmo.refreshUserInfo')"
+                  :disabled="refreshingId === addr.id"
+                  @click="handleRefreshUserInfo(addr.id)"
                 >
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                     <path
-                      d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
+                      d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
                     />
                   </svg>
                 </button>
-                <button
-                  v-if="(addr.sourceType || 'fmo') === 'fmo'"
-                  class="btn-icon"
-                  :title="t('settings.fmo.openFmoPage')"
-                  @click="openFmoPage(addr)"
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path
-                      d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"
-                    />
-                  </svg>
-                </button>
-                <button class="btn-icon" :title="t('settings.fmo.edit')" @click="editAddress(addr)">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path
-                      d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
-                    />
-                  </svg>
-                </button>
-                <button
-                  class="btn-icon btn-icon-danger"
-                  :title="t('settings.fmo.delete')"
-                  @click="handleDeleteAddress(addr.id)"
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path
-                      d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"
-                    />
-                  </svg>
-                </button>
+                <div class="address-more-menu">
+                  <button
+                    type="button"
+                    class="btn-icon"
+                    :class="{ 'is-active': openAddressMenuId === addr.id }"
+                    :title="t('settings.fmo.moreActions')"
+                    aria-haspopup="menu"
+                    :aria-expanded="openAddressMenuId === addr.id"
+                    @click="toggleAddressMenu(addr.id)"
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                      <path
+                        d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
+                      />
+                    </svg>
+                  </button>
+                  <div v-if="openAddressMenuId === addr.id" class="address-menu-panel" role="menu">
+                    <button
+                      v-if="multiSelectMode && addr.id !== activeAddressId"
+                      type="button"
+                      class="address-menu-item"
+                      role="menuitem"
+                      :disabled="connectingId === addr.id"
+                      @click="handleMenuSetPrimary(addr.id)"
+                    >
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                        <path
+                          d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
+                        />
+                      </svg>
+                      <span>{{ t('settings.fmo.setPrimary') }}</span>
+                    </button>
+                    <button
+                      v-if="(addr.sourceType || 'fmo') === 'fmo'"
+                      type="button"
+                      class="address-menu-item"
+                      role="menuitem"
+                      @click="handleMenuOpenFmoPage(addr)"
+                    >
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                        <path
+                          d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"
+                        />
+                      </svg>
+                      <span>{{ t('settings.fmo.openFmoPage') }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="address-menu-item"
+                      role="menuitem"
+                      @click="handleMenuEditAddress(addr)"
+                    >
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                        <path
+                          d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
+                        />
+                      </svg>
+                      <span>{{ t('settings.fmo.edit') }}</span>
+                    </button>
+                    <div class="address-menu-divider"></div>
+                    <button
+                      type="button"
+                      class="address-menu-item is-danger"
+                      role="menuitem"
+                      @click="handleMenuDeleteAddress(addr.id)"
+                    >
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                        <path
+                          d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"
+                        />
+                      </svg>
+                      <span>{{ t('settings.fmo.delete') }}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -789,6 +822,7 @@ const _unregAddressDialog = registerModal(
 )
 
 let connectingTimer = null
+const openAddressMenuId = ref(null)
 
 function clearConnectingTimer() {
   if (connectingTimer) {
@@ -797,8 +831,49 @@ function clearConnectingTimer() {
   }
 }
 
+function handleDocumentClick(event) {
+  const target = event.target
+  if (target instanceof Element && target.closest('.address-more-menu')) return
+  closeAddressMenu()
+}
+
+function handleDocumentKeydown(event) {
+  if (event.key === 'Escape') {
+    closeAddressMenu()
+  }
+}
+
+function bindAddressMenuListeners() {
+  document.addEventListener('click', handleDocumentClick, true)
+  document.addEventListener('keydown', handleDocumentKeydown)
+}
+
+function unbindAddressMenuListeners() {
+  document.removeEventListener('click', handleDocumentClick, true)
+  document.removeEventListener('keydown', handleDocumentKeydown)
+}
+
+function closeAddressMenu() {
+  if (openAddressMenuId.value === null) return
+  openAddressMenuId.value = null
+  unbindAddressMenuListeners()
+}
+
+function toggleAddressMenu(id) {
+  if (openAddressMenuId.value === id) {
+    closeAddressMenu()
+    return
+  }
+  const wasClosed = openAddressMenuId.value === null
+  openAddressMenuId.value = id
+  if (wasClosed) {
+    bindAddressMenuListeners()
+  }
+}
+
 onUnmounted(() => {
   clearConnectingTimer()
+  unbindAddressMenuListeners()
   _unregFmoPreview()
   _unregAddressDialog()
 })
@@ -1022,6 +1097,7 @@ async function submitAddressForm() {
 }
 
 async function handleSelectAddress(id) {
+  closeAddressMenu()
   // 多选模式下，点击卡片切换选中/取消选中
   if (props.multiSelectMode) {
     const isCurrentlySelected = props.selectedAddressIds.includes(id)
@@ -1085,6 +1161,26 @@ async function handleDeleteAddress(id) {
   }
 }
 
+function handleMenuSetPrimary(id) {
+  closeAddressMenu()
+  handleSetPrimary(id)
+}
+
+function handleMenuOpenFmoPage(addr) {
+  closeAddressMenu()
+  openFmoPage(addr)
+}
+
+function handleMenuEditAddress(addr) {
+  closeAddressMenu()
+  editAddress(addr)
+}
+
+function handleMenuDeleteAddress(id) {
+  closeAddressMenu()
+  handleDeleteAddress(id)
+}
+
 async function handleClearAllAddresses() {
   const confirmed = await confirmDialog.show(t('settings.fmo.confirmClearAllAddresses'))
   if (confirmed) {
@@ -1125,6 +1221,7 @@ async function handleCheckUpdate() {
 }
 
 async function handleRefreshUserInfo(id) {
+  closeAddressMenu()
   refreshingId.value = id
   emit('refresh-user-info', id, () => {
     refreshingId.value = null
@@ -1633,6 +1730,7 @@ function adjustVolume(delta) {
 }
 
 .address-card {
+  position: relative;
   display: flex;
   align-items: center;
   padding: 0.75rem 1rem;
@@ -1658,6 +1756,10 @@ function adjustVolume(delta) {
 .address-card.connecting {
   opacity: 0.7;
   cursor: wait;
+}
+
+.address-card.menu-open {
+  z-index: 20;
 }
 
 .address-status {
@@ -1703,10 +1805,21 @@ function adjustVolume(delta) {
 }
 
 .address-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   font-weight: 500;
   color: var(--text-primary);
   font-size: 0.95rem;
   margin-bottom: 0.15rem;
+}
+
+.address-name-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .address-url {
@@ -1726,17 +1839,29 @@ function adjustVolume(delta) {
   flex-wrap: wrap;
 }
 
-.btn-icon-inline {
-  padding: 0.15rem;
+.address-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.25rem;
+  padding: 0 0.4rem;
+  border: none;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-.user-callsign,
-.user-uid {
-  font-size: 0.75rem;
-  padding: 0.1rem 0.4rem;
-  border-radius: 3px;
-  font-weight: 500;
+.device-type-badge.is-fmo {
+  background: var(--component-settings-device-fmo-bg);
+  color: var(--component-settings-device-fmo-text);
+}
+
+.device-type-badge.is-passport {
+  background: var(--component-settings-device-passport-bg);
+  color: var(--component-settings-device-passport-text);
 }
 
 .user-callsign {
@@ -1751,12 +1876,90 @@ function adjustVolume(delta) {
 
 .address-actions {
   display: flex;
+  align-items: center;
   gap: 0.25rem;
   flex-shrink: 0;
   margin-left: 0.5rem;
 }
 
+.address-more-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.address-menu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 6.2rem;
+  padding: 0.3rem;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px var(--shadow-modal);
+}
+
+.address-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.address-menu-item svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .address-menu-item:hover:not(:disabled) {
+    background: var(--bg-table-hover);
+  }
+}
+
+.address-menu-item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.address-menu-item.is-danger,
+.address-menu-item.is-danger svg {
+  color: var(--color-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .address-menu-item.is-danger:hover:not(:disabled) {
+    background: var(--alpha-danger-08);
+  }
+}
+
+.address-menu-divider {
+  height: 1px;
+  margin: 0.25rem 0.35rem;
+  background: var(--border-light);
+}
+
 .btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.35rem;
   background: none;
   border: none;
@@ -1776,6 +1979,11 @@ function adjustVolume(delta) {
   .btn-icon-danger:hover {
     color: var(--color-danger);
   }
+}
+
+.btn-icon.is-active {
+  background: var(--bg-table-hover);
+  color: var(--component-settings-icon-hover-text);
 }
 
 .btn-icon:disabled {
@@ -2295,10 +2503,10 @@ function adjustVolume(delta) {
     font-size: 0.9rem;
   }
 
-  .user-callsign,
-  .user-uid {
+  .address-tag {
+    height: 1.125rem;
+    padding: 0 0.32rem;
     font-size: 0.7rem;
-    padding: 0.05rem 0.3rem;
   }
 }
 
@@ -2410,6 +2618,8 @@ function adjustVolume(delta) {
 
 .primary-badge {
   display: inline-block;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 0.65rem;
   padding: 0.1rem 0.35rem;
   margin-left: 0.4rem;
@@ -2420,32 +2630,12 @@ function adjustVolume(delta) {
   vertical-align: middle;
 }
 
-.device-type-badge {
-  display: inline-block;
-  font-size: 0.72rem;
-  padding: 0.1rem 0.4rem;
-  border-radius: 3px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.device-type-badge.is-fmo {
-  background: rgba(59, 130, 246, 0.15);
-  color: #3b82f6;
-  border: 1px solid rgba(59, 130, 246, 0.35);
-}
-
-.device-type-badge.is-passport {
-  background: rgba(255, 122, 26, 0.18);
-  color: #ff7a1a;
-  border: 1px solid rgba(255, 122, 26, 0.4);
-}
-
 /* 服务器数字 ID 标签样式 - 与 user-uid 同款绿色 */
 .server-id-tag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   padding: 0.15rem 0.15rem;
   border-radius: 2px;
   font-size: 0.75rem;

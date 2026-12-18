@@ -561,8 +561,12 @@ CSS 自定义变量中的 `var()` 引用在声明所在元素计算。只在某�
 | `--component-settings-status-connecting-bg` | 设置页面：状态指示 · 连接中状态 · 背景颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-settings-user-callsign-bg` | 设置页面：用户呼号标签 · 背景颜色 | `var(--alpha-primary-15)` | 沿用 | 沿用 |
 | `--component-settings-user-callsign-text` | 设置页面：用户呼号标签 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
-| `--component-settings-user-uid-bg` | 设置页面：用户 UID 标签 · 背景颜色 | `var(--status-success-bg-active)` | 沿用 | 沿用 |
-| `--component-settings-user-uid-text` | 设置页面：用户 UID 标签 · 文字颜色 | `var(--theme-success)` | 沿用 | 沿用 |
+| `--component-settings-user-uid-bg` | 设置页面：用户 UID / 网格标签 · 背景颜色 | `var(--status-neutral-bg)` | 沿用 | `rgba(148, 163, 184, 0.18)` |
+| `--component-settings-user-uid-text` | 设置页面：用户 UID / 网格标签 · 文字颜色 | `var(--status-neutral-text)` | 沿用 | 沿用 |
+| `--component-settings-device-fmo-bg` | 设置页面：FMO 设备类型标签 · 背景颜色 | `rgba(59, 130, 246, 0.14)` | 沿用 | `rgba(96, 165, 250, 0.18)` |
+| `--component-settings-device-fmo-text` | 设置页面：FMO 设备类型标签 · 文字颜色 | `#2563eb` | 沿用 | `#60a5fa` |
+| `--component-settings-device-passport-bg` | 设置页面：Passport 设备类型标签 · 背景颜色 | `rgba(255, 122, 26, 0.16)` | 沿用 | `rgba(251, 146, 60, 0.18)` |
+| `--component-settings-device-passport-text` | 设置页面：Passport 设备类型标签 · 文字颜色 | `#d95b00` | 沿用 | `#fb923c` |
 | `--component-settings-icon-hover-text` | 设置页面：图标 · 悬停时 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-settings-sync-status-text` | 设置页面：同步状态 · 文字颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
 | `--component-settings-toggle-checked-bg` | 设置页面：开关 · 选中时 · 背景颜色 | `var(--theme-accent-primary)` | 沿用 | 沿用 |
