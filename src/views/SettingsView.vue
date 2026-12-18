@@ -16,7 +16,7 @@
                     id="multi-select-toggle"
                     type="checkbox"
                     :checked="multiSelectMode"
-                    @change="$emit('update:multiSelectMode', $event.target.checked)"
+                    @change="handleMultiSelectToggle($event.target.checked)"
                   />
                   <span class="toggle-slider"></span>
                 </label>
@@ -105,9 +105,9 @@
                 <button
                   type="button"
                   class="btn-icon"
-                  :class="{ 'btn-icon-loading': refreshingId === addr.id }"
+                  :class="{ 'btn-icon-loading': refreshingIds.has(addr.id) }"
                   :title="t('settings.fmo.refreshUserInfo')"
-                  :disabled="refreshingId === addr.id"
+                  :disabled="refreshingIds.has(addr.id)"
                   @click="handleRefreshUserInfo(addr.id)"
                 >
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
@@ -124,7 +124,7 @@
                     :title="t('settings.fmo.moreActions')"
                     aria-haspopup="menu"
                     :aria-expanded="openAddressMenuId === addr.id"
-                    @click="toggleAddressMenu(addr.id)"
+                    @click="toggleAddressMenu(addr.id, $event)"
                   >
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                       <path
@@ -132,9 +132,18 @@
                       />
                     </svg>
                   </button>
-                  <div v-if="openAddressMenuId === addr.id" class="address-menu-panel" role="menu">
+                  <div
+                    v-if="openAddressMenuId === addr.id"
+                    class="address-menu-panel"
+                    :class="{ 'is-dropup': openAddressMenuUpward }"
+                    role="menu"
+                  >
                     <button
-                      v-if="multiSelectMode && addr.id !== activeAddressId"
+                      v-if="
+                        multiSelectMode &&
+                        selectedAddressIds.includes(addr.id) &&
+                        addr.id !== activeAddressId
+                      "
                       type="button"
                       class="address-menu-item"
                       role="menuitem"
@@ -202,7 +211,12 @@
 
           <!-- 操作按钮 -->
           <div
-            v-if="addressList.length > 0 && (multiSelectMode || activeSourceType !== 'passport')"
+            v-if="
+              addressList.length > 0 &&
+              (multiSelectMode
+                ? selectedSyncableAddresses.length > 0
+                : activeSourceType !== 'passport')
+            "
             class="setting-item-buttons"
           >
             <select
@@ -219,7 +233,7 @@
             <button
               class="btn-secondary"
               :disabled="
-                (!fmoAddress && !(multiSelectMode && selectedAddressIds.length > 0)) || syncing
+                (multiSelectMode ? selectedSyncableAddresses.length === 0 : !fmoAddress) || syncing
               "
               @click="handleSyncDays"
             >
@@ -227,13 +241,18 @@
             </button>
           </div>
           <div
-            v-if="addressList.length > 0 && (multiSelectMode || activeSourceType !== 'passport')"
+            v-if="
+              addressList.length > 0 &&
+              (multiSelectMode
+                ? selectedSyncableAddresses.length > 0
+                : activeSourceType !== 'passport')
+            "
             class="setting-item-buttons"
           >
             <button
               class="btn-secondary"
               :disabled="
-                (!fmoAddress && !(multiSelectMode && selectedAddressIds.length > 0)) || syncing
+                (multiSelectMode ? selectedSyncableAddresses.length === 0 : !fmoAddress) || syncing
               "
               @click="handleSyncIncremental"
             >
@@ -242,7 +261,7 @@
             <button
               class="btn-secondary"
               :disabled="
-                (!fmoAddress && !(multiSelectMode && selectedAddressIds.length > 0)) || syncing
+                (multiSelectMode ? selectedSyncableAddresses.length === 0 : !fmoAddress) || syncing
               "
               @click="handleSyncFull"
             >
@@ -691,7 +710,7 @@ const emit = defineEmits([
 ])
 
 const connectingId = ref(null)
-const refreshingId = ref(null)
+const refreshingIds = ref(new Set())
 const checkingUpdate = ref(false)
 const androidUpdateEnabled = isAndroidUpdateEnabled()
 const isLegacyAndroidRuntime = computed(() => isLegacyAndroidWebView())
@@ -806,9 +825,13 @@ function openFmoExternal() {
 
 // 地址编辑弹框状态
 const showAddressDialog = ref(false)
+let connectingTimer = null
+const openAddressMenuId = ref(null)
+const openAddressMenuUpward = ref(false)
+const addressMenuOpen = computed(() => openAddressMenuId.value !== null)
 
 // ---- 弹框返回键拦截 ----
-useModalBackHandler([showFmoPreview, showAddressDialog])
+useModalBackHandler([showFmoPreview, showAddressDialog, addressMenuOpen])
 
 const _unregFmoPreview = registerModal(
   () => showFmoPreview.value,
@@ -820,9 +843,11 @@ const _unregAddressDialog = registerModal(
   () => cancelAddressDialog(),
   50
 )
-
-let connectingTimer = null
-const openAddressMenuId = ref(null)
+const _unregAddressMenu = registerModal(
+  () => openAddressMenuId.value !== null,
+  () => closeAddressMenu(),
+  45
+)
 
 function clearConnectingTimer() {
   if (connectingTimer) {
@@ -834,6 +859,8 @@ function clearConnectingTimer() {
 function handleDocumentClick(event) {
   const target = event.target
   if (target instanceof Element && target.closest('.address-more-menu')) return
+  event.preventDefault()
+  event.stopPropagation()
   closeAddressMenu()
 }
 
@@ -856,14 +883,23 @@ function unbindAddressMenuListeners() {
 function closeAddressMenu() {
   if (openAddressMenuId.value === null) return
   openAddressMenuId.value = null
+  openAddressMenuUpward.value = false
   unbindAddressMenuListeners()
 }
 
-function toggleAddressMenu(id) {
+function toggleAddressMenu(id, event) {
   if (openAddressMenuId.value === id) {
     closeAddressMenu()
     return
   }
+  let upward = false
+  const trigger = event?.currentTarget
+  if (trigger instanceof Element && typeof window !== 'undefined') {
+    const rect = trigger.getBoundingClientRect()
+    const bottomSpace = window.innerHeight - rect.bottom
+    upward = bottomSpace < 200 && rect.top > bottomSpace
+  }
+  openAddressMenuUpward.value = upward
   const wasClosed = openAddressMenuId.value === null
   openAddressMenuId.value = id
   if (wasClosed) {
@@ -871,9 +907,15 @@ function toggleAddressMenu(id) {
   }
 }
 
+function handleMultiSelectToggle(checked) {
+  closeAddressMenu()
+  emit('update:multiSelectMode', checked)
+}
+
 onUnmounted(() => {
   clearConnectingTimer()
   unbindAddressMenuListeners()
+  _unregAddressMenu()
   _unregFmoPreview()
   _unregAddressDialog()
 })
@@ -917,12 +959,19 @@ const isMobileDevice = computed(() => {
   return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
 })
 
+const selectedSyncableAddresses = computed(() => {
+  const selectedSet = new Set(props.selectedAddressIds)
+  return props.addressList.filter(
+    (addr) => selectedSet.has(addr.id) && (addr.sourceType || 'fmo') !== 'passport'
+  )
+})
+
 // 同步按钮文本计算属性
 const getSyncDaysButtonText = computed(() => {
   if (props.syncing) {
     if (
       props.multiSelectMode &&
-      props.selectedAddressIds.length > 1 &&
+      selectedSyncableAddresses.value.length > 1 &&
       props.multiSyncProgress.total > 0
     ) {
       return t('settings.fmo.syncingProgress', {
@@ -932,8 +981,8 @@ const getSyncDaysButtonText = computed(() => {
     }
     return t('settings.fmo.syncing')
   }
-  if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
-    return t('settings.fmo.syncSelectedCount', { count: props.selectedAddressIds.length })
+  if (props.multiSelectMode && selectedSyncableAddresses.value.length > 1) {
+    return t('settings.fmo.syncSelectedCount', { count: selectedSyncableAddresses.value.length })
   }
   return syncDays.value === 1
     ? t('settings.fmo.syncToday')
@@ -944,7 +993,7 @@ const getSyncIncrementalButtonText = computed(() => {
   if (props.syncing) {
     if (
       props.multiSelectMode &&
-      props.selectedAddressIds.length > 1 &&
+      selectedSyncableAddresses.value.length > 1 &&
       props.multiSyncProgress.total > 0
     ) {
       return t('settings.fmo.syncingProgress', {
@@ -954,8 +1003,10 @@ const getSyncIncrementalButtonText = computed(() => {
     }
     return t('settings.fmo.syncing')
   }
-  if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
-    return t('settings.fmo.syncIncrementalSelected', { count: props.selectedAddressIds.length })
+  if (props.multiSelectMode && selectedSyncableAddresses.value.length > 1) {
+    return t('settings.fmo.syncIncrementalSelected', {
+      count: selectedSyncableAddresses.value.length
+    })
   }
   return t('settings.fmo.syncIncremental')
 })
@@ -964,7 +1015,7 @@ const getSyncFullButtonText = computed(() => {
   if (props.syncing) {
     if (
       props.multiSelectMode &&
-      props.selectedAddressIds.length > 1 &&
+      selectedSyncableAddresses.value.length > 1 &&
       props.multiSyncProgress.total > 0
     ) {
       return t('settings.fmo.syncingProgress', {
@@ -974,8 +1025,8 @@ const getSyncFullButtonText = computed(() => {
     }
     return t('settings.fmo.syncing')
   }
-  if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
-    return t('settings.fmo.syncFullSelected', { count: props.selectedAddressIds.length })
+  if (props.multiSelectMode && selectedSyncableAddresses.value.length > 1) {
+    return t('settings.fmo.syncFullSelected', { count: selectedSyncableAddresses.value.length })
   }
   return t('settings.fmo.syncFull')
 })
@@ -1006,6 +1057,7 @@ async function validateConnection(host, proto, sourceType = 'fmo') {
 }
 
 function showAddForm() {
+  closeAddressMenu()
   editingId.value = null
   formData.value = {
     sourceType: 'fmo',
@@ -1182,6 +1234,7 @@ function handleMenuDeleteAddress(id) {
 }
 
 async function handleClearAllAddresses() {
+  closeAddressMenu()
   const confirmed = await confirmDialog.show(t('settings.fmo.confirmClearAllAddresses'))
   if (confirmed) {
     emit('clear-all-addresses')
@@ -1222,25 +1275,31 @@ async function handleCheckUpdate() {
 
 async function handleRefreshUserInfo(id) {
   closeAddressMenu()
-  refreshingId.value = id
+  const next = new Set(refreshingIds.value)
+  next.add(id)
+  refreshingIds.value = next
   emit('refresh-user-info', id, () => {
-    refreshingId.value = null
+    const doneSet = new Set(refreshingIds.value)
+    doneSet.delete(id)
+    refreshingIds.value = doneSet
   })
 }
 
 // 同步按钮点击处理
 async function handleSyncDays() {
-  // 多选模式且选中多个地址
-  if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
-    const confirmed = await confirmDialog.show(
-      t('settings.fmo.confirmSyncMultiDays', {
-        count: props.selectedAddressIds.length,
-        days: syncDays.value
-      })
-    )
-    if (confirmed) {
-      emit('sync-multiple', { syncType: 'today', days: syncDays.value })
+  if (props.multiSelectMode) {
+    const count = selectedSyncableAddresses.value.length
+    if (count === 0) return
+    if (count > 1) {
+      const confirmed = await confirmDialog.show(
+        t('settings.fmo.confirmSyncMultiDays', {
+          count,
+          days: syncDays.value
+        })
+      )
+      if (!confirmed) return
     }
+    emit('sync-multiple', { syncType: 'today', days: syncDays.value })
     return
   }
   // 单选模式
@@ -1248,10 +1307,13 @@ async function handleSyncDays() {
 }
 
 async function handleSyncIncremental() {
-  // 多选模式且选中多个地址
-  if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
+  if (props.multiSelectMode) {
+    const count = selectedSyncableAddresses.value.length
+    if (count === 0) return
     const confirmed = await confirmDialog.show(
-      t('settings.fmo.confirmSyncMultiIncremental', { count: props.selectedAddressIds.length })
+      count > 1
+        ? t('settings.fmo.confirmSyncMultiIncremental', { count })
+        : t('settings.fmo.confirmSyncIncremental')
     )
     if (confirmed) {
       emit('sync-multiple', { syncType: 'incremental', days: 1 })
@@ -1266,10 +1328,13 @@ async function handleSyncIncremental() {
 }
 
 async function handleSyncFull() {
-  // 多选模式且选中多个地址
-  if (props.multiSelectMode && props.selectedAddressIds.length > 1) {
+  if (props.multiSelectMode) {
+    const count = selectedSyncableAddresses.value.length
+    if (count === 0) return
     const confirmed = await confirmDialog.show(
-      t('settings.fmo.confirmSyncMultiFull', { count: props.selectedAddressIds.length })
+      count > 1
+        ? t('settings.fmo.confirmSyncMultiFull', { count })
+        : t('settings.fmo.confirmSyncFull')
     )
     if (confirmed) {
       emit('sync-multiple', { syncType: 'full', days: 1 })
@@ -1901,6 +1966,11 @@ function adjustVolume(delta) {
   border: 1px solid var(--border-primary);
   border-radius: 8px;
   box-shadow: 0 6px 18px var(--shadow-modal);
+}
+
+.address-menu-panel.is-dropup {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .address-menu-item {

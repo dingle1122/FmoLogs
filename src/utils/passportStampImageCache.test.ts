@@ -120,14 +120,17 @@ describe('passportStampImageCache', () => {
     expect(status404Calls).toBe(1)
 
     // 3. v=0 复用缓存，非零 rev 变更才刷新
-    const v1Url = await loadCachedStampImageUrl('P001', 'https://fmo.simy.live/stamp/img/P001.png?v=100')
+    const v1Url = await loadCachedStampImageUrl(
+      'P001',
+      'https://fmo.simy.live/stamp/img/P001.png?v=100'
+    )
     expect(v1Url).toBeTruthy()
     expect(p001Calls).toBe(1)
 
     // 传 v=0 或无 v 时复用现有缓存
-    expect(await loadCachedStampImageUrl('P001', 'https://fmo.simy.live/stamp/img/P001.png?v=0')).toBe(
-      v1Url
-    )
+    expect(
+      await loadCachedStampImageUrl('P001', 'https://fmo.simy.live/stamp/img/P001.png?v=0')
+    ).toBe(v1Url)
     expect(await loadCachedStampImageUrl('P001')).toBe(v1Url)
     expect(p001Calls).toBe(1)
 

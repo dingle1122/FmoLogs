@@ -175,7 +175,9 @@ async function nativeHttpFetch(input: RequestInfo | URL, init?: RequestInit): Pr
     url,
     headers,
     data: init?.body,
-    responseType: 'text'
+    responseType: 'text',
+    connectTimeout: 10000,
+    readTimeout: 15000
   })
 
   const res = await (

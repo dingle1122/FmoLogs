@@ -76,8 +76,18 @@ export const useMessageStore = defineStore('message', () => {
     }
   }
 
-  function disconnect() {
+  function clearMessages() {
+    listRequestSeq++
+    messageList.value = []
+    hasMore.value = true
+    nextAnchorId.value = 0
+  }
+
+  function disconnect(clear = false) {
     connected.value = false
+    if (clear) {
+      clearMessages()
+    }
   }
 
   function handleNewMessageSummary(data: any) {
@@ -184,6 +194,7 @@ export const useMessageStore = defineStore('message', () => {
     // actions
     connect,
     disconnect,
+    clearMessages,
     handleNewMessageSummary,
     subscribe,
     getList,

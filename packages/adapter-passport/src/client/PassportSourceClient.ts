@@ -120,6 +120,8 @@ export class PassportSourceClient implements ISourceClient {
   private consecutiveErrorPolls = 0
   private currentRollIntervalMs: number
   private visibilityCleanup: (() => void) | null = null
+  private connectGen = 0
+  private connectionRequested = false
   private disposed = false
 
   constructor(source: SourceConfig, hooks: EngineHostHooks, options: PassportClientOptions = {}) {
@@ -158,7 +160,9 @@ export class PassportSourceClient implements ISourceClient {
     })
 
     this.stationControl = new PassportStationControl(this.http, (info) => {
-      this.applyInfo(info)
+      if (!this.disposed) {
+        this.applyInfo(info)
+      }
     })
     this.muteControl = new PassportMuteControl(this.http)
 
@@ -232,6 +236,7 @@ export class PassportSourceClient implements ISourceClient {
   }
 
   private setState(status: ConnectionStatus, lastError?: string): void {
+    if (this.disposed) return
     this.state = {
       sourceId: this.sourceId,
       type: this.type,
@@ -246,6 +251,7 @@ export class PassportSourceClient implements ISourceClient {
   }
 
   private emitRealtime(event: SourceRealtimeEvent): void {
+    if (this.disposed) return
     for (const listener of this.realtimeListeners) {
       listener(event)
     }
@@ -329,11 +335,12 @@ export class PassportSourceClient implements ISourceClient {
     })
   }
 
-  async pollQsoOnce(): Promise<PassportQsoEvent[]> {
-    if (this.disposed || !this.qsoSupported) return []
+  async pollQsoOnce(expectedGen = this.connectGen): Promise<PassportQsoEvent[]> {
+    if (this.disposed || !this.qsoSupported || expectedGen !== this.connectGen) return []
     try {
       const querySince = this.qsoSince ?? 0
       const res = await this.http.getQso(querySince)
+      if (this.disposed || expectedGen !== this.connectGen) return []
 
       if (Number.isFinite(res.now)) {
         if (
@@ -366,6 +373,7 @@ export class PassportSourceClient implements ISourceClient {
       }
       return processed
     } catch (err) {
+      if (this.disposed || expectedGen !== this.connectGen) return []
       const msg = err instanceof Error ? err.message : String(err)
       if (msg.includes('HTTP 404')) {
         this.qsoSupported = false
@@ -374,50 +382,99 @@ export class PassportSourceClient implements ISourceClient {
     }
   }
 
+  private async bootstrapRollAndQso(gen: number): Promise<boolean> {
+    const isStale = () => this.disposed || !this.connectionRequested || gen !== this.connectGen
+    if (isStale()) return false
+
+    const info = await this.http.getInfo()
+    if (isStale()) return false
+    this.applyInfo(info)
+
+    const t0 = Date.now()
+    const baseline = await this.http.baselineRoll()
+    if (isStale()) return false
+    const t1 = Date.now()
+
+    this.since = baseline.seq
+    this.lastDevNow = baseline.now
+    this.qsoSince = null
+    this.qsoLastDevNow = null
+    this.qsoSupported = true
+    this.clockOffsets = []
+    this.clockOffsetMs = null
+    if (Number.isFinite(baseline.now)) {
+      this.noteClockOffset(baseline.now, t0, t1)
+    }
+
+    // 读取当前缓冲内已有的盖章事件（老固件无 /api/qso 时静默降级）
+    await this.pollQsoOnce(gen)
+    if (isStale()) return false
+    return true
+  }
+
   async connect(): Promise<void> {
     if (this.disposed) {
       throw new Error('PassportSourceClient has been disposed')
     }
+    const gen = ++this.connectGen
+    this.connectionRequested = true
     this.stopTimers()
     this.setState('connecting')
     try {
-      const info = await this.http.getInfo()
-      this.applyInfo(info)
-
-      const t0 = Date.now()
-      const baseline = await this.http.baselineRoll()
-      const t1 = Date.now()
-      this.since = baseline.seq
-      this.lastDevNow = baseline.now
-      this.qsoSince = null
-      this.qsoLastDevNow = null
-      this.qsoSupported = true
-      this.clockOffsets = []
-      if (Number.isFinite(baseline.now)) {
-        this.noteClockOffset(baseline.now, t0, t1)
+      const ok = await this.bootstrapRollAndQso(gen)
+      if (!ok || this.disposed || !this.connectionRequested || gen !== this.connectGen) {
+        return
       }
 
-      // 读取当前缓冲内已有的盖章事件（老固件无 /api/qso 时静默降级）
-      await this.pollQsoOnce()
-
+      this.consecutiveErrorPolls = 0
+      this.consecutiveEmptyPolls = 0
+      this.currentRollIntervalMs = this.rollPollIntervalMs
       this.setState('connected')
       if (this.autoPoll) {
         this.startTimers()
       }
     } catch (err) {
+      if (this.disposed || !this.connectionRequested || gen !== this.connectGen) {
+        throw err
+      }
       const message = err instanceof Error ? err.message : String(err)
+      this.consecutiveErrorPolls = Math.max(1, this.consecutiveErrorPolls + 1)
+      this.currentRollIntervalMs = this.computeNextRollIntervalMs()
       this.setState('error', message)
+      // 首次离线启动失败后继续按错误退避重连，避免永久卡死在 error 状态
+      if (this.autoPoll && this.rollPollIntervalMs > 0) {
+        this.rollPollingActive = true
+        this.bindVisibilityListener()
+        this.scheduleNextRollPoll()
+      }
       throw err
     }
   }
 
   async pollRollOnce(): Promise<PassportRollEvent[]> {
+    const gen = this.connectGen
     if (this.disposed || this.rollPollingInFlight) return []
     this.rollPollingInFlight = true
     try {
+      if (this.connectionRequested && this.since === null) {
+        const ok = await this.bootstrapRollAndQso(gen)
+        if (!ok || this.disposed || gen !== this.connectGen) return []
+        this.consecutiveErrorPolls = 0
+        this.consecutiveEmptyPolls = 0
+        this.currentRollIntervalMs = this.computeNextRollIntervalMs()
+        if (this.state.status !== 'connected') {
+          this.setState('connected')
+        }
+        if (this.autoPoll) {
+          this.ensureInfoTimer()
+        }
+        return []
+      }
+
       const querySince = this.since ?? 0
       const t0 = Date.now()
       const res = await this.http.getRoll(querySince)
+      if (this.disposed || gen !== this.connectGen) return []
       const t1 = Date.now()
 
       if (this.state.status !== 'connected') {
@@ -431,6 +488,7 @@ export class PassportSourceClient implements ISourceClient {
           (this.lastDevNow !== null && res.now < this.lastDevNow - 500)
         ) {
           this.clockOffsets = []
+          this.clockOffsetMs = null
           this.lastDevNow = res.now
           this.since = res.seq
         } else {
@@ -442,7 +500,10 @@ export class PassportSourceClient implements ISourceClient {
       const processed: PassportRollEvent[] = []
       for (const evt of res.evt) {
         if (this.since !== null && evt.s <= this.since) continue
-        const wallMs = (this.clockOffsetMs ?? Date.now()) + evt.t
+        const wallMs =
+          this.clockOffsetMs !== null && Number.isFinite(evt.t)
+            ? this.clockOffsetMs + evt.t
+            : Date.now()
         this.handleRollEvent(evt, wallMs)
         processed.push(evt)
         if (this.since === null || evt.s > this.since) {
@@ -456,7 +517,10 @@ export class PassportSourceClient implements ISourceClient {
 
       this.consecutiveErrorPolls = 0
       const qsoProcessed =
-        this.qsoSupported && !this.disposed ? await this.pollQsoOnce() : []
+        this.qsoSupported && !this.disposed && gen === this.connectGen
+          ? await this.pollQsoOnce(gen)
+          : []
+      if (this.disposed || gen !== this.connectGen) return []
 
       if (processed.length > 0 || qsoProcessed.length > 0) {
         this.consecutiveEmptyPolls = 0
@@ -467,12 +531,11 @@ export class PassportSourceClient implements ISourceClient {
       this.currentRollIntervalMs = this.computeNextRollIntervalMs()
       return processed
     } catch (err) {
+      if (this.disposed || gen !== this.connectGen) return []
       const message = err instanceof Error ? err.message : String(err)
       this.consecutiveErrorPolls++
       this.currentRollIntervalMs = this.computeNextRollIntervalMs()
-      if (!this.disposed) {
-        this.setState('reconnecting', message)
-      }
+      this.setState('reconnecting', message)
       return []
     } finally {
       this.rollPollingInFlight = false
@@ -480,15 +543,33 @@ export class PassportSourceClient implements ISourceClient {
   }
 
   async probeHealth(): Promise<void> {
+    if (this.disposed) return
+    if (this.connectionRequested && this.since === null) {
+      await this.connect()
+      return
+    }
+    const gen = this.connectGen
     const info = await this.http.getInfo()
+    if (this.disposed || gen !== this.connectGen) return
     this.applyInfo(info)
     if (this.state.status !== 'connected') {
       this.setState('connected')
     }
+    if (
+      this.connectionRequested &&
+      this.autoPoll &&
+      !this.rollPollingActive &&
+      this.rollPollIntervalMs > 0
+    ) {
+      this.startTimers()
+    }
   }
 
   async refreshServerInfo(): Promise<void> {
+    if (this.disposed) return
+    const gen = this.connectGen
     const info = await this.http.getInfo()
+    if (this.disposed || gen !== this.connectGen) return
     this.applyInfo(info)
   }
 
@@ -546,6 +627,7 @@ export class PassportSourceClient implements ISourceClient {
     this.currentRollIntervalMs = waitMs
     this.rollTimer = setTimeout(() => {
       this.rollTimer = null
+      if (!this.rollPollingActive || this.disposed) return
       void this.pollRollOnce().finally(() => {
         if (this.rollPollingActive && !this.disposed) {
           this.scheduleNextRollPoll()
@@ -581,6 +663,18 @@ export class PassportSourceClient implements ISourceClient {
     }
   }
 
+  private ensureInfoTimer(): void {
+    if (this.infoPollIntervalMs > 0 && !this.infoTimer && !this.disposed) {
+      this.infoTimer = setInterval(() => {
+        if (!this.disposed && this.state.status === 'connected' && !getGlobalDocument()?.hidden) {
+          void this.refreshServerInfo().catch(() => {
+            /* ignore periodic info refresh errors; roll poll handles state */
+          })
+        }
+      }, this.infoPollIntervalMs)
+    }
+  }
+
   private startTimers(): void {
     this.consecutiveEmptyPolls = 0
     this.consecutiveErrorPolls = 0
@@ -590,15 +684,7 @@ export class PassportSourceClient implements ISourceClient {
       this.bindVisibilityListener()
       this.scheduleNextRollPoll(this.rollPollIntervalMs)
     }
-    if (this.infoPollIntervalMs > 0 && !this.infoTimer) {
-      this.infoTimer = setInterval(() => {
-        if (this.state.status === 'connected' && !getGlobalDocument()?.hidden) {
-          void this.refreshServerInfo().catch(() => {
-            /* ignore periodic info refresh errors; roll poll handles state */
-          })
-        }
-      }, this.infoPollIntervalMs)
-    }
+    this.ensureInfoTimer()
   }
 
   private stopTimers(): void {
@@ -615,15 +701,19 @@ export class PassportSourceClient implements ISourceClient {
   }
 
   async disconnect(): Promise<void> {
+    this.connectGen++
+    this.connectionRequested = false
     this.stopTimers()
-    if (this.state.status !== 'disconnected') {
+    if (!this.disposed && this.state.status !== 'disconnected') {
       this.setState('disconnected')
     }
   }
 
   async dispose(): Promise<void> {
     this.disposed = true
-    await this.disconnect()
+    this.connectGen++
+    this.connectionRequested = false
+    this.stopTimers()
     this.stateListeners.clear()
     this.realtimeListeners.clear()
   }

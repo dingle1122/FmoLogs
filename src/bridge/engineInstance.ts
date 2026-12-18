@@ -340,7 +340,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
           const client = engine.connections.getClient(src.id)
           if (!client) continue
           const status = client.getState().status
-          if (status === 'idle' || status === 'disconnected') {
+          if (status === 'idle' || status === 'disconnected' || status === 'error') {
             void client.connect().catch((err) => {
               console.warn(`[Bridge] connect realtime source "${src.id}" failed:`, err)
             })

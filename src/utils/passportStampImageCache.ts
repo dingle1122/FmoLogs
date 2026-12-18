@@ -67,10 +67,16 @@ function revokeLocalObjectUrl(url: string | undefined): void {
   }
 }
 
+const REVOKE_DELAY_MS = 1500
+
 function setMemoryEntry(id: string, url: string, rev: string): void {
   const prev = memoryUrlMap.get(id)
   if (prev && prev !== url) {
-    revokeLocalObjectUrl(prev)
+    setTimeout(() => {
+      if (memoryUrlMap.get(id) !== prev) {
+        revokeLocalObjectUrl(prev)
+      }
+    }, REVOKE_DELAY_MS)
   }
   memoryUrlMap.set(id, url)
   memoryRevMap.set(id, rev)
@@ -90,7 +96,8 @@ function openStampImageDb(): Promise<IDBDatabase> {
       }
     }
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Failed to open stamp image cache DB'))
+    request.onerror = () =>
+      reject(request.error ?? new Error('Failed to open stamp image cache DB'))
     request.onblocked = () => reject(new Error('Stamp image cache DB is blocked'))
   })
 }
@@ -195,14 +202,28 @@ export async function loadCachedStampImageUrl(
     // 步骤 B：网络拉取并写入 IndexedDB
     if (typeof fetch !== 'function') return null
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
-    const timer = controller
-      ? setTimeout(() => controller.abort(), STAMP_IMAGE_FETCH_TIMEOUT_MS)
-      : null
+    let timer: ReturnType<typeof setTimeout> | null = null
     try {
-      const res = await fetch(remoteUrl, {
-        method: 'GET',
-        signal: controller?.signal
-      })
+      let res: Response
+      if (controller) {
+        timer = setTimeout(() => controller.abort(), STAMP_IMAGE_FETCH_TIMEOUT_MS)
+        res = await fetch(remoteUrl, {
+          method: 'GET',
+          signal: controller.signal
+        })
+      } else {
+        const timeoutPromise = new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error('Stamp image fetch timeout'))
+          }, STAMP_IMAGE_FETCH_TIMEOUT_MS)
+        })
+        res = await Promise.race([
+          fetch(remoteUrl, {
+            method: 'GET'
+          }),
+          timeoutPromise
+        ])
+      }
       if (res.status === 404) {
         failedStampIds.add(cleanId)
         failedStampRevMap.set(cleanId, targetRev)

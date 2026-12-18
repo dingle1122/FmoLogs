@@ -163,8 +163,12 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   })
 
   // ========== 内部：从 @fmologs/app-data 预热与持久化 1h 发言历史 ==========
+  function isPassportManagedAddress(addressId: string): boolean {
+    return connectionConfigs.get(addressId)?.sourceType === 'passport'
+  }
+
   function persistHistoryToAppData(addressId: string, nowMs = Date.now()) {
-    if (hasNativeEvents || !addressId) return
+    if (!addressId || (hasNativeEvents && !isPassportManagedAddress(addressId))) return
     const hist = speakingHistoryMap.get(addressId) || []
     const payload = hist
       .filter((r) => Boolean(r.callsign))
@@ -183,7 +187,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   }
 
   function hydrateFromAppData(addressId: string) {
-    if (hasNativeEvents) return
+    if (hasNativeEvents && !isPassportManagedAddress(addressId)) return
     const bridge = getBridge()
     void bridge.appData.speakingHistory
       .load(addressId)
@@ -664,6 +668,10 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
   function disconnectAllEventWs() {
     for (const addressId of Array.from(cleanupTimers.keys())) stopHistoryCleanup(addressId)
     cleanupTimers.clear()
+    for (const timer of passportSilenceTimers.values()) {
+      clearTimeout(timer)
+    }
+    passportSilenceTimers.clear()
 
     connectionConfigs.clear()
     currentSpeakerMap.clear()
@@ -687,6 +695,10 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
 
   function isAddressConnected(addressId: string): boolean {
     return statusMap.get(addressId) === 'connected'
+  }
+
+  function isAddressManaged(addressId: string): boolean {
+    return connectionConfigs.has(addressId)
   }
 
   async function getServerInfo(
@@ -766,6 +778,7 @@ export const useSpeakingStatusStore = defineStore('speakingStatus', () => {
     disconnectAllEventWs,
     getSpeakingHistoryFor,
     isAddressConnected,
+    isAddressManaged,
     getServerInfo,
     updateServerInfo,
     setOnMessageCallback,

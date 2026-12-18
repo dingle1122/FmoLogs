@@ -37,7 +37,7 @@ export const settings = {
     addDesktop: '+ 添加设备',
     addMobile: '添加',
     primaryBadge: '主设备',
-    setPrimary: '主设备',
+    setPrimary: '设为主设备',
     refreshUserInfo: '刷新用户信息',
     openFmoPage: '查看',
     edit: '编辑',

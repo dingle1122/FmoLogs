@@ -29,7 +29,12 @@ export default defineConfig(({ mode, command }) => {
       target: command === 'serve' ? 'esnext' : 'chrome51'
     },
     optimizeDeps: {
-      exclude: ['@fmologs/qso-core', '@fmologs/adapter-fmo', '@fmologs/app-data'],
+      exclude: [
+        '@fmologs/qso-core',
+        '@fmologs/adapter-fmo',
+        '@fmologs/adapter-passport',
+        '@fmologs/app-data'
+      ],
       esbuildOptions: {
         target: 'chrome51'
       }

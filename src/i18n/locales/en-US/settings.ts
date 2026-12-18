@@ -39,7 +39,7 @@ export const settings: MessageSchema['settings'] = {
     addDesktop: '+ Add Device',
     addMobile: 'Add',
     primaryBadge: 'Primary',
-    setPrimary: 'Primary',
+    setPrimary: 'Set Primary',
     refreshUserInfo: 'Refresh User Info',
     openFmoPage: 'View',
     edit: 'Edit',

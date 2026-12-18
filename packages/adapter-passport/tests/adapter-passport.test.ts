@@ -544,4 +544,193 @@ describe('PassportSourceClient & Capabilities', () => {
     expect(qsoCalls).toBe(1)
     await client.dispose()
   })
+
+  it('无 AbortController 时仍触发请求超时且不死锁后续串行队列', async () => {
+    vi.stubGlobal('AbortController', undefined)
+    try {
+      let callCount = 0
+      const mockFetch = vi.fn(async () => {
+        callCount++
+        if (callCount === 1) {
+          return await new Promise<Response>(() => {})
+        }
+        return makeJsonResponse(SAMPLE_INFO)
+      }) as unknown as typeof fetch
+
+      const client = new PassportHttpClient(buildPassportEndpoints('192.168.2.38'), mockFetch, {
+        requestTimeoutMs: 25
+      })
+
+      await expect(client.getInfo()).rejects.toThrow(/timeout/i)
+      await expect(client.getInfo()).resolves.toMatchObject({ call: 'BH5HSJ' })
+      expect(callCount).toBe(2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('首次离线 connect 失败后可通过 probeHealth 恢复基线与轮询，且临时客户端不启动定时器', async () => {
+    let online = false
+    let rollSeq = 20
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (!online) {
+        throw new Error('device offline')
+      }
+      if (url.endsWith('/api/info')) return makeJsonResponse(SAMPLE_INFO)
+      if (url.includes('/api/roll?since=999999999')) {
+        return makeJsonResponse({ now: 1000, seq: rollSeq, evt: [] })
+      }
+      if (url.includes('/api/roll')) {
+        rollSeq++
+        return makeJsonResponse({
+          now: 2000,
+          seq: rollSeq,
+          evt: [{ s: rollSeq, c: 'BG7XYZ', t: 1900 }]
+        })
+      }
+      if (url.includes('/api/qso')) {
+        return makeJsonResponse({ now: 2000, seq: 0, evt: [] })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as unknown as typeof fetch
+
+    const client = new PassportSourceClient(makeSource(), makeHooks(mockFetch), {
+      autoPoll: true,
+      rollPollIntervalMs: 30,
+      rollErrorMaxIntervalMs: 120,
+      infoPollIntervalMs: 0
+    })
+    const events: SourceRealtimeEvent[] = []
+    client.onRealtimeEvent((ev) => events.push(ev))
+
+    try {
+      await expect(client.connect()).rejects.toThrow(/device offline/)
+      expect(client.getState().status).toBe('error')
+
+      online = true
+      await client.probeHealth()
+      expect(client.getState().status).toBe('connected')
+
+      await vi.waitFor(() => {
+        expect(events.some((e) => e.kind === 'speaking' && e.callsign === 'BG7XYZ')).toBe(true)
+      })
+    } finally {
+      await client.dispose()
+    }
+
+    // 临时客户端（未调用 connect）调用 probeHealth 仅探测 /api/info，不启动轮询定时器
+    const transientCalls: string[] = []
+    const transientFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      transientCalls.push(url)
+      return makeJsonResponse(SAMPLE_INFO)
+    }) as unknown as typeof fetch
+    const transientClient = new PassportSourceClient(makeSource(), makeHooks(transientFetch), {
+      autoPoll: true,
+      rollPollIntervalMs: 20,
+      infoPollIntervalMs: 20
+    })
+    try {
+      await transientClient.probeHealth()
+      expect(transientClient.getState().status).toBe('connected')
+      await new Promise((r) => setTimeout(r, 60))
+      expect(transientCalls).toHaveLength(1)
+      expect(transientCalls[0]).toContain('/api/info')
+    } finally {
+      await transientClient.dispose()
+    }
+  })
+
+  it('connect 在途期间调用 dispose 不会发射后续事件或泄漏定时器与监听', async () => {
+    const docListeners = new Set<() => void>()
+    vi.stubGlobal('document', {
+      hidden: false,
+      addEventListener: vi.fn((_type: string, fn: () => void) => docListeners.add(fn)),
+      removeEventListener: vi.fn((_type: string, fn: () => void) => docListeners.delete(fn))
+    })
+
+    let resolveInfo: ((res: Response) => void) | null = null
+    const calledUrls: string[] = []
+    const mockFetch = vi.fn((input: string | URL | Request) => {
+      const url = String(input)
+      calledUrls.push(url)
+      if (url.endsWith('/api/info')) {
+        return new Promise<Response>((resolve) => {
+          resolveInfo = resolve
+        })
+      }
+      return Promise.resolve(makeJsonResponse({ now: 1000, seq: 0, evt: [] }))
+    }) as unknown as typeof fetch
+
+    const client = new PassportSourceClient(makeSource(), makeHooks(mockFetch), {
+      autoPoll: true,
+      rollPollIntervalMs: 20,
+      infoPollIntervalMs: 20
+    })
+
+    const states: string[] = []
+    const events: SourceRealtimeEvent[] = []
+    client.onStateChange((s) => states.push(s.status))
+    client.onRealtimeEvent((e) => events.push(e))
+
+    try {
+      const connectPromise = client.connect()
+      await vi.waitFor(() => expect(resolveInfo).not.toBeNull())
+
+      await client.dispose()
+      const stateCountAfterDispose = states.length
+      resolveInfo!(makeJsonResponse(SAMPLE_INFO))
+      await connectPromise
+
+      await new Promise((r) => setTimeout(r, 50))
+      expect(calledUrls).toHaveLength(1)
+      expect(states).toHaveLength(stateCountAfterDispose)
+      expect(events).toHaveLength(0)
+      expect(docListeners.size).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('clockOffsetMs 为 null 时不会将设备 uptime 加到当前时间产生未来时间戳', async () => {
+    vi.useFakeTimers()
+    const fixedNow = 1_700_000_000_000
+    vi.setSystemTime(fixedNow)
+
+    let rollStep = 0
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/api/info')) return makeJsonResponse(SAMPLE_INFO)
+      if (url.includes('/api/roll')) {
+        rollStep++
+        if (rollStep === 1) {
+          return makeJsonResponse({ now: Number.NaN, seq: 10, evt: [] })
+        }
+        return makeJsonResponse({
+          now: Number.NaN,
+          seq: 11,
+          evt: [{ s: 11, c: 'BG1ABC', t: 25_000 }]
+        })
+      }
+      if (url.includes('/api/qso')) {
+        return makeJsonResponse({ now: Number.NaN, seq: 0, evt: [] })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as unknown as typeof fetch
+
+    const client = new PassportSourceClient(makeSource(), makeHooks(mockFetch), { autoPoll: false })
+    const events: SourceRealtimeEvent[] = []
+    client.onRealtimeEvent((ev) => events.push(ev))
+
+    try {
+      await client.connect()
+      await client.pollRollOnce()
+      const speakingEv = events.find((e) => e.kind === 'speaking')
+      expect(speakingEv?.timestamp).toBe(fixedNow)
+    } finally {
+      await client.dispose()
+      vi.useRealTimers()
+    }
+  })
 })

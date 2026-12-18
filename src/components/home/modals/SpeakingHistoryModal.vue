@@ -52,12 +52,15 @@
                       class="contact-count"
                       :title="
                         t('realtime.speaking.totalContactsTitle', {
-                          count: contactCounts.get(record.callsign) || 0
+                          count: getContactCount(record.callsign, record.addressId)
                         })
                       "
-                      >x{{ formatContactCount(contactCounts.get(record.callsign) || 0) }}</span
+                      >x{{
+                        formatContactCount(getContactCount(record.callsign, record.addressId))
+                      }}</span
                     >
                     <img
+                      v-if="!isPassportAddress(record.addressId)"
                       class="today-star-icon"
                       :src="
                         todayContactedCallsigns.has(record.callsign)
@@ -208,8 +211,29 @@ const props = defineProps({
   contactCounts: {
     type: Map,
     default: () => new Map()
+  },
+  passportContactCounts: {
+    type: Map,
+    default: () => new Map()
   }
 })
+
+function isPassportAddress(addressId) {
+  const targetId = addressId || props.activeAddressId
+  if (!targetId) return false
+  const address = props.addressList.find((a) => a.id === targetId)
+  return address?.sourceType === 'passport'
+}
+
+function getContactCount(callsign, addressId) {
+  if (!callsign) return 0
+  const normalized = String(callsign).trim().toUpperCase()
+  const targetId = addressId || props.activeAddressId
+  if (isPassportAddress(targetId)) {
+    return props.passportContactCounts?.get(targetId)?.get(normalized) || 0
+  }
+  return props.contactCounts.get(callsign) || props.contactCounts.get(normalized) || 0
+}
 
 // 计算要显示的历史记录（多选模式使用 allSpeakingHistories，单选模式使用 history）
 const displayHistory = computed(() => {

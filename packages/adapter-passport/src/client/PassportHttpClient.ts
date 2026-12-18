@@ -74,17 +74,40 @@ export class PassportHttpClient {
   private async requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
     return this.enqueue(async () => {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
-      const timer = controller ? setTimeout(() => controller.abort(), this.timeoutMs) : null
+      let timer: ReturnType<typeof setTimeout> | null = null
       try {
-        const res = await this.httpFetch(url, {
-          ...init,
-          cache: 'no-store',
-          signal: controller?.signal
-        })
-        if (!res.ok) {
-          throw new Error(`Passport HTTP ${res.status} (${url})`)
+        if (controller) {
+          timer = setTimeout(() => controller.abort(), this.timeoutMs)
+          const res = await this.httpFetch(url, {
+            ...init,
+            cache: 'no-store',
+            signal: controller.signal
+          })
+          if (!res.ok) {
+            throw new Error(`Passport HTTP ${res.status} (${url})`)
+          }
+          return (await res.json()) as T
         }
-        return (await res.json()) as T
+
+        // Chrome 51 等旧 WebView 缺少 AbortController，使用 Promise.race 兜底超时防止串行队列永久死锁
+        const timeoutPromise = new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`Passport HTTP timeout after ${this.timeoutMs}ms (${url})`))
+          }, this.timeoutMs)
+        })
+        return await Promise.race([
+          (async () => {
+            const res = await this.httpFetch(url, {
+              ...init,
+              cache: 'no-store'
+            })
+            if (!res.ok) {
+              throw new Error(`Passport HTTP ${res.status} (${url})`)
+            }
+            return (await res.json()) as T
+          })(),
+          timeoutPromise
+        ])
       } finally {
         if (timer) clearTimeout(timer)
       }

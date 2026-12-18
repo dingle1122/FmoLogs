@@ -16,8 +16,8 @@
                 <span class="summary-value">{{ stationCount }}</span>
                 <span>{{ t('realtime.station.channelCountSuffix') }}</span>
               </div>
-              <span class="summary-separator" aria-hidden="true">·</span>
-              <div class="summary-item summary-item-pinned">
+              <span v-if="showPinnedSummary" class="summary-separator" aria-hidden="true">·</span>
+              <div v-if="showPinnedSummary" class="summary-item summary-item-pinned">
                 <span class="summary-value">{{ pinnedCount }}</span>
                 <span>{{ t('realtime.station.pinnedCountSuffix') }}</span>
               </div>
@@ -123,6 +123,14 @@ const props = defineProps({
   importing: {
     type: Boolean,
     default: false
+  },
+  allowImport: {
+    type: Boolean,
+    default: true
+  },
+  showPinnedSummary: {
+    type: Boolean,
+    default: true
   }
 })
 
@@ -138,13 +146,16 @@ let remoteQueryController = null
 const stationCount = computed(() => props.stationList.length)
 const pinnedCount = computed(() => props.stationList.filter((station) => station.isPinned).length)
 const hasSearchQuery = computed(() => searchQuery.value.trim().length > 0)
-const parsedStation = computed(() => parseFmoStationPacket(searchQuery.value))
+const parsedStation = computed(() =>
+  props.allowImport ? parseFmoStationPacket(searchQuery.value) : null
+)
 const parsedStationImported = computed(
   () =>
     parsedStation.value &&
     props.stationList.some((station) => String(station.uid) === String(parsedStation.value.uid))
 )
 const remoteStations = computed(() => {
+  if (!props.allowImport) return []
   const stationsByUid = new Map()
   for (const rawPacket of remotePackets.value) {
     const station = parseFmoStationPacket(rawPacket)
@@ -206,6 +217,7 @@ function clearRemoteQuery() {
 
 function scheduleRemoteQuery() {
   clearRemoteQuery()
+  if (!props.allowImport) return
   const query = searchQuery.value.trim()
   // 粘贴的 APRS 报文完全由本地解析，不再重复请求在线接口。
   if (parseFmoStationPacket(query) || !getFmoMapDeviceQueryPath(query)) return
@@ -295,6 +307,7 @@ function handleStationClick(station) {
     handleSelect(station.uid)
     return
   }
+  if (!props.allowImport) return
   emit('import-station', station)
 }
 </script>

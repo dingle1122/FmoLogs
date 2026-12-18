@@ -28,6 +28,7 @@ import {
   type CustomThemePreset,
   type ThemeActionResult
 } from '../utils/themeManager'
+import { usePassportStampsStore } from './passportStampsStore'
 
 export type DashboardPanelId =
   | 'reachability-info'
@@ -898,8 +899,8 @@ export const useSettingsStore = defineStore('settings', () => {
       return { success: false, message: t('runtime.settings.addressNotFound') }
     }
 
-    const prevType: DeviceSourceType =
-      fmoAddressStorage.value.addresses[index].sourceType === 'passport' ? 'passport' : 'fmo'
+    const prevAddr = fmoAddressStorage.value.addresses[index]
+    const prevType: DeviceSourceType = prevAddr.sourceType === 'passport' ? 'passport' : 'fmo'
     const resolvedType: DeviceSourceType = sourceType
       ? sourceType === 'passport'
         ? 'passport'
@@ -924,12 +925,26 @@ export const useSettingsStore = defineStore('settings', () => {
       return { success: false, message: t('runtime.settings.addressDuplicate') }
     }
 
-    fmoAddressStorage.value.addresses[index] = {
-      ...fmoAddressStorage.value.addresses[index],
+    const prevEndpoint = normalizeEndpointForType(prevAddr.host, prevAddr.protocol, prevType)
+    const endpointChanged =
+      prevEndpoint.host !== endpoint.host ||
+      prevEndpoint.protocol !== endpoint.protocol ||
+      prevType !== resolvedType
+
+    const nextAddr: AddressItem = {
+      ...prevAddr,
       sourceType: resolvedType,
       name: name || endpoint.host,
       host: endpoint.host,
       protocol: endpoint.protocol
+    }
+    if (endpointChanged) {
+      delete nextAddr.userInfo
+    }
+    fmoAddressStorage.value.addresses[index] = nextAddr
+
+    if (endpointChanged && (prevType === 'passport' || resolvedType === 'passport')) {
+      usePassportStampsStore().invalidateDeviceCache(id, true)
     }
 
     await saveFmoSourceList(fmoAddressStorage.value)
@@ -942,6 +957,7 @@ export const useSettingsStore = defineStore('settings', () => {
       return { success: false, message: t('runtime.settings.addressNotFound') }
     }
 
+    const removed = fmoAddressStorage.value.addresses[index]
     const wasActive = fmoAddressStorage.value.activeId === id
     fmoAddressStorage.value.addresses.splice(index, 1)
 
@@ -956,6 +972,10 @@ export const useSettingsStore = defineStore('settings', () => {
     const selectedIndex = selectedAddressIds.value.indexOf(id)
     if (selectedIndex !== -1) {
       selectedAddressIds.value.splice(selectedIndex, 1)
+    }
+
+    if (removed.sourceType === 'passport') {
+      usePassportStampsStore().invalidateDeviceCache(id, true)
     }
 
     fmoAddressStorage.value.selectedIds = [...selectedAddressIds.value]
@@ -1017,6 +1037,7 @@ export const useSettingsStore = defineStore('settings', () => {
     fmoAddressStorage.value.activeId = null
     selectedAddressIds.value = []
     fmoAddressStorage.value.selectedIds = []
+    usePassportStampsStore().clearAllDeviceCaches(true)
     await saveFmoSourceList(fmoAddressStorage.value)
     return { success: true, reconnect: hadAddresses }
   }

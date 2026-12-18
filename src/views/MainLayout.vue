@@ -26,7 +26,7 @@
       :all-current-speakers="speakingStatus.allCurrentSpeakers.value"
       :address-list="settings.addressList.value"
       :multi-select-mode="settings.multiSelectMode.value"
-      :active-address-id="settings.activeAddressId.value"
+      :active-address-id="settings.activeAddressId.value || ''"
       :is-audio-playing="isAudioPlaying"
       :is-audio-muted="isAudioMuted"
       :today-contacted-callsigns="settings.todayContactedCallsigns.value"
@@ -171,8 +171,9 @@
       :all-current-speakers="speakingStatus.allCurrentSpeakers.value"
       :address-list="settings.addressList.value"
       :multi-select-mode="settings.multiSelectMode.value"
-      :active-address-id="settings.activeAddressId.value"
+      :active-address-id="settings.activeAddressId.value || ''"
       :contact-counts="settings.contactCounts.value"
+      :passport-contact-counts="passportStampsStore.hitCountMapByDevice"
       @close="showSpeakingHistory = false"
       @show-callsign-records="handleShowCallsignRecords"
       @station-prev="handleStationPrev"
@@ -189,6 +190,8 @@
       :loading="stationListLoading"
       :show-primary-badge="settings.multiSelectMode.value"
       :importing="stationImport.visible"
+      :allow-import="settings.activeSourceType.value !== 'passport'"
+      :show-pinned-summary="settings.activeSourceType.value !== 'passport'"
       @close="handleCloseStationList"
       @select="handleStationSelect"
       @refresh="handleRefreshStationList"
@@ -451,7 +454,11 @@ async function doPullRefresh() {
     }
 
     // 恢复音频播放
-    if (wasAudioPlaying && settings.fmoAddress.value) {
+    if (
+      wasAudioPlaying &&
+      settings.fmoAddress.value &&
+      settings.activeCapabilities.value.audioStream
+    ) {
       await _audioStore.startAudio(
         settings.fmoAddress.value,
         settings.protocol.value,
@@ -614,6 +621,25 @@ watch(
   { immediate: true }
 )
 
+const passportStampRefreshTimers = new Map()
+
+function schedulePassportStampsSilentRefresh(sourceId) {
+  const prevTimer = passportStampRefreshTimers.get(sourceId)
+  if (prevTimer) clearTimeout(prevTimer)
+  const timer = setTimeout(() => {
+    passportStampRefreshTimers.delete(sourceId)
+    void passportStampsStore.loadStamps(sourceId, { force: true, silent: true })
+  }, 1500)
+  passportStampRefreshTimers.set(sourceId, timer)
+}
+
+function clearPassportStampRefreshTimers() {
+  for (const timer of passportStampRefreshTimers.values()) {
+    clearTimeout(timer)
+  }
+  passportStampRefreshTimers.clear()
+}
+
 const _unsubPassportQsoStamps = getBridge().engine.events.on('realtime:stamp', (ev) => {
   if (!ev.sourceId || !ev.callsign) return
   const addr = settings.addressList.value.find((a) => a.id === ev.sourceId)
@@ -621,7 +647,7 @@ const _unsubPassportQsoStamps = getBridge().engine.events.on('realtime:stamp', (
     if (ev.stampId) {
       passportStampsStore.recordStampStyle(ev.sourceId, ev.callsign, ev.stampId)
     }
-    void passportStampsStore.loadStamps(ev.sourceId, { force: true, silent: true })
+    schedulePassportStampsSilentRefresh(ev.sourceId)
   }
 })
 
@@ -709,11 +735,16 @@ async function refreshContactIndicators(callsign = selectedFromCallsign.value) {
   ])
 }
 
-// 统一监听路由变化：关闭非仪表盘全屏，并同步查询类型与执行查询
+// 统一监听路由变化：关闭非仪表盘全屏（含切回 Passport 不支持的 /dashboard），并同步查询类型与执行查询
 watch(
   () => route.name,
   async (newName, oldName) => {
-    if (newName !== 'dashboard' && newName !== 'passport') isDashboardFullscreen.value = false
+    if (
+      (newName !== 'dashboard' && newName !== 'passport') ||
+      (newName === 'dashboard' && settings.activeSourceType.value === 'passport')
+    ) {
+      isDashboardFullscreen.value = false
+    }
     const queryType = routeToQueryType[newName]
     if (queryType && dataQuery.currentQueryType.value !== queryType) {
       dataQuery.currentQueryType.value = queryType
@@ -721,6 +752,15 @@ watch(
       if (newName !== oldName && dbLoaded.value) {
         await executeQuery()
       }
+    }
+  }
+)
+
+watch(
+  () => settings.activeSourceType.value,
+  (nextType) => {
+    if (route.name === 'dashboard' && nextType === 'passport') {
+      isDashboardFullscreen.value = false
     }
   }
 )
@@ -819,23 +859,35 @@ const currentStationListKey = computed(() => {
   return `${settings.activeSourceType.value || 'fmo'}:${host}`
 })
 
+let persistedStationListCache = null
+let stationListReqSeq = 0
+let stationListLoadingKey = ''
+
+function tryRestoreStationListCacheForKey(key) {
+  if (!key || !persistedStationListCache || stationList.value.length > 0) return false
+  const matchesCurrent = persistedStationListCache.sourceKey
+    ? persistedStationListCache.sourceKey === key
+    : settings.activeSourceType.value !== 'passport'
+  if (!matchesCurrent) return false
+  stationList.value = persistedStationListCache.list
+  stationListFetchedAt.value = persistedStationListCache.fetchedAt
+  stationListSourceKey.value = key
+  if (persistedStationListCache.fetchedAt) {
+    stationListCacheByKey.set(key, {
+      list: persistedStationListCache.list,
+      fetchedAt: persistedStationListCache.fetchedAt
+    })
+  }
+  return true
+}
+
 // 从 @fmologs/app-data 异步恢复缓存的服务器列表（仅当与当前设备匹配时使用）
 void getBridge()
   .appData.cache.getStationListCache()
   .then((cached) => {
-    if (!cached || stationList.value.length > 0) return
-    const key = currentStationListKey.value
-    if (!key) return
-    const matchesCurrent = cached.sourceKey
-      ? cached.sourceKey === key
-      : settings.activeSourceType.value !== 'passport'
-    if (!matchesCurrent) return
-    stationList.value = cached.list
-    stationListFetchedAt.value = cached.fetchedAt
-    stationListSourceKey.value = key
-    if (cached.fetchedAt) {
-      stationListCacheByKey.set(key, { list: cached.list, fetchedAt: cached.fetchedAt })
-    }
+    if (!cached) return
+    persistedStationListCache = cached
+    tryRestoreStationListCacheForKey(currentStationListKey.value)
   })
   .catch((e) => {
     console.error('读取服务器列表缓存失败:', e)
@@ -844,6 +896,8 @@ void getBridge()
 // 切换设备（如 FMO ↔ Passport 或更换地址）时，同步切换或清空服务器列表
 watch(currentStationListKey, (nextKey, prevKey) => {
   if (nextKey === prevKey) return
+  stationListLoading.value = false
+  stationListLoadingKey = ''
   const cached = nextKey ? stationListCacheByKey.get(nextKey) : null
   if (cached) {
     stationList.value = cached.list
@@ -853,6 +907,7 @@ watch(currentStationListKey, (nextKey, prevKey) => {
     stationList.value = []
     stationListFetchedAt.value = null
     stationListSourceKey.value = ''
+    tryRestoreStationListCacheForKey(nextKey)
   }
   if (showStationList.value && nextKey) {
     const expired =
@@ -867,16 +922,23 @@ function handleOpenStationList() {
   showStationList.value = true
   const key = currentStationListKey.value
   const staleSource = stationListSourceKey.value !== key
-  const expired =
-    staleSource ||
-    !stationListFetchedAt.value ||
-    Date.now() - stationListFetchedAt.value > 60 * 60 * 1000
   if (staleSource) {
     const cached = key ? stationListCacheByKey.get(key) : null
-    stationList.value = cached?.list || []
-    stationListFetchedAt.value = cached?.fetchedAt || null
-    stationListSourceKey.value = cached ? key : ''
+    if (cached) {
+      stationList.value = cached.list
+      stationListFetchedAt.value = cached.fetchedAt
+      stationListSourceKey.value = key
+    } else {
+      stationList.value = []
+      stationListFetchedAt.value = null
+      stationListSourceKey.value = ''
+      tryRestoreStationListCacheForKey(key)
+    }
   }
+  const expired =
+    stationListSourceKey.value !== key ||
+    !stationListFetchedAt.value ||
+    Date.now() - stationListFetchedAt.value > 60 * 60 * 1000
   if (expired) {
     fetchAllStations()
   }
@@ -887,10 +949,12 @@ function handleCloseStationList() {
 }
 
 async function fetchAllStations() {
-  if (stationListLoading.value) return
+  const requestKey = currentStationListKey.value
+  if (stationListLoading.value && stationListLoadingKey === requestKey) return
   const client = createStationClient()
   if (!client) return
-  const requestKey = currentStationListKey.value
+  const seq = ++stationListReqSeq
+  stationListLoadingKey = requestKey
   const requestSourceType = settings.activeSourceType.value
   stationListLoading.value = true
   try {
@@ -920,8 +984,8 @@ async function fetchAllStations() {
     if (requestKey) {
       stationListCacheByKey.set(requestKey, { list: mergedList, fetchedAt })
     }
-    // 若请求期间已切换设备，不覆盖新设备的列表
-    if (requestKey !== currentStationListKey.value) return mergedList
+    // 若请求期间已发起新请求或已切换设备，不覆盖新设备的列表
+    if (seq !== stationListReqSeq || requestKey !== currentStationListKey.value) return mergedList
 
     stationList.value = mergedList
     stationListFetchedAt.value = fetchedAt
@@ -938,15 +1002,20 @@ async function fetchAllStations() {
     }
     return mergedList
   } catch (e) {
-    console.error('获取服务器列表失败:', e)
-    toast.error(
-      e?.message
-        ? `${t('realtime.station.refreshListFailed')}: ${e.message}`
-        : t('realtime.station.refreshListFailed')
-    )
+    if (seq === stationListReqSeq && requestKey === currentStationListKey.value) {
+      console.error('获取服务器列表失败:', e)
+      toast.error(
+        e?.message
+          ? `${t('realtime.station.refreshListFailed')}: ${e.message}`
+          : t('realtime.station.refreshListFailed')
+      )
+    }
     return null
   } finally {
-    stationListLoading.value = false
+    if (seq === stationListReqSeq) {
+      stationListLoading.value = false
+      stationListLoadingKey = ''
+    }
   }
 }
 
@@ -1055,7 +1124,7 @@ function createStationImportEventWaiter(addressId, timeout = 25000) {
 async function handleImportStation(station) {
   if (stationBusy.value || stationImport.value.visible) return
   const client = createStationClient()
-  if (!client) return
+  if (!client || typeof client.importRawStationPacket !== 'function') return
 
   stationBusy.value = true
   clearStationImportCloseSchedule()
@@ -1325,6 +1394,24 @@ async function handleBackupLogs() {
   }
 }
 
+function syncMessageServiceForActiveDevice(clearOld = true) {
+  if (clearOld) {
+    messageService.clearMessages()
+  }
+  messageService.disconnect()
+  speakingStatus.setOnMessageCallback((data) => {
+    messageService.handleNewMessageSummary(data)
+  })
+  if (settings.fmoAddress.value && settings.activeCapabilities.value.messaging) {
+    messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
+      console.error('消息服务连接失败:', err)
+    })
+    messageService.getList(settings.fmoAddress.value, settings.protocol.value, 0).catch((err) => {
+      console.error('获取消息列表失败:', err)
+    })
+  }
+}
+
 // 数据源地址管理（FMO / Passport）
 async function handleAddAddress({ name, host, protocol, sourceType }) {
   const result = await settings.addFmoAddress(name, host, protocol, sourceType || 'fmo')
@@ -1342,21 +1429,13 @@ async function handleAddAddress({ name, host, protocol, sourceType }) {
   if (result.reconnect) {
     inferFromCallsign()
     fmoSync.stopAutoSyncTask()
-    messageService.disconnect()
     speakingStatus.connectEventWs(
       settings.fmoAddress.value,
       settings.protocol.value,
       settings.activeAddressId.value || 'single',
       settings.activeSourceType.value
     )
-    speakingStatus.setOnMessageCallback((data) => {
-      messageService.handleNewMessageSummary(data)
-    })
-    if (settings.activeCapabilities.value.messaging) {
-      messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
-        console.error('消息服务连接失败:', err)
-      })
-    }
+    syncMessageServiceForActiveDevice(true)
     fmoSync.startAutoSyncTask(getSyncAddresses)
   }
 }
@@ -1390,16 +1469,12 @@ async function handleUpdateAddress({ id, name, host, protocol, sourceType }) {
       stopAudio()
     }
     connectEventsWebSocket()
-    speakingStatus.setOnMessageCallback((data) => {
-      messageService.handleNewMessageSummary(data)
-    })
-    if (isActive && settings.fmoAddress.value) {
-      messageService.disconnect()
-      if (settings.activeCapabilities.value.messaging) {
-        messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
-          console.error('消息服务连接失败:', err)
-        })
-      }
+    if (isActive) {
+      syncMessageServiceForActiveDevice(true)
+    } else {
+      speakingStatus.setOnMessageCallback((data) => {
+        messageService.handleNewMessageSummary(data)
+      })
     }
   }
 }
@@ -1418,8 +1493,6 @@ async function handleDeleteAddress(id) {
 
   // 如果删除的是当前选中地址，需要重连
   if (result.reconnect) {
-    messageService.disconnect()
-
     if (settings.multiSelectMode.value && settings.selectedAddressIds.value.length > 0) {
       // 多选模式：重建 events 连接
       speakingStatus.disconnectAllEventWs()
@@ -1445,15 +1518,7 @@ async function handleDeleteAddress(id) {
       speakingStatus.disconnectAllEventWs()
     }
 
-    speakingStatus.setOnMessageCallback((data) => {
-      messageService.handleNewMessageSummary(data)
-    })
-
-    if (settings.fmoAddress.value && settings.activeCapabilities.value.messaging) {
-      messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
-        console.error('消息服务连接失败:', err)
-      })
-    }
+    syncMessageServiceForActiveDevice(true)
     // 定时同步不需要重启（因为用的是 getAddresses 函数，自动获取最新地址）
   } else {
     // 非当前主地址被删除时，同步断开其在 speakingStore 中可能仍活跃的 /events 连接
@@ -1495,15 +1560,7 @@ async function handleSelectAddress(id) {
         )
       }
 
-      speakingStatus.setOnMessageCallback((data) => {
-        messageService.handleNewMessageSummary(data)
-      })
-      messageService.disconnect()
-      if (settings.activeCapabilities.value.messaging) {
-        messageService.connect(settings.fmoAddress.value, settings.protocol.value).catch((err) => {
-          console.error('消息服务连接失败:', err)
-        })
-      }
+      syncMessageServiceForActiveDevice(true)
       // 定时同步不需要重启（因为用的是 getAddresses 函数，自动获取最新地址）
     }
   } else {
@@ -1526,6 +1583,7 @@ async function handleClearAllAddresses() {
   // 断开连接并停止同步任务
   if (result.reconnect) {
     speakingStatus.disconnectAllEventWs()
+    messageService.clearMessages()
     messageService.disconnect()
     fmoSync.stopAutoSyncTask()
   }
@@ -1584,9 +1642,11 @@ async function handleSyncFull() {
 
 // 多地址同步处理
 async function handleSyncMultiple({ syncType, days }) {
-  // 获取选中的地址对象
+  // 获取选中的地址对象（过滤掉不支持 QSO 日志同步的 Passport 设备）
   const selectedIds = settings.selectedAddressIds.value
-  const addresses = settings.addressList.value.filter((addr) => selectedIds.includes(addr.id))
+  const addresses = settings.addressList.value.filter(
+    (addr) => selectedIds.includes(addr.id) && addr.sourceType !== 'passport'
+  )
 
   if (addresses.length === 0) {
     toast.error(t('common.app.noAddressSelected'))
@@ -1656,6 +1716,8 @@ async function handleValidateAndSelect({ id, host, protocol, sourceType, onDone 
 async function handleSetMultiSelectMode(value) {
   const oldMode = settings.multiSelectMode.value
   const newMode = value
+  const prevActiveId = settings.activeAddressId.value
+  const prevSourceType = settings.activeSourceType.value
 
   // 如果正在播放音频，先停止（地址切换需要重新连接）
   if (isAudioPlaying.value) {
@@ -1667,7 +1729,6 @@ async function handleSetMultiSelectMode(value) {
 
   // 如果模式发生变化，重建 events 连接和定时同步
   if (oldMode !== newMode) {
-    inferFromCallsign()
     if (newMode) {
       // 从单选切到多选
       if (settings.selectedAddressIds.value.length > 0) {
@@ -1679,6 +1740,12 @@ async function handleSetMultiSelectMode(value) {
             protocol: a.protocol,
             sourceType: a.sourceType || 'fmo'
           }))
+        if (
+          selectedAddresses.length > 0 &&
+          !selectedAddresses.some((a) => a.id === settings.activeAddressId.value)
+        ) {
+          await settings.setActiveAddressId(selectedAddresses[0].id)
+        }
         speakingStatus.connectMultipleEventWs(selectedAddresses, settings.activeAddressId.value)
       } else {
         speakingStatus.disconnectAllEventWs()
@@ -1697,6 +1764,18 @@ async function handleSetMultiSelectMode(value) {
       }
     }
 
+    inferFromCallsign()
+
+    if (newMode && settings.selectedAddressIds.value.length === 0) {
+      messageService.clearMessages()
+      messageService.disconnect()
+    } else if (
+      prevActiveId !== settings.activeAddressId.value ||
+      prevSourceType !== settings.activeSourceType.value
+    ) {
+      syncMessageServiceForActiveDevice(true)
+    }
+
     // 重建定时同步（使用新的 getAddresses 函数）
     fmoSync.stopAutoSyncTask()
     fmoSync.startAutoSyncTask(getSyncAddresses)
@@ -1706,6 +1785,8 @@ async function handleSetMultiSelectMode(value) {
 // 处理地址选择切换（多选模式下）
 async function handleToggleAddressSelection(id) {
   const isCurrentlySelected = settings.selectedAddressIds.value.includes(id)
+  const prevActiveId = settings.activeAddressId.value
+  const prevSourceType = settings.activeSourceType.value
 
   // 如果正在播放音频，先停止（地址切换需要重新连接）
   if (isAudioPlaying.value) {
@@ -1742,6 +1823,16 @@ async function handleToggleAddressSelection(id) {
       connectEventsWebSocket()
     } else {
       speakingStatus.disconnectAllEventWs()
+    }
+
+    if (remainingSelected.length === 0) {
+      messageService.clearMessages()
+      messageService.disconnect()
+    } else if (
+      prevActiveId !== settings.activeAddressId.value ||
+      prevSourceType !== settings.activeSourceType.value
+    ) {
+      syncMessageServiceForActiveDevice(true)
     }
 
     // 重启同步任务
@@ -1963,6 +2054,7 @@ const _unregSpeakingHistory = registerModal(
 
 onUnmounted(() => {
   _unsubPassportQsoStamps()
+  clearPassportStampRefreshTimers()
   clearStationImportCloseSchedule()
   _unregCallsignRecords()
   _unregStationList()

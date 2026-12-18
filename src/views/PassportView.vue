@@ -142,17 +142,12 @@
               <span v-if="heroElements['server-name'] && displaySpeaker.device">{{
                 displaySpeaker.device
               }}</span>
-              <span
-                v-if="heroElements['server-name'] && displaySpeaker.freq"
-                class="speaker-freq"
+              <span v-if="heroElements['server-name'] && displaySpeaker.freq" class="speaker-freq"
                 >{{ displaySpeaker.freq }}&nbsp;MHz</span
               >
             </div>
 
-            <div
-              v-if="heroElements.geo && displaySpeakerGeoText"
-              class="metric-block geo-block"
-            >
+            <div v-if="heroElements.geo && displaySpeakerGeoText" class="metric-block geo-block">
               <span
                 class="geo-icon"
                 :style="{ transform: `rotate(${displaySpeakerBearing || 0}deg)` }"
@@ -184,7 +179,8 @@
           class="hero-empty"
           :class="{
             'with-clock': showHeroClock || passportDevices.length > 1,
-            'with-stacked-clock': showStackedSpeakerClock
+            'with-stacked-clock': showStackedSpeakerClock,
+            'with-device-select': passportDevices.length > 1
           }"
         >
           <div>
@@ -741,6 +737,7 @@
                     <col class="col-w-freq" />
                     <col class="col-w-device" />
                     <col class="col-w-qth" />
+                    <col class="col-w-grid" />
                     <col class="col-w-ant" />
                     <col class="col-w-cnt" />
                     <col class="col-w-act" />
@@ -863,9 +860,11 @@
                           @blur="commitCellEdit(true)"
                           @click.stop
                         />
-                        <span v-else-if="row[field]" :class="{ mono: field === 'f' }">{{
-                          row[field]
-                        }}</span>
+                        <span
+                          v-else-if="row[field]"
+                          :class="{ mono: field === 'f' || field === 'g' }"
+                          >{{ row[field] }}</span
+                        >
                         <span v-else class="cell-ph">--</span>
                       </div>
                     </div>
@@ -955,6 +954,8 @@
         :current-station="currentPassportStation"
         :loading="relayListLoading"
         :importing="relaySwitching"
+        :allow-import="false"
+        :show-pinned-summary="false"
         @close="showRelayModal = false"
         @refresh="loadPassportStations"
         @select="handleSelectRelay"
@@ -1029,6 +1030,7 @@ import {
   type PassportStampSvgShape
 } from '@/utils/passportStampIcons'
 import { formatDateTime, formatIsoDateTime, unixSecondsToDate } from '@/utils/dateTime'
+import { buildCsvContent } from '@/utils/csvExport'
 import {
   formatDurationMmSs,
   formatTimeAgo,
@@ -1322,19 +1324,28 @@ const infoLoading = ref(false)
 const resolvedGridAddress = ref('')
 let gridResolveSeq = 0
 
-// ===== Passport 信道列表弹框 =====
+// ===== Passport 信道列表与印章预览弹框 =====
 const showRelayModal = ref(false)
 const passportStations = ref<Array<PassportStationItem & { isPinned: boolean }>>([])
 const relayListLoading = ref(false)
 const relaySwitching = ref(false)
+const stampPreviewCall = ref<string | null>(null)
+const stampPreviewVisible = computed(() => Boolean(stampPreviewCall.value))
 
-useModalBackHandler([showRelayModal])
+useModalBackHandler([showRelayModal, stampPreviewVisible])
 const unregisterRelayModal = registerModal(
   () => showRelayModal.value,
   () => {
     showRelayModal.value = false
   },
   50
+)
+const unregisterStampPreviewModal = registerModal(
+  () => Boolean(stampPreviewCall.value),
+  () => {
+    closeStampPreview()
+  },
+  40
 )
 
 const currentPassportStation = computed(() => {
@@ -1377,11 +1388,14 @@ async function resolveCurrentGrid(grid?: string): Promise<void> {
 async function loadPassportStations(): Promise<void> {
   const devId = selectedDeviceId.value
   const client = getSelectedClient()
-  if (!devId || !client || relayListLoading.value) return
+  if (!devId || !client) return
+  if (relayListLoading.value && stationsLoadingDeviceId === devId) return
+  const seq = ++stationsReqSeq
+  stationsLoadingDeviceId = devId
   relayListLoading.value = true
   try {
     const list = await client.stationControl.getAllStations()
-    if (isUnmounted || selectedDeviceId.value !== devId) return
+    if (isUnmounted || seq !== stationsReqSeq || selectedDeviceId.value !== devId) return
     passportStations.value = list.map((s) => ({ ...s, isPinned: false }))
     const latest = client.getLatestInfo()
     if (latest) {
@@ -1389,7 +1403,7 @@ async function loadPassportStations(): Promise<void> {
       void resolveCurrentGrid(latest.grid)
     }
   } catch (err: any) {
-    if (!isUnmounted && selectedDeviceId.value === devId) {
+    if (!isUnmounted && seq === stationsReqSeq && selectedDeviceId.value === devId) {
       toast.error(
         err?.message
           ? `${t('realtime.station.refreshListFailed')}: ${err.message}`
@@ -1397,7 +1411,10 @@ async function loadPassportStations(): Promise<void> {
       )
     }
   } finally {
-    relayListLoading.value = false
+    if (seq === stationsReqSeq) {
+      relayListLoading.value = false
+      stationsLoadingDeviceId = ''
+    }
   }
 }
 
@@ -1416,27 +1433,30 @@ async function handleSelectRelay(uid: number | string): Promise<void> {
   const devId = selectedDeviceId.value
   const client = getSelectedClient()
   if (!devId || !client || relaySwitching.value) return
+  const seq = ++relaySwitchSeq
   relaySwitching.value = true
   try {
     const res = await client.stationControl.setCurrentStation(uid)
-    if (isUnmounted || selectedDeviceId.value !== devId) return
+    if (isUnmounted || seq !== relaySwitchSeq || selectedDeviceId.value !== devId) return
     if (res?.ok) {
       showRelayModal.value = false
       await refreshDeviceInfo(false)
       if (res.async) {
         setTimeout(() => {
-          if (!isUnmounted && selectedDeviceId.value === devId) {
+          if (!isUnmounted && seq === relaySwitchSeq && selectedDeviceId.value === devId) {
             void refreshDeviceInfo(false)
           }
         }, 1800)
       }
     }
   } catch (err: any) {
-    if (!isUnmounted && selectedDeviceId.value === devId) {
+    if (!isUnmounted && seq === relaySwitchSeq && selectedDeviceId.value === devId) {
       toast.error(err?.message || t('realtime.station.switchFailed'))
     }
   } finally {
-    relaySwitching.value = false
+    if (seq === relaySwitchSeq) {
+      relaySwitching.value = false
+    }
   }
 }
 
@@ -1610,9 +1630,7 @@ watch(
   { immediate: true }
 )
 
-function loadSpeakingMetaMap(
-  deviceId: string
-): Record<
+function loadSpeakingMetaMap(deviceId: string): Record<
   string,
   {
     freq?: string
@@ -1701,16 +1719,18 @@ function cleanupExpiredSpeakingHistory(): void {
 
 async function hydrateSpeakingHistory(deviceId: string): Promise<void> {
   if (!deviceId) {
+    hydrateSeq++
     speakingHistory.value = []
     return
   }
+  const seq = ++hydrateSeq
   const cutoff = Date.now() - SPEAKING_HISTORY_TTL_MS
   const metaMap = loadSpeakingMetaMap(deviceId)
   const merged = new Map<string, PassportSpeakingRecord>()
 
   try {
     const items = await getBridge().appData.speakingHistory.load(deviceId)
-    if (selectedDeviceId.value !== deviceId) return
+    if (isUnmounted || seq !== hydrateSeq || selectedDeviceId.value !== deviceId) return
     for (const item of items) {
       const lastSeen = item.lastSeenAt || item.startedAt
       if (lastSeen <= cutoff) continue
@@ -1852,7 +1872,12 @@ function onVoiceArrival(params: {
   }
 }
 
-function onStampArrival(params: { call: string; stampId?: string; blessing?: string }): void {
+function onStampArrival(params: {
+  call: string
+  stampId?: string
+  blessing?: string
+  source?: 'engine' | 'local'
+}): void {
   const call = params.call.trim().toUpperCase()
   const devId = selectedDeviceId.value
   if (!call || !devId) return
@@ -1860,7 +1885,9 @@ function onStampArrival(params: { call: string; stampId?: string; blessing?: str
   const blessing = (params.blessing || '').trim()
 
   if (stampId) {
-    passportStampsStore.recordStampStyle(devId, call, stampId)
+    if (params.source === 'local' || !isManagedByGlobalSpeaking()) {
+      passportStampsStore.recordStampStyle(devId, call, stampId)
+    }
     if (failedStampImgCalls.value.has(call)) {
       const next = new Set(failedStampImgCalls.value)
       next.delete(call)
@@ -1889,7 +1916,9 @@ function onStampArrival(params: { call: string; stampId?: string; blessing?: str
     }
   }
 
-  void passportStampsStore.loadStamps(devId, { force: true, silent: true })
+  if (params.source === 'local' || !isManagedByGlobalSpeaking()) {
+    void passportStampsStore.loadStamps(devId, { force: true, silent: true })
+  }
 }
 
 // ===== 章册状态（共享 passportStampsStore：localStorage 缓存秒开 + 分批渲染） =====
@@ -1948,7 +1977,6 @@ function getSpeakingStampEntry(
 
 const displaySpeakerStampEntry = computed(() => getSpeakingStampEntry(displaySpeaker.value))
 const failedStampImgCalls = ref<Set<string>>(new Set())
-const stampPreviewCall = ref<string | null>(null)
 
 function openStampPreviewByCall(callsign: string): void {
   const call = String(callsign || '')
@@ -1957,7 +1985,14 @@ function openStampPreviewByCall(callsign: string): void {
   if (!call) return
   const devId = selectedDeviceId.value
   const speakingMatch = speakingHistory.value.find((item) => item.call === call)
-  if (devId && speakingMatch?.stampId && !stampStyleMap.value[call]) {
+  const existingStyle = stampStyleMap.value[call]
+  if (
+    devId &&
+    speakingMatch?.stampId &&
+    (!existingStyle ||
+      existingStyle.source !== 'device' ||
+      existingStyle.id !== speakingMatch.stampId)
+  ) {
     passportStampsStore.recordStampStyle(devId, call, speakingMatch.stampId)
   }
   stampPreviewCall.value = call
@@ -2207,33 +2242,47 @@ function getSelectedClient(): PassportSourceClient | null {
 
 let isUnmounted = false
 let localPollGen = 0
+let localPollInFlight = false
+let infoReqSeq = 0
+let stationsReqSeq = 0
+let stationsLoadingDeviceId = ''
+let relaySwitchSeq = 0
+let hydrateSeq = 0
 
 async function refreshDeviceInfo(showErrorToast = false): Promise<void> {
   const devId = selectedDeviceId.value
   const client = getSelectedClient()
   if (!devId || !client) {
+    infoReqSeq++
+    infoLoading.value = false
     deviceInfo.value = null
     resolvedGridAddress.value = ''
     return
   }
+  const seq = ++infoReqSeq
   infoLoading.value = true
   try {
     const info = await client.http.getInfo()
-    if (isUnmounted || selectedDeviceId.value !== devId) return
+    if (isUnmounted || seq !== infoReqSeq || selectedDeviceId.value !== devId) return
     deviceInfo.value = info
     void resolveCurrentGrid(info.grid)
   } catch (err: any) {
-    if (showErrorToast && !isUnmounted && selectedDeviceId.value === devId) {
+    if (showErrorToast && !isUnmounted && seq === infoReqSeq && selectedDeviceId.value === devId) {
       toast.error(err?.message || t('passport.info.disconnected'))
     }
   } finally {
-    infoLoading.value = false
+    if (seq === infoReqSeq) {
+      infoLoading.value = false
+    }
   }
 }
 
 async function loadStamps(force = false): Promise<void> {
   const devId = selectedDeviceId.value
   if (!devId) return
+  if (force) {
+    failedStampImgCalls.value = new Set()
+  }
   try {
     await passportStampsStore.loadStamps(devId, { force, silent: false })
     if (force) {
@@ -2276,16 +2325,16 @@ function applyRollRow(params: {
   } else {
     existing.last = Math.round(params.wallMs)
     existing.n += 1
-    if (params.freq) existing.f = params.freq
-    if (params.device) existing.r = params.device
-    if (params.qth) existing.q = params.qth
-    if (grid) existing.g = grid
+    if (!existing.f && params.freq) existing.f = params.freq
+    if (!existing.r && params.device) existing.r = params.device
+    if (!existing.q && params.qth) existing.q = params.qth
+    if (!existing.g && grid) existing.g = grid
   }
   saveRollState()
 }
 
 const managedByGlobalSpeaking = computed(() =>
-  Boolean(selectedDeviceId.value && speakingStore.isAddressConnected(selectedDeviceId.value))
+  Boolean(selectedDeviceId.value && speakingStore.isAddressManaged(selectedDeviceId.value))
 )
 
 function isManagedByGlobalSpeaking(): boolean {
@@ -2296,7 +2345,7 @@ watch(managedByGlobalSpeaking, (managed) => {
   if (!selectedDeviceId.value) return
   if (managed) {
     stopLocalPolling()
-  } else if (!localPollTimer) {
+  } else if (!localPollTimer && !localPollInFlight) {
     localEmptyPolls = 0
     void pollLocalStep()
   }
@@ -2363,7 +2412,8 @@ async function pollLocalQsoStep(
       onStampArrival({
         call: String(evt.c || ''),
         stampId: typeof evt.st === 'string' ? evt.st : '',
-        blessing: typeof evt.b === 'string' ? evt.b : ''
+        blessing: typeof evt.b === 'string' ? evt.b : '',
+        source: 'local'
       })
       gotNewQso = true
       if (localQsoSince === null || evt.s > localQsoSince) {
@@ -2385,10 +2435,11 @@ async function pollLocalQsoStep(
 
 async function pollLocalStep(): Promise<void> {
   const devId = selectedDeviceId.value
-  if (isUnmounted || !devId || isManagedByGlobalSpeaking()) return
+  if (isUnmounted || !devId || isManagedByGlobalSpeaking() || localPollInFlight) return
   const client = getSelectedClient()
   if (!client) return
   const gen = localPollGen
+  localPollInFlight = true
   try {
     if (localSince === null) {
       const t0 = Date.now()
@@ -2410,6 +2461,7 @@ async function pollLocalStep(): Promise<void> {
     if (Number.isFinite(res.now)) {
       if (res.seq < localSince || (localLastNow !== null && res.now < localLastNow - 500)) {
         localOffsets = []
+        localOffsetMs = null
         localLastNow = res.now
         localSince = res.seq
       } else {
@@ -2421,7 +2473,8 @@ async function pollLocalStep(): Promise<void> {
     let gotNew = false
     for (const evt of res.evt as PassportRollEvent[]) {
       if (evt.s <= localSince) continue
-      const wallMs = (localOffsetMs ?? Date.now()) + evt.t
+      const wallMs =
+        localOffsetMs !== null && Number.isFinite(evt.t) ? localOffsetMs + evt.t : Date.now()
       onVoiceArrival({
         call: String(evt.c || ''),
         freq: typeof evt.f === 'string' ? evt.f : '',
@@ -2441,6 +2494,8 @@ async function pollLocalStep(): Promise<void> {
     if (isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId) return
     localEmptyPolls = Math.min(localEmptyPolls + 1, 10)
     scheduleNextLocalPoll(5000)
+  } finally {
+    localPollInFlight = false
   }
 }
 
@@ -2467,13 +2522,20 @@ function formatWallTime(ms: number): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
 }
 
-function escapeCsvCell(val: unknown): string {
-  const s = String(val ?? '')
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
 async function saveCsvFile(filename: string, content: string): Promise<void> {
-  await getBridge().engine.hooks.saveFile(filename, `\ufeff${content}`, 'text/csv;charset=utf-8')
+  try {
+    const res = (await getBridge().engine.hooks.saveFile(
+      filename,
+      `\ufeff${content}`,
+      'text/csv;charset=utf-8'
+    )) as { displayPath?: string } | undefined
+    if (res?.displayPath) {
+      toast.success(t('common.app.savedToPath', { path: res.displayPath }))
+    }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    toast.error(t('common.app.exportFailed', { reason }))
+  }
 }
 
 async function exportStampsCsv(): Promise<void> {
@@ -2481,20 +2543,22 @@ async function exportStampsCsv(): Promise<void> {
     toast.warning(t('passport.stamps.exportEmpty'))
     return
   }
-  const header = '序号,呼号,次数,首次时间,最近时间\n'
-  const body = filteredStamps.value
-    .map((item, idx) =>
-      [
-        idx + 1,
-        escapeCsvCell(item.c),
-        item.t,
-        escapeCsvCell(formatUnixTime(item.f)),
-        escapeCsvCell(formatUnixTime(item.l))
-      ].join(',')
-    )
-    .join('\n')
+  const headers = [
+    t('passport.stamps.colIndex'),
+    t('passport.stamps.colCallsign'),
+    t('passport.stamps.colCount'),
+    t('passport.stamps.colFirst'),
+    t('passport.stamps.colLast')
+  ]
+  const rows = filteredStamps.value.map((item, idx) => [
+    idx + 1,
+    item.c,
+    item.t,
+    formatUnixTime(item.f),
+    formatUnixTime(item.l)
+  ])
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
-  await saveCsvFile(`Passport章册_${stamp}.csv`, header + body)
+  await saveCsvFile(`passport-stamps_${stamp}.csv`, buildCsvContent(headers, rows))
 }
 
 async function exportRollCsv(): Promise<void> {
@@ -2502,24 +2566,30 @@ async function exportRollCsv(): Promise<void> {
     toast.warning(t('passport.roll.exportEmpty'))
     return
   }
-  const header = '序号,呼号,首次到达,语音到达次数,频率MHz,设备,QTH,网格,天线\n'
-  const body = rollRows.value
-    .map((r, idx) =>
-      [
-        idx + 1,
-        escapeCsvCell(r.call),
-        escapeCsvCell(formatDateTime(new Date(r.first))),
-        r.n,
-        escapeCsvCell(r.f),
-        escapeCsvCell(r.r),
-        escapeCsvCell(r.q),
-        escapeCsvCell(r.g),
-        escapeCsvCell(r.a)
-      ].join(',')
-    )
-    .join('\n')
+  const headers = [
+    t('passport.roll.colIndex'),
+    t('passport.roll.colCallsign'),
+    t('passport.roll.colFirst'),
+    t('passport.roll.colCount'),
+    t('passport.roll.colFreq'),
+    t('passport.roll.colDevice'),
+    t('passport.roll.colQth'),
+    t('passport.roll.colGrid'),
+    t('passport.roll.colAntenna')
+  ]
+  const rows = rollRows.value.map((r, idx) => [
+    idx + 1,
+    r.call,
+    r.first > 0 ? formatDateTime(new Date(r.first)) : '',
+    r.n,
+    r.f,
+    r.r,
+    r.q,
+    r.g,
+    r.a
+  ])
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
-  await saveCsvFile(`Passport点名_${stamp}.csv`, header + body)
+  await saveCsvFile(`passport-roll_${stamp}.csv`, buildCsvContent(headers, rows))
 }
 
 async function toggleRoll(): Promise<void> {
@@ -2531,11 +2601,12 @@ async function toggleRoll(): Promise<void> {
     return
   }
 
+  const devId = selectedDeviceId.value
   if (rollRows.value.length > 0) {
     const confirmed = await confirmDialog.show(
       t('passport.roll.confirmNewRound', { count: rollRows.value.length })
     )
-    if (!confirmed) return
+    if (!confirmed || isUnmounted || selectedDeviceId.value !== devId) return
   }
 
   rollRows.value = []
@@ -2545,14 +2616,15 @@ async function toggleRoll(): Promise<void> {
   rollStarted.value = true
   saveRollState()
   toast.success(t('passport.roll.startedToast'))
-  if (!isManagedByGlobalSpeaking() && !localPollTimer) {
+  if (!isManagedByGlobalSpeaking() && !localPollTimer && !localPollInFlight) {
     void pollLocalStep()
   }
 }
 
 async function clearRollRows(): Promise<void> {
+  const devId = selectedDeviceId.value
   const confirmed = await confirmDialog.show(t('passport.roll.confirmClear'))
-  if (!confirmed) return
+  if (!confirmed || isUnmounted || selectedDeviceId.value !== devId) return
   rollRows.value = []
   rollZero.value = null
   rollEndAt.value = null
@@ -2562,18 +2634,22 @@ async function clearRollRows(): Promise<void> {
 async function removeRollRow(idx: number): Promise<void> {
   const row = rollRows.value[idx]
   if (!row) return
+  const devId = selectedDeviceId.value
+  const targetCall = row.call
   const confirmed = await confirmDialog.show(
-    t('passport.roll.confirmRemoveRow', { callsign: row.call })
+    t('passport.roll.confirmRemoveRow', { callsign: targetCall })
   )
-  if (!confirmed) return
+  if (!confirmed || isUnmounted || selectedDeviceId.value !== devId) return
+  const targetIdx = rollRows.value.findIndex((item) => item.call === targetCall)
+  if (targetIdx === -1) return
   if (editingCell.value) {
-    if (editingCell.value.idx === idx) {
+    if (editingCell.value.idx === targetIdx) {
       editingCell.value = null
-    } else if (editingCell.value.idx > idx) {
+    } else if (editingCell.value.idx > targetIdx) {
       editingCell.value = { ...editingCell.value, idx: editingCell.value.idx - 1 }
     }
   }
-  rollRows.value.splice(idx, 1)
+  rollRows.value.splice(targetIdx, 1)
   saveRollState()
 }
 
@@ -2581,9 +2657,6 @@ function addManualRollCall(): void {
   const call = manualRollCall.value.trim().toUpperCase()
   if (!call) return
   const now = Date.now()
-  if (rollZero.value === null) {
-    rollZero.value = now
-  }
   applyRollRow({ call, freq: '', device: '', qth: '', grid: '', wallMs: now })
   manualRollCall.value = ''
 }
@@ -2610,7 +2683,8 @@ function startCellEdit(idx: number, field: EditableField): void {
   editingCell.value = { idx, field }
   editingValue.value = row[field] || ''
   void nextTick(() => {
-    const el = Array.isArray(cellInputRef.value) ? cellInputRef.value[0] : cellInputRef.value
+    const list = Array.isArray(cellInputRef.value) ? cellInputRef.value : [cellInputRef.value]
+    const el = list.find((item) => item && item.offsetParent !== null) || list[0]
     el?.focus()
     el?.select()
   })
@@ -2665,25 +2739,28 @@ function goSettings(): void {
   void router.push('/settings')
 }
 
-function initSelectedDevice(): void {
-  if (passportDevices.value.length === 0) {
-    selectedDeviceId.value = ''
-    return
-  }
-  const active = settingsStore.activeAddress
-  if (active?.sourceType === 'passport') {
-    selectedDeviceId.value = active.id
-    return
-  }
-  if (!passportDevices.value.some((d) => d.id === selectedDeviceId.value)) {
-    selectedDeviceId.value = passportDevices.value[0]?.id || ''
-  }
-}
+watch(
+  () => settingsStore.activeAddressId,
+  (activeId) => {
+    const activePassport = passportDevices.value.find((d) => d.id === activeId)
+    if (activePassport) {
+      selectedDeviceId.value = activePassport.id
+    }
+  },
+  { immediate: true }
+)
 
 watch(
-  [passportDevices, () => settingsStore.activeAddressId],
-  () => {
-    initSelectedDevice()
+  passportDevices,
+  (list) => {
+    if (list.length === 0) {
+      selectedDeviceId.value = ''
+      return
+    }
+    if (!list.some((d) => d.id === selectedDeviceId.value)) {
+      const active = list.find((d) => d.id === settingsStore.activeAddressId)
+      selectedDeviceId.value = active?.id || list[0]?.id || ''
+    }
   },
   { immediate: true }
 )
@@ -2691,8 +2768,19 @@ watch(
 watch(
   selectedDeviceId,
   (id) => {
+    infoReqSeq++
+    stationsReqSeq++
+    stationsLoadingDeviceId = ''
+    relaySwitchSeq++
+    hydrateSeq++
+    infoLoading.value = false
+    relayListLoading.value = false
+    relaySwitching.value = false
+    deviceInfo.value = null
+    resolvedGridAddress.value = ''
     passportStations.value = []
     showRelayModal.value = false
+    stampPreviewCall.value = null
     stopLocalPolling()
     clearHeroSpeakerTimer()
     speakingHistory.value = []
@@ -2703,10 +2791,9 @@ watch(
     localQsoLastNow = null
     localQsoSupported = true
     localOffsets = []
+    localOffsetMs = null
     localEmptyPolls = 0
     if (!id) {
-      deviceInfo.value = null
-      resolvedGridAddress.value = ''
       return
     }
     passportStampsStore.hydrateFromCache(id)
@@ -2714,7 +2801,7 @@ watch(
     void hydrateSpeakingHistory(id)
     void refreshDeviceInfo(false)
     void loadStamps(false)
-    if (!isManagedByGlobalSpeaking()) {
+    if (!isManagedByGlobalSpeaking() && !localPollInFlight) {
       void pollLocalStep()
     }
   },
@@ -2760,12 +2847,17 @@ onMounted(() => {
     onStampArrival({
       call: ev.callsign,
       stampId: ev.stampId,
-      blessing: ev.blessing
+      blessing: ev.blessing,
+      source: 'engine'
     })
   })
   unsubEngineStation = getBridge().engine.events.on('realtime:station', (ev) => {
     if (ev.sourceId !== selectedDeviceId.value || !ev.name) return
-    if (deviceInfo.value && deviceInfo.value.relay !== ev.name) {
+    if (!deviceInfo.value) {
+      void refreshDeviceInfo(false)
+      return
+    }
+    if (deviceInfo.value.relay !== ev.name) {
       deviceInfo.value = { ...deviceInfo.value, relay: ev.name }
       void refreshDeviceInfo(false)
     }
@@ -2775,6 +2867,7 @@ onMounted(() => {
 onUnmounted(() => {
   isUnmounted = true
   unregisterRelayModal()
+  unregisterStampPreviewModal()
   stopLocalPolling()
   clearHeroSpeakerTimer()
   if (clockTimer) {
@@ -2843,6 +2936,27 @@ onUnmounted(() => {
   max-width: 380px;
   font-size: 0.875rem;
   line-height: 1.5;
+}
+
+.btn-primary {
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+  background: var(--color-primary);
+  color: var(--text-white);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover {
+    background: var(--color-primary-hover);
+  }
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 @supports (color: color-mix(in srgb, red 50%, transparent)) {
@@ -3718,6 +3832,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow-y: auto;
   padding: 1.5rem;
   background: rgba(8, 12, 16, 0.74);
   backdrop-filter: blur(10px);
@@ -3729,7 +3844,8 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(17rem, 86vw);
+  width: 17rem;
+  max-width: 86vw;
   padding: 2rem 1.5rem 1.45rem;
   border: 1px solid var(--border-light);
   border-radius: 18px;
@@ -4274,7 +4390,7 @@ onUnmounted(() => {
 
 .roll-table {
   table-layout: fixed;
-  min-width: 720px;
+  min-width: 820px;
 }
 
 .col-w-idx {
@@ -4294,15 +4410,19 @@ onUnmounted(() => {
 }
 
 .col-w-device {
-  width: 17%;
+  width: 15%;
 }
 
 .col-w-qth {
-  width: 24%;
+  width: 20%;
+}
+
+.col-w-grid {
+  width: 96px;
 }
 
 .col-w-ant {
-  width: 15%;
+  width: 13%;
 }
 
 .col-w-cnt {
@@ -4617,6 +4737,18 @@ onUnmounted(() => {
     margin: 0.225rem;
   }
 
+  .m-roll-grid {
+    display: flex;
+    flex-wrap: wrap;
+    margin: -0.2rem;
+  }
+
+  .m-roll-grid > .m-roll-field {
+    flex: 1 1 calc(50% - 0.5rem);
+    min-width: 0;
+    margin: 0.2rem;
+  }
+
   .hero-content {
     display: flex;
     align-items: stretch;
@@ -4714,8 +4846,16 @@ onUnmounted(() => {
     padding-top: 2rem;
   }
 
+  .hero-empty.with-device-select {
+    padding-top: 3.1rem;
+  }
+
   .hero-empty.with-stacked-clock {
     padding-top: 2.75rem;
+  }
+
+  .hero-empty.with-stacked-clock.with-device-select {
+    padding-top: 4.1rem;
   }
 
   .hero-metrics {

@@ -1,3 +1,5 @@
+import { getBridge } from '@/bridge'
+
 export interface PassportStampSvgShape {
   tag: 'circle' | 'rect' | 'polygon' | 'path' | 'line'
   attrs: Record<string, string>
@@ -19,6 +21,7 @@ export interface PassportResolvedStampIcon {
 }
 
 export const PASSPORT_STAMP_CLOUD_BASE = 'https://fmo.simy.live/stamp'
+const PASSPORT_STAMP_ALLOWED_HOSTS = new Set(['fmo.simy.live'])
 
 const STROKE_BASE = {
   fill: 'none',
@@ -339,9 +342,23 @@ export function getBuiltinPassportStampShapes(id?: string | null): PassportStamp
   return BUILTIN_PASSPORT_STAMP_SHAPES[key] || BUILTIN_PASSPORT_STAMP_SHAPES.G001
 }
 
+export function isTrustedPassportStampImageUrl(rawUrl?: string | null): boolean {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+  if (!trimmed) return false
+  try {
+    const parsed = new URL(trimmed)
+    return (
+      parsed.protocol === 'https:' &&
+      PASSPORT_STAMP_ALLOWED_HOSTS.has(parsed.hostname.toLowerCase())
+    )
+  } catch {
+    return false
+  }
+}
+
 export function getPassportStampImageUrl(id: string, imgOverride?: string): string {
-  if (imgOverride && /^https?:\/\//i.test(imgOverride)) {
-    return imgOverride
+  if (imgOverride && isTrustedPassportStampImageUrl(imgOverride)) {
+    return imgOverride.trim()
   }
   const cleanId = normalizeStampId(id)
   return `${PASSPORT_STAMP_CLOUD_BASE}/img/${encodeURIComponent(cleanId)}.png`
@@ -372,6 +389,18 @@ export function pickPreferredEntitleStamp(
 
 const CLOUD_ENTITLE_TIMEOUT_MS = 6000
 
+function resolveCloudHttpFetch(): typeof fetch | null {
+  try {
+    const bridge = getBridge()
+    if (typeof bridge?.engine?.hooks?.httpFetch === 'function') {
+      return bridge.engine.hooks.httpFetch
+    }
+  } catch {
+    /* ignore when bridge is unavailable in tests */
+  }
+  return typeof fetch === 'function' ? fetch : null
+}
+
 export async function fetchCloudEntitleStamp(
   callsign: string
 ): Promise<{ id: string; img?: string } | null> {
@@ -380,15 +409,35 @@ export async function fetchCloudEntitleStamp(
     .toUpperCase()
   if (!cleanCall) return null
 
+  const httpFetch = resolveCloudHttpFetch()
+  if (!httpFetch) return null
+
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
-  const timer = controller ? setTimeout(() => controller.abort(), CLOUD_ENTITLE_TIMEOUT_MS) : null
+  let timer: ReturnType<typeof setTimeout> | null = null
   try {
     const url = `${PASSPORT_STAMP_CLOUD_BASE}/entitle?call=${encodeURIComponent(cleanCall)}`
-    const res = await fetch(url, {
-      method: 'GET',
-      cache: 'no-store',
-      signal: controller?.signal
-    })
+    let res: Response
+    if (controller) {
+      timer = setTimeout(() => controller.abort(), CLOUD_ENTITLE_TIMEOUT_MS)
+      res = await httpFetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal
+      })
+    } else {
+      const timeoutPromise = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('Passport cloud entitle request timeout'))
+        }, CLOUD_ENTITLE_TIMEOUT_MS)
+      })
+      res = await Promise.race([
+        httpFetch(url, {
+          method: 'GET',
+          cache: 'no-store'
+        }),
+        timeoutPromise
+      ])
+    }
     if (!res.ok) return null
     const data = (await res.json()) as {
       ok?: boolean

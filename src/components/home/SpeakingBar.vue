@@ -5,58 +5,49 @@
     @click="$emit('click')"
   >
     <div class="speaking-bar-content">
-      <span v-if="currentSpeaker" class="speaking-indicator speaking"></span>
+      <span
+        v-if="currentSpeaker || (multiSelectMode && multiSpeakerItems.length > 0)"
+        class="speaking-indicator speaking"
+      ></span>
       <span v-else class="speaking-indicator idle"></span>
       <span class="speaking-text">
-        <template v-if="currentSpeaker">
-          <template v-if="multiSelectMode">
-            <!-- 多选模式：显示所有服务器的当前发言者，格式：呼号[标记]、呼号[标记] -->
-            {{ t('realtime.speaking.active') }}:
-            <span
-              v-for="(speaker, index) in allCurrentSpeakers"
-              :key="speaker.addressId"
-              class="speaker-item"
-            >
-              <strong>{{ speaker.callsign }}[{{ getServerName(speaker.addressId) }}]</strong>
-              <span v-if="speaker.callsign === selectedFromCallsign" class="self-tag"
-                >&nbsp;{{ t('realtime.speaking.selfTag') }}</span
-              >
-              <strong
-                v-if="
-                  !isPassportAddress(speaker.addressId) &&
-                  todayContactedCallsigns.has(speaker.callsign)
-                "
-                >&nbsp;&#9733;</strong
-              >
-              <span
-                v-if="getContactCount(speaker.callsign, speaker.addressId)"
-                class="contact-count"
-              >
-                &nbsp;x{{ getContactCount(speaker.callsign, speaker.addressId) }}
-              </span>
-              <span v-if="speaker.address" class="speaker-address">{{ speaker.address }}</span>
-              <strong v-if="index < allCurrentSpeakers.length - 1">&nbsp;&nbsp;&nbsp;&nbsp;</strong>
-            </span>
-          </template>
-          <template v-else>
-            <!-- 单选模式：只显示当前发言者，不加标记 -->
-            {{ t('realtime.speaking.active') }}: <strong>{{ currentSpeaker }}</strong>
-            <span v-if="currentSpeaker === selectedFromCallsign" class="self-tag"
+        <template v-if="multiSelectMode && multiSpeakerItems.length > 0">
+          <!-- 多选模式：显示所有服务器的当前发言者，格式：呼号[标记]、呼号[标记] -->
+          {{ t('realtime.speaking.active') }}:
+          <span
+            v-for="(speaker, index) in multiSpeakerItems"
+            :key="speaker.addressId"
+            class="speaker-item"
+          >
+            <strong>{{ speaker.callsign }}[{{ getServerName(speaker.addressId) }}]</strong>
+            <span v-if="speaker.callsign === selectedFromCallsign" class="self-tag"
               >&nbsp;{{ t('realtime.speaking.selfTag') }}</span
             >
-            <strong
-              v-if="
-                !isPassportAddress(activeAddressId) && todayContactedCallsigns.has(currentSpeaker)
-              "
+            <strong v-if="!speaker.isPassport && todayContactedCallsigns.has(speaker.callsign)"
               >&nbsp;&#9733;</strong
             >
-            <span v-if="getContactCount(currentSpeaker, activeAddressId)" class="contact-count">
-              &nbsp;x{{ getContactCount(currentSpeaker, activeAddressId) }}
+            <span v-if="speaker.contactCount" class="contact-count">
+              &nbsp;x{{ speaker.contactCount }}
             </span>
-            <span v-if="currentSpeakerAddress" class="speaker-address">{{
-              currentSpeakerAddress
-            }}</span>
-          </template>
+            <span v-if="speaker.address" class="speaker-address">{{ speaker.address }}</span>
+            <strong v-if="index < multiSpeakerItems.length - 1">&nbsp;&nbsp;&nbsp;&nbsp;</strong>
+          </span>
+        </template>
+        <template v-else-if="!multiSelectMode && currentSpeaker">
+          <!-- 单选模式：只显示当前发言者，不加标记 -->
+          {{ t('realtime.speaking.active') }}: <strong>{{ currentSpeaker }}</strong>
+          <span v-if="currentSpeaker === selectedFromCallsign" class="self-tag"
+            >&nbsp;{{ t('realtime.speaking.selfTag') }}</span
+          >
+          <strong v-if="!activeSpeakerIsPassport && todayContactedCallsigns.has(currentSpeaker)"
+            >&nbsp;&#9733;</strong
+          >
+          <span v-if="activeSpeakerContactCount" class="contact-count">
+            &nbsp;x{{ activeSpeakerContactCount }}
+          </span>
+          <span v-if="currentSpeakerAddress" class="speaker-address">{{
+            currentSpeakerAddress
+          }}</span>
         </template>
         <template v-else> {{ t('realtime.speaking.idle') }} </template>
       </span>
@@ -79,6 +70,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { t } from '@/i18n'
 
 const props = defineProps({
@@ -161,6 +153,18 @@ function getContactCount(callsign, addressId) {
   }
   return props.contactCounts.get(callsign) || props.contactCounts.get(normalized) || 0
 }
+
+const activeSpeakerIsPassport = computed(() => isPassportAddress(props.activeAddressId))
+const activeSpeakerContactCount = computed(() =>
+  getContactCount(props.currentSpeaker, props.activeAddressId)
+)
+const multiSpeakerItems = computed(() =>
+  props.allCurrentSpeakers.map((speaker) => ({
+    ...speaker,
+    isPassport: isPassportAddress(speaker.addressId),
+    contactCount: getContactCount(speaker.callsign, speaker.addressId)
+  }))
+)
 
 // 根据 addressId 获取服务器显示名称
 function getServerName(addressId) {

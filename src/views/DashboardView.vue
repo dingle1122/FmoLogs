@@ -1677,6 +1677,27 @@ watch(
   line-height: 1.5;
 }
 
+.btn-primary {
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+  background: var(--color-primary);
+  color: var(--text-white);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover {
+    background: var(--color-primary-hover);
+  }
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 @supports (color: color-mix(in srgb, red 50%, transparent)) {
   .dashboard-view {
     --dashboard-card-bg-soft: color-mix(in srgb, var(--text-primary) 5%, transparent);
