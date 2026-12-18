@@ -40,7 +40,7 @@
         </div>
       </div>
 
-      <!-- 接收网格 TOP20 -->
+      <!-- 对方网格 TOP20 -->
       <div class="top20-card">
         <h3>{{ t('logs.top20.toGridTitle') }}</h3>
         <div class="top20-list">

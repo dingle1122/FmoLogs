@@ -25,7 +25,7 @@
               <span class="record-value">{{ formatTimestamp(record.timestamp) }}</span>
             </div>
             <div class="record-row">
-              <span class="record-label">{{ t('logs.recordsModal.receiver') }}</span>
+              <span class="record-label">{{ t('logs.recordsModal.remote') }}</span>
               <span class="record-value">{{ record.toCallsign }} / {{ record.toGrid || '-' }}</span>
             </div>
             <div v-if="gridAddressMap[record.toGrid]" class="record-row">
@@ -33,7 +33,7 @@
               <span class="record-value address-line">{{ gridAddressMap[record.toGrid] }}</span>
             </div>
             <div class="record-row">
-              <span class="record-label">{{ t('logs.recordsModal.sender') }}</span>
+              <span class="record-label">{{ t('logs.recordsModal.local') }}</span>
               <span class="record-value"
                 >{{ record.fromCallsign }} / {{ record.fromGrid || '-' }}</span
               >

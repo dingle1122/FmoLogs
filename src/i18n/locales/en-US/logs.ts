@@ -59,8 +59,8 @@ export const logs: MessageSchema['logs'] = {
   },
   recordsModal: {
     date: 'Date: ',
-    receiver: 'To: ',
-    sender: 'From: ',
+    remote: 'Remote: ',
+    local: 'Local: ',
     freq: 'Freq: ',
     mode: 'Mode: ',
     grid: 'Grid: ',

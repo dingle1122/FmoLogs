@@ -25,12 +25,12 @@ export const logs = {
   columns: {
     dailyIndex: '序号',
     timestamp: '日期',
-    fromCallsign: '本台呼号',
-    fromGrid: '发射网格',
+    fromCallsign: '己方呼号',
+    fromGrid: '己方网格',
     toCallsign: '对方呼号',
     freq: '频率(MHz)',
     mode: '模式',
-    grid: '接收网格',
+    grid: '对方网格',
     relay: '信道',
     comment: '留言',
     count: '计数'
@@ -46,7 +46,7 @@ export const logs = {
   },
   top20: {
     toCallsignTitle: '对方呼号 TOP20',
-    toGridTitle: '接收网格 TOP20',
+    toGridTitle: '对方网格 TOP20',
     relayNameTitle: '信道名称 TOP20'
   },
   oldFriends: {
@@ -57,8 +57,8 @@ export const logs = {
   },
   recordsModal: {
     date: '日期：',
-    receiver: '接收方：',
-    sender: '发送方：',
+    remote: '对方：',
+    local: '己方：',
     freq: '频率：',
     mode: '模式：',
     grid: '网格：',
