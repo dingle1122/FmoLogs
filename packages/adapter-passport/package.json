@@ -1,6 +1,6 @@
 {
   "name": "@fmologs/adapter-passport",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "FMO Passport HTTP protocol adapter plugin for @fmologs/qso-core",
   "license": "MIT",
   "type": "module",
