@@ -669,7 +669,7 @@ onUnmounted(() => {
 
 .unsupported-hint {
   font-size: 0.85rem;
-  color: var(--text-muted, var(--text-secondary));
+  color: var(--text-secondary);
   max-width: 360px;
 }
 

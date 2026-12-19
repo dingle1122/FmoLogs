@@ -138,7 +138,7 @@ const showCoffee = ref(false)
 .about-version {
   font-size: 0.75rem;
   color: var(--text-tertiary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   background: var(--bg-input);
   padding: 0.15rem 0.5rem;
   border-radius: 12px;

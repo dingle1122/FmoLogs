@@ -1890,7 +1890,7 @@ function adjustVolume(delta) {
 .address-url {
   font-size: 0.8rem;
   color: var(--text-tertiary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2096,7 +2096,7 @@ function adjustVolume(delta) {
   background-color: var(--panel-info-bg-hover);
   padding: 0.2rem 0.4rem;
   border-radius: 3px;
-  font-family: monospace;
+  font-family: var(--font-mono);
   color: var(--color-primary);
   border: 1px solid var(--panel-info-border-soft);
 }
@@ -2417,7 +2417,7 @@ function adjustVolume(delta) {
   background-color: var(--panel-info-bg-hover);
   padding: 0.15rem 0.35rem;
   border-radius: 3px;
-  font-family: monospace;
+  font-family: var(--font-mono);
   color: var(--color-primary);
   border: 1px solid var(--panel-info-border-soft);
 }

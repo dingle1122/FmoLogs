@@ -285,7 +285,7 @@ const groupedLinks = computed(() => {
 .link-url {
   font-size: 0.8rem;
   color: var(--text-tertiary);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .link-arrow {

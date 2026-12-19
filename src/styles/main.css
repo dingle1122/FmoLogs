@@ -82,6 +82,7 @@
   --safe-inset-right: 0px;
   --safe-inset-bottom: 0px;
   --safe-inset-left: 0px;
+  --font-mono: 'IntelOneMono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
