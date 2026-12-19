@@ -74,6 +74,8 @@ describe('@fmologs/adapter-passport normalizer', () => {
     expect(normalizePassportCallsign(' p-bi4tes.r ')).toBe('BI4TES')
     expect(normalizePassportCallsign('P.BG1ABC-7')).toBe('BG1ABC')
     expect(normalizePassportCallsign('ba4jkj-12')).toBe('BA4JKJ')
+    expect(normalizePassportCallsign('BI4BQD/P')).toBe('BI4BQD')
+    expect(normalizePassportCallsign('P/BI4BQD-7')).toBe('BI4BQD')
 
     expect(isValidPassportCallsign('BI4TES')).toBe(true)
     expect(isValidPassportCallsign('P-BG1ABC-7')).toBe(true)

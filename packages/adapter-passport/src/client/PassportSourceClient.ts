@@ -14,6 +14,7 @@ import { PassportStationControl } from '../capabilities/stationControl'
 import {
   buildPassportEndpoints,
   extractRollProfilePatch,
+  normalizePassportCallsign,
   normalizePassportHost,
   normalizePassportStampRecord
 } from '../normalizer'
@@ -316,9 +317,7 @@ export class PassportSourceClient implements ISourceClient {
   }
 
   private handleQsoEvent(evt: PassportQsoEvent, wallMs: number): void {
-    const callsign = String(evt.c || '')
-      .trim()
-      .toUpperCase()
+    const callsign = normalizePassportCallsign(String(evt.c || ''))
     if (!callsign) return
 
     const stampId = typeof evt.st === 'string' ? evt.st.trim().toUpperCase() : ''

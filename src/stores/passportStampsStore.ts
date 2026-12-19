@@ -1,6 +1,10 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { PassportSourceClient, PassportStampItem } from '@fmologs/adapter-passport'
+import {
+  normalizePassportCallsign,
+  type PassportSourceClient,
+  type PassportStampItem
+} from '@fmologs/adapter-passport'
 import { getPooledFmoClient } from '@/bridge'
 import {
   fetchCloudEntitleStamp,
@@ -21,7 +25,6 @@ const ROLL_LS_PREFIX = 'fmologs_passport_roll_v1:'
 const SPEAKING_META_LS_PREFIX = 'fmologs_passport_speaking_meta_v1:'
 const CLOUD_STYLE_TTL_MS = 24 * 60 * 60 * 1000
 const CLOUD_STYLE_CONCURRENCY = 4
-
 const EMPTY_STAMPS: PassportStampItem[] = []
 const EMPTY_HIT_COUNT_MAP = new Map<string, number>()
 const EMPTY_STYLE_MAP: Record<string, PassportResolvedStampIcon> = {}
@@ -103,7 +106,6 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
   const progressByDevice = ref<Record<string, PassportStampsProgress>>({})
 
   const refreshedInSession = new Set<string>()
-  const deviceStylesTriedInSession = new Set<string>()
   const cloudInFlightKeys = new Set<string>()
   const cloudMissedInSession = new Set<string>()
   const stampImageRevById = new Map<string, string>()
@@ -121,11 +123,25 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     if (existing) return existing
     const cached = readCachedStampStylesFromStorage(deviceId)
     if (cached) {
+      const normalizedStyles: Record<string, PassportResolvedStampIcon> = {}
+      for (const [call, entry] of Object.entries(cached)) {
+        const normalizedCall = normalizePassportCallsign(call)
+        if (
+          normalizedCall &&
+          entry?.id &&
+          (entry.source === 'device' || entry.source === 'cloud')
+        ) {
+          normalizedStyles[normalizedCall] = entry
+        }
+      }
+      if (Object.keys(normalizedStyles).length !== Object.keys(cached).length) {
+        writeCachedStampStylesToStorage(deviceId, normalizedStyles)
+      }
       stampStylesByDevice.value = {
         ...stampStylesByDevice.value,
-        [deviceId]: cached
+        [deviceId]: normalizedStyles
       }
-      return cached
+      return normalizedStyles
     }
     return EMPTY_STYLE_MAP
   }
@@ -138,12 +154,20 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     if (!deviceId || Object.keys(patch).length === 0) return
     const prev =
       stampStylesByDevice.value[deviceId] || readCachedStampStylesFromStorage(deviceId) || {}
-    const next: Record<string, PassportResolvedStampIcon> = { ...prev }
+    const next: Record<string, PassportResolvedStampIcon> = {}
+    for (const [call, entry] of Object.entries(prev)) {
+      const normalizedCall = normalizePassportCallsign(call)
+      if (normalizedCall && entry?.id) {
+        next[normalizedCall] = entry
+      }
+    }
     for (const [call, entry] of Object.entries(patch)) {
-      const cur = next[call]
-      // 设备 /api/dump?what=style 返回的是实际收集到的印章，优先级高于云端推断结果
+      const normalizedCall = normalizePassportCallsign(call)
+      if (!normalizedCall || !entry?.id) continue
+      const cur = next[normalizedCall]
+      // 设备实际样式优先于云端推断结果
       if (cur && cur.source === 'device' && entry.source === 'cloud') continue
-      next[call] = entry
+      next[normalizedCall] = entry
     }
     stampStylesByDevice.value = {
       ...stampStylesByDevice.value,
@@ -161,7 +185,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
 
   function getStampStyle(deviceId: string, callsign: string): PassportResolvedStampIcon | null {
     if (!deviceId || !callsign) return null
-    const key = String(callsign).trim().toUpperCase()
+    const key = normalizePassportCallsign(callsign)
     if (!key) return null
     return stampStylesByDevice.value[deviceId]?.[key] || null
   }
@@ -233,7 +257,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
    */
   function recordStampStyle(deviceId: string, callsign: string, stampId: string): void {
     if (!deviceId || !callsign || !stampId) return
-    const call = String(callsign).trim().toUpperCase()
+    const call = normalizePassportCallsign(callsign)
     const id = normalizeStampId(stampId)
     if (!call || !id) return
     hydrateStampStylesFromCache(deviceId)
@@ -251,47 +275,6 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
   }
 
   /**
-   * 尝试从设备后台接口（GET /api/dump?what=style）同步实际收集的印章样式映射。
-   * 点名模式下该路由不可用，因此失败时静默忽略，不影响主流程。
-   */
-  async function loadStampStylesFromDevice(deviceId: string, force = false): Promise<boolean> {
-    if (!deviceId) return false
-    hydrateStampStylesFromCache(deviceId)
-    if (!force && deviceStylesTriedInSession.has(deviceId)) return false
-    const dev = settingsStore.addressList.find(
-      (a) => a.id === deviceId && a.sourceType === 'passport'
-    )
-    if (!dev) return false
-
-    const epoch = getDeviceEpoch(deviceId)
-    deviceStylesTriedInSession.add(deviceId)
-    try {
-      const client = getPooledFmoClient(
-        dev.host,
-        dev.protocol || 'http',
-        'passport'
-      ) as PassportSourceClient
-      const list = await client.getStampStyles()
-      if (getDeviceEpoch(deviceId) !== epoch) return false
-      if (!list.length) return false
-      const now = Date.now()
-      const patch: Record<string, PassportResolvedStampIcon> = {}
-      for (const item of list) {
-        const call = String(item.c || '')
-          .trim()
-          .toUpperCase()
-        const id = normalizeStampId(item.id)
-        if (!call || !id) continue
-        patch[call] = { id, source: 'device', updatedAt: now }
-      }
-      mergeDeviceStampStyles(deviceId, patch, true)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  /**
    * 为当前可见呼号按需补齐云端印章图标（GET https://fmo.simy.live/stamp/entitle?call=...）。
    * 已有设备同步记录或 24h 内云端缓存的呼号会直接跳过。
    */
@@ -306,9 +289,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     const pending: string[] = []
     const seen = new Set<string>()
     for (const raw of callsigns) {
-      const call = String(raw || '')
-        .trim()
-        .toUpperCase()
+      const call = normalizePassportCallsign(raw)
       if (!call || seen.has(call)) continue
       seen.add(call)
       const cached = existing[call]
@@ -476,7 +457,6 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     if (!deviceId) return
     deviceEpochById.set(deviceId, getDeviceEpoch(deviceId) + 1)
     refreshedInSession.delete(deviceId)
-    deviceStylesTriedInSession.delete(deviceId)
     const prefix = `${deviceId}:`
     for (const key of Array.from(cloudInFlightKeys)) {
       if (key.startsWith(prefix)) cloudInFlightKeys.delete(key)
@@ -528,8 +508,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
       ...Object.keys(progressByDevice.value),
       ...Object.keys(loadingByDevice.value),
       ...Array.from(hitCountMapByDevice.value.keys()),
-      ...Array.from(refreshedInSession),
-      ...Array.from(deviceStylesTriedInSession)
+      ...Array.from(refreshedInSession)
     ])
     for (const id of ids) {
       invalidateDeviceCache(id, clearStorage)
@@ -573,7 +552,6 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     isLoading,
     getProgress,
     loadStamps,
-    loadStampStylesFromDevice,
     ensureStampStylesForCallsigns,
     invalidateDeviceCache,
     clearAllDeviceCaches

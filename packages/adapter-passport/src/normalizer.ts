@@ -36,16 +36,32 @@ export function buildPassportEndpoints(host: string, protocol = 'http'): Passpor
 
 /**
  * 按设备口径归一化呼号（裸号）：
- * 转大写去空格，剥离 P- / P. 前缀、.后缀（如 .R）、-SSID（如 -1 ~ -99）。
+ * 转大写去空格，剥离 P- / P. 前缀、/后缀（如 /P）、.后缀（如 .R）、-SSID（如 -1 ~ -99）。
  */
 export function normalizePassportCallsign(raw: string): string {
-  let s = String(raw || '')
+  const cleanSegment = (part: string): string => {
+    let s = part.replace(/^P[-.]/, '')
+    s = s.replace(/\.[A-Z0-9]+$/, '')
+    s = s.replace(/-\d{1,2}$/, '')
+    s = s.replace(/^[^A-Z0-9]+/, '').replace(/[^A-Z0-9]+$/, '')
+    return s
+  }
+  const normalized = String(raw || '')
     .toUpperCase()
     .trim()
-  s = s.replace(/^P[-.]/, '')
-  s = s.replace(/\.[A-Z0-9]+$/, '')
-  s = s.replace(/-\d{1,2}$/, '')
-  return s
+    .replace(/\s+/g, '')
+  if (!normalized) return ''
+  if (normalized.includes('/')) {
+    const segments = normalized.split('/').map(cleanSegment).filter(Boolean)
+    const main =
+      segments.find(
+        (part) => /^[A-Z0-9]{3,7}$/.test(part) && /[A-Z]/.test(part) && /\d/.test(part)
+      ) ||
+      segments.sort((a, b) => b.length - a.length)[0] ||
+      ''
+    return main
+  }
+  return cleanSegment(normalized)
 }
 
 /**
