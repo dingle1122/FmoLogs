@@ -1,4 +1,5 @@
 import { getBridge } from '@/bridge'
+import { formatDateTimeParts } from '@/utils/dateTime'
 
 export interface PassportStampSvgShape {
   tag: 'circle' | 'rect' | 'polygon' | 'path' | 'line'
@@ -324,6 +325,107 @@ export const BUILTIN_PASSPORT_STAMP_SHAPES: Record<string, PassportStampSvgShape
       attrs: { stroke: 'currentColor', x1: '26', y1: '78', x2: '74', y2: '78', 'stroke-width': '2' }
     }
   ]
+}
+
+export interface PassportStampSvgTextLayout {
+  count: string
+  countAttrs: Record<string, string>
+  call: string
+  callAttrs: Record<string, string>
+  date: string
+  dateAttrs: Record<string, string>
+}
+
+export function formatPassportStampDate(timestamp?: number | null): string {
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) {
+    return ''
+  }
+  const ms = timestamp > 1e12 ? timestamp : timestamp * 1000
+  const { date } = formatDateTimeParts(ms, {
+    timeZone: 'local',
+    dateFormat: 'YYYY-MM-DD',
+    timeFormat: 'none'
+  })
+  return date.length >= 10 ? date.slice(2) : ''
+}
+
+function cleanStampSvgCallText(callsign?: string | null): string {
+  let value = String(callsign || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '')
+  if (!value) return ''
+  // 带 / 的呼号（如 BI4BQD/P、P/BI4BQD）只取主呼号段
+  if (value.includes('/')) {
+    const parts = value.split('/').filter(Boolean)
+    const mainPart = parts.find(
+      (part) => /^[A-Z0-9]{3,7}$/.test(part) && /[A-Z]/.test(part) && /\d/.test(part)
+    )
+    value = mainPart || parts[0] || value
+  }
+  // 剥离 P- / P. 前缀、.后缀（如 .R）、-SSID（如 -1 ~ -99）
+  value = value.replace(/^P[-.]/, '')
+  value = value.replace(/\.[A-Z0-9]+$/, '')
+  value = value.replace(/-\d{1,2}$/, '')
+  // 去除首尾非字母数字字符
+  value = value.replace(/^[^A-Z0-9]+/, '').replace(/[^A-Z0-9]+$/, '')
+  return value
+}
+
+function buildStampSvgTextAttrs(
+  text: string,
+  y: number,
+  charWidth: number,
+  maxWidth: number
+): Record<string, string> {
+  const attrs: Record<string, string> = {
+    x: '50',
+    y: String(y),
+    dy: '0.35em',
+    'text-anchor': 'middle'
+  }
+  if (text && text.length * charWidth > maxWidth) {
+    attrs.textLength = String(maxWidth)
+    attrs.lengthAdjust = 'spacingAndGlyphs'
+  }
+  return attrs
+}
+
+/**
+ * 计算 Passport 内置几何章 SVG 三段文本（顶部次数 / 中部呼号 / 底部最近通联日期）与排版坐标。
+ */
+export function getPassportStampSvgTextLayout(params: {
+  callsign?: string | null
+  count?: number | null
+  timestamp?: number | null
+  stampId?: string | null
+}): PassportStampSvgTextLayout {
+  const key = normalizeStampId(params.stampId)
+  const isHeart = key === 'G010'
+  const isDiamond = key === 'G011'
+
+  const count =
+    typeof params.count === 'number' && Number.isFinite(params.count) && params.count > 0
+      ? String(Math.floor(params.count))
+      : ''
+  const call = cleanStampSvgCallText(params.callsign)
+  const date = formatPassportStampDate(params.timestamp)
+
+  const countY = isHeart ? 27.5 : 26.5
+  const countMaxWidth = isDiamond ? 22 : 26
+  const callY = date ? (isHeart ? 44 : 52.5) : isHeart ? 49 : 57.5
+  const callMaxWidth = isDiamond ? 48 : isHeart ? 50 : 54
+  const dateY = isHeart ? 60.5 : 69
+  const dateMaxWidth = isDiamond ? 32 : isHeart ? 34 : 42
+
+  return {
+    count,
+    countAttrs: buildStampSvgTextAttrs(count, countY, 8.4, countMaxWidth),
+    call,
+    callAttrs: buildStampSvgTextAttrs(call, callY, 8.4, callMaxWidth),
+    date,
+    dateAttrs: buildStampSvgTextAttrs(date, dateY, 5.4, dateMaxWidth)
+  }
 }
 
 export function normalizeStampId(id: string | null | undefined): string {

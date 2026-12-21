@@ -71,6 +71,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { normalizePassportCallsign } from '@fmologs/adapter-passport'
 import { t } from '@/i18n'
 
 const props = defineProps({
@@ -149,7 +150,8 @@ function getContactCount(callsign, addressId) {
   const normalized = String(callsign).trim().toUpperCase()
   const targetId = addressId || props.activeAddressId
   if (isPassportAddress(targetId)) {
-    return props.passportContactCounts?.get(targetId)?.get(normalized) || 0
+    const map = props.passportContactCounts?.get(targetId)
+    return map?.get(normalized) || map?.get(normalizePassportCallsign(normalized)) || 0
   }
   return props.contactCounts.get(callsign) || props.contactCounts.get(normalized) || 0
 }

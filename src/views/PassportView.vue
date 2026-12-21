@@ -92,7 +92,13 @@
                     v-if="displaySpeakerStampEntry"
                     type="button"
                     class="speaker-stamp-badge"
-                    :class="{ idle: !isSpeakerActive, stale: displaySpeakerStampStale }"
+                    :class="{
+                      idle: !isSpeakerActive,
+                      stale: displaySpeakerStampStale,
+                      'has-saucer': Boolean(
+                        getStampEntryImageUrl(displaySpeaker.call, displaySpeakerStampEntry)
+                      )
+                    }"
                     :title="displaySpeakerStampEntry.id"
                     @click.stop="openHeroStampPreview"
                     @dblclick.stop
@@ -115,13 +121,25 @@
                         v-bind="shape.attrs"
                       />
                       <text
-                        v-if="displaySpeaker.call"
-                        class="stamp-svg-call"
-                        v-bind="
-                          getStampSvgCallTextAttrs(displaySpeaker.call, displaySpeakerStampEntry.id)
-                        "
+                        v-if="displaySpeakerStampSvg.count"
+                        class="stamp-svg-count"
+                        v-bind="displaySpeakerStampSvg.countAttrs"
                       >
-                        {{ getStampSvgCallText(displaySpeaker.call) }}
+                        {{ displaySpeakerStampSvg.count }}
+                      </text>
+                      <text
+                        v-if="displaySpeakerStampSvg.call"
+                        class="stamp-svg-call"
+                        v-bind="displaySpeakerStampSvg.callAttrs"
+                      >
+                        {{ displaySpeakerStampSvg.call }}
+                      </text>
+                      <text
+                        v-if="displaySpeakerStampSvg.date"
+                        class="stamp-svg-date"
+                        v-bind="displaySpeakerStampSvg.dateAttrs"
+                      >
+                        {{ displaySpeakerStampSvg.date }}
                       </text>
                     </svg>
                   </button>
@@ -292,7 +310,9 @@
                   <strong class="station-card-title">
                     <span>{{ deviceInfo?.call || '--' }}</span>
                   </strong>
-                  <span class="station-card-sub">{{ t('passport.info.callsign') }}</span>
+                  <span class="station-card-sub">{{
+                    deviceInfo?.uid ? `No.${deviceInfo.uid}` : t('passport.info.callsign')
+                  }}</span>
                 </div>
               </div>
             </div>
@@ -398,7 +418,7 @@
                     <span v-if="isOwnCallsign(record.call)" class="self-label">{{
                       t('dashboard.labels.self')
                     }}</span>
-                    <template v-else>x{{ stampHitCountMap.get(record.call) || 0 }}</template>
+                    <template v-else>x{{ getStampHitCount(record.call) }}</template>
                   </span>
                 </div>
 
@@ -578,7 +598,11 @@
               @keydown.enter.prevent="openStampPreview(item)"
               @keydown.space.prevent="openStampPreview(item)"
             >
-              <span class="contact-stamp-bg" aria-hidden="true">
+              <span
+                class="contact-stamp-bg"
+                :class="{ 'has-saucer': Boolean(getStampCardImageUrl(item.c)) }"
+                aria-hidden="true"
+              >
                 <img
                   v-if="getStampCardImageUrl(item.c)"
                   class="contact-stamp-img"
@@ -596,11 +620,25 @@
                     v-bind="shape.attrs"
                   />
                   <text
-                    v-if="item.c"
-                    class="stamp-svg-call"
-                    v-bind="getStampSvgCallTextAttrs(item.c, getStampCardStyleId(item.c))"
+                    v-if="displayedStampSvgMap.get(item.c)?.count"
+                    class="stamp-svg-count"
+                    v-bind="displayedStampSvgMap.get(item.c)!.countAttrs"
                   >
-                    {{ getStampSvgCallText(item.c) }}
+                    {{ displayedStampSvgMap.get(item.c)!.count }}
+                  </text>
+                  <text
+                    v-if="displayedStampSvgMap.get(item.c)?.call"
+                    class="stamp-svg-call"
+                    v-bind="displayedStampSvgMap.get(item.c)!.callAttrs"
+                  >
+                    {{ displayedStampSvgMap.get(item.c)!.call }}
+                  </text>
+                  <text
+                    v-if="displayedStampSvgMap.get(item.c)?.date"
+                    class="stamp-svg-date"
+                    v-bind="displayedStampSvgMap.get(item.c)!.dateAttrs"
+                  >
+                    {{ displayedStampSvgMap.get(item.c)!.date }}
                   </text>
                 </svg>
               </span>
@@ -997,7 +1035,10 @@
             >
               &times;
             </button>
-            <div class="stamp-preview-stage">
+            <div
+              class="stamp-preview-stage"
+              :class="{ 'has-saucer': Boolean(getStampCardImageUrl(stampPreviewCall)) }"
+            >
               <img
                 v-if="getStampCardImageUrl(stampPreviewCall)"
                 class="stamp-preview-img"
@@ -1014,16 +1055,25 @@
                   v-bind="shape.attrs"
                 />
                 <text
-                  v-if="stampPreviewCall"
-                  class="stamp-svg-call"
-                  v-bind="
-                    getStampSvgCallTextAttrs(
-                      stampPreviewCall,
-                      getStampCardStyleId(stampPreviewCall)
-                    )
-                  "
+                  v-if="stampPreviewStampSvg.count"
+                  class="stamp-svg-count"
+                  v-bind="stampPreviewStampSvg.countAttrs"
                 >
-                  {{ getStampSvgCallText(stampPreviewCall) }}
+                  {{ stampPreviewStampSvg.count }}
+                </text>
+                <text
+                  v-if="stampPreviewStampSvg.call"
+                  class="stamp-svg-call"
+                  v-bind="stampPreviewStampSvg.callAttrs"
+                >
+                  {{ stampPreviewStampSvg.call }}
+                </text>
+                <text
+                  v-if="stampPreviewStampSvg.date"
+                  class="stamp-svg-date"
+                  v-bind="stampPreviewStampSvg.dateAttrs"
+                >
+                  {{ stampPreviewStampSvg.date }}
                 </text>
               </svg>
             </div>
@@ -1055,9 +1105,11 @@ import { useSpeakingStatusStore } from '@/stores/speakingStore'
 import { usePassportStampsStore } from '@/stores/passportStampsStore'
 import {
   getBuiltinPassportStampShapes,
+  getPassportStampSvgTextLayout,
   isBuiltinPassportStampId,
   type PassportResolvedStampIcon,
-  type PassportStampSvgShape
+  type PassportStampSvgShape,
+  type PassportStampSvgTextLayout
 } from '@/utils/passportStampIcons'
 import { formatDateTime, formatIsoDateTime, unixSecondsToDate } from '@/utils/dateTime'
 import { buildCsvContent } from '@/utils/csvExport'
@@ -1431,6 +1483,7 @@ async function loadPassportStations(): Promise<void> {
     if (latest) {
       deviceInfo.value = latest
       void resolveCurrentGrid(latest.grid)
+      void settingsStore.syncPassportDeviceUserInfo(devId, latest)
     }
   } catch (err: any) {
     if (!isUnmounted && seq === stationsReqSeq && selectedDeviceId.value === devId) {
@@ -1463,6 +1516,8 @@ async function handleSelectRelay(uid: number | string): Promise<void> {
   const devId = selectedDeviceId.value
   const client = getSelectedClient()
   if (!devId || !client || relaySwitching.value) return
+  const targetRelayName =
+    passportStations.value.find((s) => String(s.uid) === String(uid))?.name || ''
   const seq = ++relaySwitchSeq
   relaySwitching.value = true
   try {
@@ -1470,13 +1525,28 @@ async function handleSelectRelay(uid: number | string): Promise<void> {
     if (isUnmounted || seq !== relaySwitchSeq || selectedDeviceId.value !== devId) return
     if (res?.ok) {
       showRelayModal.value = false
-      await refreshDeviceInfo(false)
       if (res.async) {
         setTimeout(() => {
-          if (!isUnmounted && seq === relaySwitchSeq && selectedDeviceId.value === devId) {
-            void refreshDeviceInfo(false)
-          }
-        }, 1800)
+          if (isUnmounted || seq !== relaySwitchSeq || selectedDeviceId.value !== devId) return
+          void refreshDeviceInfo(false).then(() => {
+            if (
+              isUnmounted ||
+              seq !== relaySwitchSeq ||
+              selectedDeviceId.value !== devId ||
+              !targetRelayName ||
+              deviceInfo.value?.relay === targetRelayName
+            ) {
+              return
+            }
+            setTimeout(() => {
+              if (!isUnmounted && seq === relaySwitchSeq && selectedDeviceId.value === devId) {
+                void refreshDeviceInfo(false)
+              }
+            }, 2000)
+          })
+        }, 2500)
+      } else {
+        await refreshDeviceInfo(false)
       }
     }
   } catch (err: any) {
@@ -1497,18 +1567,31 @@ const SPEAKER_SILENCE_MS = 5000
 
 const ownCallsign = computed(() => (deviceInfo.value?.call || '').trim().toUpperCase())
 function isOwnCallsign(call: string): boolean {
-  return Boolean(ownCallsign.value && call.trim().toUpperCase() === ownCallsign.value)
+  const own = ownCallsign.value
+  const target = call.trim().toUpperCase()
+  if (!own || !target) return false
+  if (target === own) return true
+  const ownBare = normalizePassportCallsign(own)
+  const targetBare = normalizePassportCallsign(target)
+  return Boolean(ownBare && targetBare && ownBare === targetBare)
+}
+
+function getStampHitCount(callsign?: string | null): number {
+  const raw = String(callsign || '')
+    .trim()
+    .toUpperCase()
+  if (!raw) return 0
+  const direct = stampHitCountMap.value.get(raw)
+  if (direct !== undefined) return direct
+  const bare = normalizePassportCallsign(raw)
+  return bare ? stampHitCountMap.value.get(bare) || 0 : 0
 }
 
 const displaySpeaker = computed<PassportSpeakingRecord | null>(
   () => speakingHistory.value[0] || null
 )
 
-const displaySpeakerStampCount = computed(() => {
-  const call = displaySpeaker.value?.call
-  if (!call) return 0
-  return stampHitCountMap.value.get(call.trim().toUpperCase()) || 0
-})
+const displaySpeakerStampCount = computed(() => getStampHitCount(displaySpeaker.value?.call))
 
 const isSpeakerActive = computed(() =>
   Boolean(displaySpeaker.value && displaySpeaker.value.endTime === null)
@@ -1871,7 +1954,7 @@ function onVoiceArrival(params: {
     device,
     qth,
     grid,
-    stampId: existing?.stampId || stampStyleMap.value[call]?.id || '',
+    stampId: existing?.stampId || getStampStyleEntry(call)?.id || '',
     blessing: existing?.blessing || '',
     startTime: sameActive && existing ? existing.startTime : now,
     endTime: null
@@ -1928,9 +2011,10 @@ function onStampArrival(params: {
     }
     // 无论设备是否由全局发言托管，都直接写入本地印章样式，避免事件顺序竞态导致样式丢失
     passportStampsStore.recordStampStyle(devId, call, stampId)
-    if (failedStampImgCalls.value.has(call)) {
+    const imgKey = normalizeStampImgKey(call)
+    if (imgKey && failedStampImgCalls.value.has(imgKey)) {
       const next = new Set(failedStampImgCalls.value)
-      next.delete(call)
+      next.delete(imgKey)
       failedStampImgCalls.value = next
     }
   }
@@ -1957,7 +2041,7 @@ function onStampArrival(params: {
   }
 
   if (params.source === 'local' || !isManagedByGlobalSpeaking()) {
-    void passportStampsStore.loadStamps(devId, { force: true, silent: true })
+    scheduleLocalStampsRefresh(devId)
   }
 }
 
@@ -2038,7 +2122,7 @@ const stampLastContactMap = computed(() => {
   const map = new Map<string, number>()
   for (const item of stamps.value) {
     const call = normalizePassportCallsign(String(item.c || ''))
-    const lastMs = normalizeContactTimestampMs(Number(item.l || 0))
+    const lastMs = normalizeContactTimestampMs(Number(item.l || item.f || 0))
     if (!call || !lastMs) continue
     const prev = map.get(call) || 0
     if (lastMs > prev) map.set(call, lastMs)
@@ -2081,13 +2165,7 @@ function openStampPreviewByCall(callsign: string): void {
     (item) => normalizePassportCallsign(item.call) === normalizePassportCallsign(call)
   )
   const existingStyle = getStampStyleEntry(call)
-  if (
-    devId &&
-    speakingMatch?.stampId &&
-    (!existingStyle ||
-      existingStyle.source !== 'device' ||
-      existingStyle.id !== speakingMatch.stampId)
-  ) {
+  if (devId && speakingMatch?.stampId && (!existingStyle || existingStyle.source !== 'device')) {
     passportStampsStore.recordStampStyle(devId, call, speakingMatch.stampId)
   }
   stampPreviewCall.value = call
@@ -2121,10 +2199,16 @@ watch(stampPreviewCall, (val, _prev, onCleanup) => {
   })
 })
 
-function markStampImageFailed(callsign: string): void {
-  const key = String(callsign || '')
+function normalizeStampImgKey(callsign: string): string {
+  const raw = String(callsign || '')
     .trim()
     .toUpperCase()
+  if (!raw) return ''
+  return normalizePassportCallsign(raw) || raw
+}
+
+function markStampImageFailed(callsign: string): void {
+  const key = normalizeStampImgKey(callsign)
   if (!key || failedStampImgCalls.value.has(key)) return
   const next = new Set(failedStampImgCalls.value)
   next.add(key)
@@ -2135,9 +2219,7 @@ function getStampEntryImageUrl(
   callsign: string,
   entry: { id: string; img?: string } | null | undefined
 ): string | null {
-  const key = String(callsign || '')
-    .trim()
-    .toUpperCase()
+  const key = normalizeStampImgKey(callsign)
   if (!key || failedStampImgCalls.value.has(key)) return null
   if (!entry?.id || isBuiltinPassportStampId(entry.id)) return null
   return passportStampsStore.getCachedStampImageUrl(entry.id)
@@ -2160,55 +2242,61 @@ function getStampCardStyleId(callsign: string): string | undefined {
   return getStampStyleEntry(callsign)?.id
 }
 
-function getStampSvgCallText(callsign: string): string {
-  let value = String(callsign || '')
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, '')
-  if (!value) return ''
-  // 带 / 的呼号（如 BI4BQD/P、P/BI4BQD）只取主呼号段
-  if (value.includes('/')) {
-    const parts = value.split('/').filter(Boolean)
-    const mainPart = parts.find(
-      (part) => /^[A-Z0-9]{3,7}$/.test(part) && /[A-Z]/.test(part) && /\d/.test(part)
-    )
-    value = mainPart || parts[0] || value
-  }
-  // 剥离 P- / P. 前缀、.后缀（如 .R）、-SSID（如 -1 ~ -99）
-  value = value.replace(/^P[-.]/, '')
-  value = value.replace(/\.[A-Z0-9]+$/, '')
-  value = value.replace(/-\d{1,2}$/, '')
-  // 去除首尾非字母数字字符
-  value = value.replace(/^[^A-Z0-9]+/, '').replace(/[^A-Z0-9]+$/, '')
-  return value
+function getStampLastContactMs(callsign?: string | null): number {
+  const call = normalizePassportCallsign(String(callsign || ''))
+  if (!call) return 0
+  return stampLastContactMap.value.get(call) || 0
 }
 
-function getStampSvgCallTextAttrs(callsign: string, stampId?: string): Record<string, string> {
-  const text = getStampSvgCallText(callsign)
-  // 内置章（G001~G012）的两条横线位于 y=37/78，中间文本带中心为 57.5；
-  // G010 仅有一条底部横线 y=71，文本带略偏上。
-  const key = String(stampId || '')
-    .trim()
-    .toUpperCase()
-  const y = key === 'G010' ? 54 : 57.5
-  const maxWidth = 46
-  const attrs: Record<string, string> = {
-    x: '50',
-    y: String(y),
-    dy: '0.35em',
-    'text-anchor': 'middle'
-  }
-  if (text.length * 10.2 > maxWidth) {
-    attrs.textLength = String(maxWidth)
-    attrs.lengthAdjust = 'spacingAndGlyphs'
-  }
-  return attrs
+function getStampSvgCallText(callsign: string): string {
+  return getPassportStampSvgTextLayout({ callsign }).call
 }
+
+const displaySpeakerStampSvg = computed<PassportStampSvgTextLayout>(() =>
+  getPassportStampSvgTextLayout({
+    callsign: displaySpeaker.value?.call,
+    count: displaySpeakerStampCount.value,
+    timestamp: getStampLastContactMs(displaySpeaker.value?.call),
+    stampId: displaySpeakerStampEntry.value?.id
+  })
+)
+
+const stampPreviewStampSvg = computed<PassportStampSvgTextLayout>(() =>
+  getPassportStampSvgTextLayout({
+    callsign: stampPreviewCall.value,
+    count: getStampHitCount(stampPreviewCall.value),
+    timestamp: getStampLastContactMs(stampPreviewCall.value),
+    stampId: stampPreviewCall.value ? getStampCardStyleId(stampPreviewCall.value) : undefined
+  })
+)
+
+const displayedStampSvgMap = computed(() => {
+  const map = new Map<string, PassportStampSvgTextLayout>()
+  for (const item of displayedStamps.value) {
+    map.set(
+      item.c,
+      getPassportStampSvgTextLayout({
+        callsign: item.c,
+        count: item.t,
+        timestamp: item.l || item.f,
+        stampId: getStampCardStyleId(item.c)
+      })
+    )
+  }
+  return map
+})
 
 watch(
-  [selectedDeviceId, displayedStamps, displaySpeaker, stampPreviewCall],
-  ([devId, list, speaker, previewCall]) => {
-    if (!devId) return
+  [
+    selectedDeviceId,
+    displayedStamps,
+    displaySpeaker,
+    stampPreviewCall,
+    stampsLoading,
+    () => passportStampsStore.shouldUseCloudStyleFallback(selectedDeviceId.value)
+  ],
+  ([devId, list, speaker, previewCall, loading, useCloudFallback]) => {
+    if (!devId || loading || !useCloudFallback) return
     const callsigns = list.map((item) => item.c)
     if (speaker?.call) {
       callsigns.push(speaker.call)
@@ -2225,22 +2313,19 @@ watch(
 
 watch(
   [displaySpeakerStampEntry, displayedStamps, stampStyleMap, stampPreviewCall],
-  ([heroEntry, list, styleMap, previewCall]) => {
+  ([heroEntry, list, _styleMap, previewCall]) => {
     const entries: Array<{ id: string; img?: string }> = []
     if (heroEntry?.id) {
       entries.push(heroEntry)
     }
     for (const item of list) {
-      const key = String(item.c || '')
-        .trim()
-        .toUpperCase()
-      const entry = key ? styleMap[key] : undefined
+      const entry = getStampStyleEntry(item.c)
       if (entry?.id) {
         entries.push(entry)
       }
     }
     if (previewCall) {
-      const previewEntry = styleMap[previewCall]
+      const previewEntry = getStampStyleEntry(previewCall)
       if (previewEntry?.id) {
         entries.push(previewEntry)
       }
@@ -2281,7 +2366,25 @@ let unsubEngineSpeaking: (() => void) | null = null
 let unsubEngineStamp: (() => void) | null = null
 let unsubEngineStation: (() => void) | null = null
 let infoRefreshTimer: ReturnType<typeof setInterval> | null = null
+let localStampRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let localPollTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearLocalStampRefreshTimer(): void {
+  if (localStampRefreshTimer) {
+    clearTimeout(localStampRefreshTimer)
+    localStampRefreshTimer = null
+  }
+}
+
+function scheduleLocalStampsRefresh(devId: string): void {
+  clearLocalStampRefreshTimer()
+  localStampRefreshTimer = setTimeout(() => {
+    localStampRefreshTimer = null
+    if (!isUnmounted && selectedDeviceId.value === devId) {
+      void passportStampsStore.loadStamps(devId, { force: true, silent: true })
+    }
+  }, 1500)
+}
 let localSince: number | null = null
 let localLastNow: number | null = null
 let localQsoSince: number | null = null
@@ -2394,6 +2497,7 @@ async function refreshDeviceInfo(showErrorToast = false): Promise<void> {
     if (isUnmounted || seq !== infoReqSeq || selectedDeviceId.value !== devId) return
     deviceInfo.value = info
     void resolveCurrentGrid(info.grid)
+    void settingsStore.syncPassportDeviceUserInfo(devId, info)
   } catch (err: any) {
     if (showErrorToast && !isUnmounted && seq === infoReqSeq && selectedDeviceId.value === devId) {
       toast.error(err?.message || t('passport.info.disconnected'))
@@ -2577,7 +2681,18 @@ async function pollLocalStep(): Promise<void> {
       localSince = base.seq
       localLastNow = base.now
       noteLocalOffset(base.now, t0, t1)
-      await pollLocalQsoStep(client, devId, gen)
+      try {
+        const qsoBase = await client.http.baselineQso()
+        if (isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId) return
+        localQsoSince = qsoBase.seq
+        localQsoLastNow = Number.isFinite(qsoBase.now) ? qsoBase.now : null
+      } catch (err) {
+        if (isUnmounted || gen !== localPollGen || selectedDeviceId.value !== devId) return
+        const msg = err instanceof Error ? err.message : String(err)
+        if (msg.includes('HTTP 404')) {
+          localQsoSupported = false
+        }
+      }
       scheduleNextLocalPoll(1000)
       return
     }
@@ -2910,6 +3025,7 @@ watch(
     showRelayModal.value = false
     stampPreviewCall.value = null
     stopLocalPolling()
+    clearLocalStampRefreshTimer()
     clearHeroSpeakerTimer()
     speakingHistory.value = []
     visibleStampLimit.value = STAMPS_PAGE_SIZE
@@ -2927,7 +3043,15 @@ watch(
     passportStampsStore.hydrateFromCache(id)
     loadRollState(id)
     void hydrateSpeakingHistory(id)
-    void refreshDeviceInfo(false)
+    const cachedInfo = getSelectedClient()?.getLatestInfo()
+    if (cachedInfo) {
+      deviceInfo.value = cachedInfo
+      void resolveCurrentGrid(cachedInfo.grid)
+      void settingsStore.syncPassportDeviceUserInfo(id, cachedInfo)
+    }
+    if (!cachedInfo || !isManagedByGlobalSpeaking()) {
+      void refreshDeviceInfo(false)
+    }
     void loadStamps(false)
     if (!isManagedByGlobalSpeaking() && !localPollInFlight) {
       void pollLocalStep()
@@ -2950,7 +3074,16 @@ onMounted(() => {
         !infoLoading.value &&
         (typeof document === 'undefined' || document.visibilityState === 'visible')
       ) {
-        void refreshDeviceInfo(false)
+        if (isManagedByGlobalSpeaking()) {
+          const latest = getSelectedClient()?.getLatestInfo()
+          if (latest) {
+            deviceInfo.value = latest
+            void resolveCurrentGrid(latest.grid)
+            void settingsStore.syncPassportDeviceUserInfo(selectedDeviceId.value, latest)
+          }
+        } else {
+          void refreshDeviceInfo(false)
+        }
       }
     },
     5 * 60 * 1000
@@ -2998,6 +3131,7 @@ onUnmounted(() => {
   unregisterRelayModal()
   unregisterStampPreviewModal()
   stopLocalPolling()
+  clearLocalStampRefreshTimer()
   clearHeroSpeakerTimer()
   if (clockTimer) {
     clearInterval(clockTimer)
@@ -3319,7 +3453,7 @@ onUnmounted(() => {
     transform 0.16s ease;
 }
 
-.speaker-stamp-badge::before {
+.speaker-stamp-badge.has-saucer::before {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -3366,15 +3500,26 @@ onUnmounted(() => {
   z-index: 1;
 }
 
-.stamp-svg-call {
+.stamp-svg-count,
+.stamp-svg-call,
+.stamp-svg-date {
   fill: currentColor;
   stroke: none;
   font-family: var(--font-mono);
-  font-size: 16px;
-  font-weight: 700;
   letter-spacing: 0;
   pointer-events: none;
   user-select: none;
+}
+
+.stamp-svg-count,
+.stamp-svg-call {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.stamp-svg-date {
+  font-size: 9px;
+  font-weight: 600;
 }
 
 .speaker-details,
@@ -3973,7 +4118,7 @@ onUnmounted(() => {
     transform 0.18s ease;
 }
 
-.contact-stamp-bg::before {
+.contact-stamp-bg.has-saucer::before {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -4080,7 +4225,7 @@ onUnmounted(() => {
   height: 6.5rem;
 }
 
-.stamp-preview-stage::before {
+.stamp-preview-stage.has-saucer::before {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -4111,10 +4256,6 @@ onUnmounted(() => {
   color: #ff7a1a;
   filter: drop-shadow(0 6px 14px rgba(255, 122, 26, 0.2));
   z-index: 1;
-}
-
-.stamp-preview-svg .stamp-svg-call {
-  font-size: 17px;
 }
 
 @media (prefers-color-scheme: dark) {

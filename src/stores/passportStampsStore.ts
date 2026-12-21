@@ -3,7 +3,8 @@ import { defineStore } from 'pinia'
 import {
   normalizePassportCallsign,
   type PassportSourceClient,
-  type PassportStampItem
+  type PassportStampItem,
+  type PassportStampStyleItem
 } from '@fmologs/adapter-passport'
 import { getPooledFmoClient } from '@/bridge'
 import {
@@ -21,6 +22,7 @@ import { useSettingsStore } from './settingsStore'
 
 const STAMPS_LS_PREFIX = 'fmologs_passport_stamps_v1:'
 const STAMP_STYLES_LS_PREFIX = 'fmologs_passport_stamp_styles_v1:'
+const STAMP_STYLE_TABLE_LS_PREFIX = 'fmologs_passport_style_table_v1:'
 const ROLL_LS_PREFIX = 'fmologs_passport_roll_v1:'
 const SPEAKING_META_LS_PREFIX = 'fmologs_passport_speaking_meta_v1:'
 const CLOUD_STYLE_TTL_MS = 24 * 60 * 60 * 1000
@@ -45,7 +47,12 @@ function buildHitCountMap(items: PassportStampItem[]): Map<string, number> {
     const key = String(item.c || '')
       .trim()
       .toUpperCase()
-    if (key) map.set(key, item.t)
+    if (!key) continue
+    map.set(key, item.t)
+    const bare = normalizePassportCallsign(key)
+    if (bare && bare !== key && !map.has(bare)) {
+      map.set(bare, item.t)
+    }
   }
   return map
 }
@@ -95,11 +102,31 @@ function writeCachedStampStylesToStorage(
   }
 }
 
+function readDeviceStyleTableSupportFromStorage(deviceId: string): boolean | null {
+  try {
+    const raw = localStorage.getItem(`${STAMP_STYLE_TABLE_LS_PREFIX}${deviceId}`)
+    if (raw === '1') return true
+    if (raw === '0') return false
+    return null
+  } catch {
+    return null
+  }
+}
+
+function writeDeviceHasStyleTableToStorage(deviceId: string, supported: boolean): void {
+  try {
+    localStorage.setItem(`${STAMP_STYLE_TABLE_LS_PREFIX}${deviceId}`, supported ? '1' : '0')
+  } catch {
+    /* ignore storage quota */
+  }
+}
+
 export const usePassportStampsStore = defineStore('passportStamps', () => {
   const settingsStore = useSettingsStore()
 
   const stampsByDevice = ref<Record<string, PassportStampItem[]>>({})
   const stampStylesByDevice = ref<Record<string, Record<string, PassportResolvedStampIcon>>>({})
+  const deviceHasStyleTable = ref<Record<string, boolean>>({})
   const stampImageUrlById = ref<Record<string, string>>({})
   const hitCountMapByDevice = ref<Map<string, Map<string, number>>>(new Map())
   const loadingByDevice = ref<Record<string, boolean>>({})
@@ -110,15 +137,58 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
   const cloudMissedInSession = new Set<string>()
   const stampImageRevById = new Map<string, string>()
   const deviceEpochById = new Map<string, number>()
+  const styleEpochByDevice = new Map<string, number>()
+  const inFlightLoadByDevice = new Map<string, Promise<PassportStampItem[]>>()
+  const pendingForceReloadByDevice = new Map<string, boolean>()
 
   function getDeviceEpoch(deviceId: string): number {
     return deviceEpochById.get(deviceId) ?? 0
+  }
+
+  function getStyleEpoch(deviceId: string): number {
+    return styleEpochByDevice.get(deviceId) ?? 0
+  }
+
+  function getDeviceStyleTableSupport(deviceId: string): boolean | null {
+    if (!deviceId) return null
+    if (deviceId in deviceHasStyleTable.value) {
+      return Boolean(deviceHasStyleTable.value[deviceId])
+    }
+    return readDeviceStyleTableSupportFromStorage(deviceId)
+  }
+
+  function hasDeviceStyleTable(deviceId: string): boolean {
+    return getDeviceStyleTableSupport(deviceId) === true
+  }
+
+  function shouldUseCloudStyleFallback(deviceId: string): boolean {
+    return getDeviceStyleTableSupport(deviceId) === false
+  }
+
+  function setDeviceHasStyleTable(deviceId: string, supported: boolean): void {
+    if (!deviceId) return
+    if (deviceHasStyleTable.value[deviceId] !== supported) {
+      deviceHasStyleTable.value = {
+        ...deviceHasStyleTable.value,
+        [deviceId]: supported
+      }
+    }
+    writeDeviceHasStyleTableToStorage(deviceId, supported)
   }
 
   function hydrateStampStylesFromCache(
     deviceId: string
   ): Record<string, PassportResolvedStampIcon> {
     if (!deviceId) return EMPTY_STYLE_MAP
+    if (!(deviceId in deviceHasStyleTable.value)) {
+      const cachedSupport = readDeviceStyleTableSupportFromStorage(deviceId)
+      if (cachedSupport !== null) {
+        deviceHasStyleTable.value = {
+          ...deviceHasStyleTable.value,
+          [deviceId]: cachedSupport
+        }
+      }
+    }
     const existing = stampStylesByDevice.value[deviceId]
     if (existing) return existing
     const cached = readCachedStampStylesFromStorage(deviceId)
@@ -176,6 +246,45 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     if (persist) {
       writeCachedStampStylesToStorage(deviceId, next)
     }
+  }
+
+  /**
+   * 用设备 GET /api/stamps（off=0）下发的全量 style 映射整份覆盖本地样式表。
+   * 设备数据为权威来源，避免继续逐台向云端反查章号。
+   * 若传入 preserveDeviceSinceMs，则保留请求期间通过实时 /api/qso 写入的新设备样式，避免竞态丢失。
+   */
+  function replaceDeviceStampStyles(
+    deviceId: string,
+    styles: PassportStampStyleItem[],
+    preserveDeviceSinceMs?: number
+  ): void {
+    if (!deviceId) return
+    const updatedAt = Date.now()
+    const next: Record<string, PassportResolvedStampIcon> = {}
+    for (const item of styles) {
+      const call = normalizePassportCallsign(item.c)
+      const id = normalizeStampId(item.id)
+      if (!call || !id) continue
+      next[call] = { id, source: 'device', updatedAt }
+    }
+    if (typeof preserveDeviceSinceMs === 'number') {
+      const current = stampStylesByDevice.value[deviceId]
+      if (current) {
+        for (const [call, entry] of Object.entries(current)) {
+          if (entry.source !== 'device' || entry.updatedAt < preserveDeviceSinceMs) continue
+          const normalizedCall = normalizePassportCallsign(call)
+          if (!normalizedCall || normalizedCall in next) continue
+          next[normalizedCall] = entry
+        }
+      }
+    }
+    stampStylesByDevice.value = {
+      ...stampStylesByDevice.value,
+      [deviceId]: next
+    }
+    styleEpochByDevice.set(deviceId, getStyleEpoch(deviceId) + 1)
+    setDeviceHasStyleTable(deviceId, true)
+    writeCachedStampStylesToStorage(deviceId, next)
   }
 
   function getStampStyleMap(deviceId: string): Record<string, PassportResolvedStampIcon> {
@@ -282,7 +391,14 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     deviceId: string,
     callsigns: string[]
   ): Promise<void> {
-    if (!deviceId || callsigns.length === 0) return
+    if (
+      !deviceId ||
+      callsigns.length === 0 ||
+      hasDeviceStyleTable(deviceId) ||
+      loadingByDevice.value[deviceId]
+    ) {
+      return
+    }
     const existing = hydrateStampStylesFromCache(deviceId)
     const now = Date.now()
 
@@ -306,6 +422,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     if (pending.length === 0) return
 
     const epoch = getDeviceEpoch(deviceId)
+    const styleEpoch = getStyleEpoch(deviceId)
     let cursor = 0
     const workerCount = Math.min(CLOUD_STYLE_CONCURRENCY, pending.length)
     const workers = Array.from({ length: workerCount }, async () => {
@@ -314,7 +431,13 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
         const key = `${deviceId}:${call}`
         try {
           const resolved = await fetchCloudEntitleStamp(call)
-          if (getDeviceEpoch(deviceId) !== epoch) continue
+          if (
+            getDeviceEpoch(deviceId) !== epoch ||
+            getStyleEpoch(deviceId) !== styleEpoch ||
+            hasDeviceStyleTable(deviceId)
+          ) {
+            continue
+          }
           if (resolved?.id) {
             mergeDeviceStampStyles(
               deviceId,
@@ -396,17 +519,53 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     const dev = settingsStore.addressList.find(
       (a) => a.id === deviceId && a.sourceType === 'passport'
     )
-    if (!dev) return EMPTY_STAMPS
+    if (!dev) {
+      pendingForceReloadByDevice.delete(deviceId)
+      if (loadingByDevice.value[deviceId] && !inFlightLoadByDevice.has(deviceId)) {
+        loadingByDevice.value = { ...loadingByDevice.value, [deviceId]: false }
+      }
+      return EMPTY_STAMPS
+    }
 
     const cached = hydrateFromCache(deviceId)
     if (!force && refreshedInSession.has(deviceId) && cached) {
       return cached
     }
-    if (loadingByDevice.value[deviceId]) {
-      return stampsByDevice.value[deviceId] || EMPTY_STAMPS
-    }
 
     const epoch = getDeviceEpoch(deviceId)
+    const existingInFlight = inFlightLoadByDevice.get(deviceId)
+    if (existingInFlight) {
+      if (!force) {
+        return silent
+          ? existingInFlight.catch(() => stampsByDevice.value[deviceId] || EMPTY_STAMPS)
+          : existingInFlight
+      }
+      const prevSilent = pendingForceReloadByDevice.get(deviceId)
+      pendingForceReloadByDevice.set(
+        deviceId,
+        prevSilent === undefined ? silent : prevSilent && silent
+      )
+      await existingInFlight.catch(() => undefined)
+      if (getDeviceEpoch(deviceId) !== epoch) {
+        return stampsByDevice.value[deviceId] || EMPTY_STAMPS
+      }
+      if (!pendingForceReloadByDevice.has(deviceId)) {
+        const nextInFlight = inFlightLoadByDevice.get(deviceId)
+        if (nextInFlight) {
+          return silent
+            ? nextInFlight.catch(() => stampsByDevice.value[deviceId] || EMPTY_STAMPS)
+            : nextInFlight
+        }
+        return stampsByDevice.value[deviceId] || EMPTY_STAMPS
+      }
+      const queuedSilent = pendingForceReloadByDevice.get(deviceId) ?? silent
+      pendingForceReloadByDevice.delete(deviceId)
+      const nextPromise = loadStamps(deviceId, { force: true, silent: queuedSilent })
+      return silent
+        ? nextPromise.catch(() => stampsByDevice.value[deviceId] || EMPTY_STAMPS)
+        : nextPromise
+    }
+
     loadingByDevice.value = { ...loadingByDevice.value, [deviceId]: true }
     if (!silent) {
       progressByDevice.value = {
@@ -415,47 +574,69 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
       }
     }
 
-    try {
-      const client = getPooledFmoClient(
-        dev.host,
-        dev.protocol || 'http',
-        'passport'
-      ) as PassportSourceClient
-      const res = await client.getAllStamps({
-        onProgress: silent
-          ? undefined
-          : (current, total) => {
-              if (getDeviceEpoch(deviceId) !== epoch) return
-              progressByDevice.value = {
-                ...progressByDevice.value,
-                [deviceId]: { current, total }
+    const fetchStartedAt = Date.now()
+    const taskPromise = (async (): Promise<PassportStampItem[]> => {
+      try {
+        const client = getPooledFmoClient(
+          dev.host,
+          dev.protocol || 'http',
+          'passport'
+        ) as PassportSourceClient
+        const res = await client.getAllStamps({
+          onProgress: silent
+            ? undefined
+            : (current, total) => {
+                if (getDeviceEpoch(deviceId) !== epoch) return
+                progressByDevice.value = {
+                  ...progressByDevice.value,
+                  [deviceId]: { current, total }
+                }
               }
-            }
-      })
-      if (getDeviceEpoch(deviceId) !== epoch) {
+        })
+        if (getDeviceEpoch(deviceId) !== epoch) {
+          return stampsByDevice.value[deviceId] || EMPTY_STAMPS
+        }
+        refreshedInSession.add(deviceId)
+        setDeviceStamps(deviceId, res.items, true)
+        if (res.styles !== undefined) {
+          replaceDeviceStampStyles(deviceId, res.styles, fetchStartedAt)
+        } else {
+          setDeviceHasStyleTable(deviceId, false)
+        }
+        return res.items
+      } catch (err) {
+        if (getDeviceEpoch(deviceId) !== epoch) {
+          return stampsByDevice.value[deviceId] || EMPTY_STAMPS
+        }
+        if (!silent) {
+          throw err
+        }
         return stampsByDevice.value[deviceId] || EMPTY_STAMPS
       }
-      refreshedInSession.add(deviceId)
-      setDeviceStamps(deviceId, res.items, true)
-      return res.items
-    } catch (err) {
-      if (getDeviceEpoch(deviceId) !== epoch) {
-        return stampsByDevice.value[deviceId] || EMPTY_STAMPS
+    })().finally(() => {
+      if (inFlightLoadByDevice.get(deviceId) === taskPromise) {
+        inFlightLoadByDevice.delete(deviceId)
       }
-      if (!silent) {
-        throw err
+      if (
+        !pendingForceReloadByDevice.has(deviceId) &&
+        (getDeviceEpoch(deviceId) === epoch || !inFlightLoadByDevice.has(deviceId))
+      ) {
+        if (loadingByDevice.value[deviceId]) {
+          loadingByDevice.value = { ...loadingByDevice.value, [deviceId]: false }
+        }
       }
-      return stampsByDevice.value[deviceId] || EMPTY_STAMPS
-    } finally {
-      if (getDeviceEpoch(deviceId) === epoch || loadingByDevice.value[deviceId]) {
-        loadingByDevice.value = { ...loadingByDevice.value, [deviceId]: false }
-      }
-    }
+    })
+
+    inFlightLoadByDevice.set(deviceId, taskPromise)
+    return taskPromise
   }
 
   function invalidateDeviceCache(deviceId: string, clearStorage = true): void {
     if (!deviceId) return
     deviceEpochById.set(deviceId, getDeviceEpoch(deviceId) + 1)
+    styleEpochByDevice.set(deviceId, getStyleEpoch(deviceId) + 1)
+    inFlightLoadByDevice.delete(deviceId)
+    pendingForceReloadByDevice.delete(deviceId)
     refreshedInSession.delete(deviceId)
     const prefix = `${deviceId}:`
     for (const key of Array.from(cloudInFlightKeys)) {
@@ -475,6 +656,11 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
       delete next[deviceId]
       stampStylesByDevice.value = next
     }
+    if (deviceId in deviceHasStyleTable.value) {
+      const next = { ...deviceHasStyleTable.value }
+      delete next[deviceId]
+      deviceHasStyleTable.value = next
+    }
     if (deviceId in progressByDevice.value) {
       const next = { ...progressByDevice.value }
       delete next[deviceId]
@@ -493,6 +679,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
       try {
         localStorage.removeItem(`${STAMPS_LS_PREFIX}${deviceId}`)
         localStorage.removeItem(`${STAMP_STYLES_LS_PREFIX}${deviceId}`)
+        localStorage.removeItem(`${STAMP_STYLE_TABLE_LS_PREFIX}${deviceId}`)
         localStorage.removeItem(`${ROLL_LS_PREFIX}${deviceId}`)
         localStorage.removeItem(`${SPEAKING_META_LS_PREFIX}${deviceId}`)
       } catch {
@@ -505,6 +692,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     const ids = new Set<string>([
       ...Object.keys(stampsByDevice.value),
       ...Object.keys(stampStylesByDevice.value),
+      ...Object.keys(deviceHasStyleTable.value),
       ...Object.keys(progressByDevice.value),
       ...Object.keys(loadingByDevice.value),
       ...Array.from(hitCountMapByDevice.value.keys()),
@@ -518,6 +706,7 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
         const prefixes = [
           STAMPS_LS_PREFIX,
           STAMP_STYLES_LS_PREFIX,
+          STAMP_STYLE_TABLE_LS_PREFIX,
           ROLL_LS_PREFIX,
           SPEAKING_META_LS_PREFIX
         ]
@@ -545,6 +734,8 @@ export const usePassportStampsStore = defineStore('passportStamps', () => {
     getStamps,
     getStampStyleMap,
     getStampStyle,
+    hasDeviceStyleTable,
+    shouldUseCloudStyleFallback,
     getCachedStampImageUrl,
     ensureStampImagesCached,
     recordStampStyle,

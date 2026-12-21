@@ -13,7 +13,6 @@ export * from './normalizer'
 export * from './client/PassportHttpClient'
 export * from './client/PassportSourceClient'
 export * from './capabilities/stationControl'
-export * from './capabilities/muteControl'
 
 export interface PassportPluginOptions {
   clientOptions?: PassportClientOptions

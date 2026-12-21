@@ -1,16 +1,8 @@
-import {
-  PASSPORT_BASELINE_SINCE,
-  PASSPORT_MAX_STAMPS_LIMIT,
-  isValidPassportCallsign,
-  normalizePassportCallsign
-} from '../normalizer'
+import { PASSPORT_BASELINE_SINCE, PASSPORT_MAX_STAMPS_LIMIT } from '../normalizer'
 import type {
-  PassportDumpStyleResponse,
+  PassportAllStampsResult,
   PassportEndpoints,
   PassportInfoResponse,
-  PassportMuteListResponse,
-  PassportMuteMutationResponse,
-  PassportMuteOp,
   PassportQsoResponse,
   PassportRollResponse,
   PassportStampItem,
@@ -43,7 +35,7 @@ function delay(ms: number): Promise<void> {
 /**
  * FMO Passport HTTP 客户端。
  *
- * 设备端在点名模式下仅预留 1 个并发 socket，因此所有请求均通过内部串行队列依次发送，
+ * 设备端在 API 模式下仅预留 1 个并发 socket，因此所有请求均通过内部串行队列依次发送，
  * 避免轮询与控制/同步请求并发抢占连接。
  */
 export class PassportHttpClient {
@@ -71,6 +63,25 @@ export class PassportHttpClient {
     return run
   }
 
+  private async parseJsonResponse<T>(res: Response, url: string): Promise<T> {
+    if (typeof res.text === 'function') {
+      const text = await res.text()
+      try {
+        return JSON.parse(text) as T
+      } catch (err) {
+        if (/^\s*<!doctype|^\s*<html/i.test(text)) {
+          throw new Error(
+            `Passport returned HTML instead of JSON — device may not be in API mode (${url})`
+          )
+        }
+        throw new Error(
+          `Passport invalid JSON response (${url}): ${err instanceof Error ? err.message : String(err)}`
+        )
+      }
+    }
+    return (await res.json()) as T
+  }
+
   private async requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
     return this.enqueue(async () => {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -86,7 +97,7 @@ export class PassportHttpClient {
           if (!res.ok) {
             throw new Error(`Passport HTTP ${res.status} (${url})`)
           }
-          return (await res.json()) as T
+          return await this.parseJsonResponse<T>(res, url)
         }
 
         // Chrome 51 等旧 WebView 缺少 AbortController，使用 Promise.race 兜底超时防止串行队列永久死锁
@@ -104,7 +115,7 @@ export class PassportHttpClient {
             if (!res.ok) {
               throw new Error(`Passport HTTP ${res.status} (${url})`)
             }
-            return (await res.json()) as T
+            return await this.parseJsonResponse<T>(res, url)
           })(),
           timeoutPromise
         ])
@@ -118,9 +129,11 @@ export class PassportHttpClient {
     const data = await this.requestJson<PassportInfoResponse>(this.endpoints.infoUrl, {
       method: 'GET'
     })
+    const rawUid = Number(data?.uid)
     return {
       call: String(data?.call || ''),
       grid: String(data?.grid || ''),
+      uid: Number.isFinite(rawUid) && rawUid > 0 ? Math.floor(rawUid) : 0,
       relay: String(data?.relay || ''),
       online: Number(data?.online || 0),
       peak: Number(data?.peak || 0),
@@ -158,42 +171,6 @@ export class PassportHttpClient {
     return this.getQso(PASSPORT_BASELINE_SINCE)
   }
 
-  async getMuteList(): Promise<PassportMuteListResponse> {
-    const data = await this.requestJson<PassportMuteListResponse>(this.endpoints.muteUrl, {
-      method: 'GET'
-    })
-    const items = Array.isArray(data?.items)
-      ? data.items
-          .map((item) => ({ call: normalizePassportCallsign(item?.call || '') }))
-          .filter((item) => item.call.length > 0)
-      : []
-    return { items }
-  }
-
-  async setMute(callsign: string, op: PassportMuteOp): Promise<PassportMuteMutationResponse> {
-    const bare = normalizePassportCallsign(callsign)
-    if (!isValidPassportCallsign(bare)) {
-      throw new Error(`Invalid Passport callsign: "${callsign}"`)
-    }
-    const res = await this.requestJson<PassportMuteMutationResponse>(this.endpoints.muteUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ op, call: bare })
-    })
-    if (!res || !res.ok) {
-      throw new Error(res?.error || `Passport mute ${op} failed for ${bare}`)
-    }
-    return res
-  }
-
-  async addMute(callsign: string): Promise<PassportMuteMutationResponse> {
-    return this.setMute(callsign, 'add')
-  }
-
-  async removeMute(callsign: string): Promise<PassportMuteMutationResponse> {
-    return this.setMute(callsign, 'del')
-  }
-
   async getStampsPage(off = 0, lim = PASSPORT_MAX_STAMPS_LIMIT): Promise<PassportStampsResponse> {
     const safeOff = Number.isFinite(off) && off >= 0 ? Math.floor(off) : 0
     const safeLim = Math.max(
@@ -205,16 +182,26 @@ export class PassportHttpClient {
     )
     const url = `${this.endpoints.stampsUrl}?off=${safeOff}&lim=${safeLim}`
     const data = await this.requestJson<PassportStampsResponse>(url, { method: 'GET' })
-    return {
+    const res: PassportStampsResponse = {
       total: Number(data?.total ?? 0),
       page: Array.isArray(data?.page) ? data.page : []
     }
+    if (Array.isArray(data?.style)) {
+      res.style = data.style
+        .map((item) => ({
+          c: String(item?.c || '')
+            .trim()
+            .toUpperCase(),
+          id: String(item?.id || '')
+            .trim()
+            .toUpperCase()
+        }))
+        .filter((item) => item.c.length > 0 && item.id.length > 0)
+    }
+    return res
   }
 
-  async getAllStamps(options: PassportGetAllStampsOptions = {}): Promise<{
-    total: number
-    items: PassportStampItem[]
-  }> {
+  async getAllStamps(options: PassportGetAllStampsOptions = {}): Promise<PassportAllStampsResult> {
     const pageSize = Math.max(
       1,
       Math.min(PASSPORT_MAX_STAMPS_LIMIT, options.pageSize ?? PASSPORT_MAX_STAMPS_LIMIT)
@@ -224,10 +211,14 @@ export class PassportHttpClient {
     const seen = new Set<string>()
     let off = 0
     let total = 0
+    let styles: PassportStampStyleItem[] | undefined
 
     for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
       let res = await this.getStampsPage(off, pageSize)
       total = res.total
+      if (off === 0 && res.style !== undefined) {
+        styles = res.style
+      }
 
       // 设备端说明：total > 0 但 page 为空时表示数据尚未就绪，稍后重试
       let retries = 0
@@ -243,6 +234,9 @@ export class PassportHttpClient {
         }
         res = await this.getStampsPage(off, pageSize)
         total = res.total
+        if (off === 0 && res.style !== undefined) {
+          styles = res.style
+        }
       }
 
       if (res.page.length === 0) break
@@ -266,29 +260,7 @@ export class PassportHttpClient {
       }
     }
 
-    return { total, items }
-  }
-
-  /**
-   * 获取设备后台保存的「呼号 -> 印章样式 ID」列表（`GET /api/dump?what=style`）。
-   * 仅在设备处于后台网页设置模式或固件支持该路由时可用。
-   */
-  async getStampStyles(): Promise<PassportStampStyleItem[]> {
-    const url = `${this.endpoints.dumpUrl}?what=style`
-    const data = await this.requestJson<PassportDumpStyleResponse>(url, { method: 'GET' })
-    if (!data?.ok || !Array.isArray(data.style)) {
-      throw new Error(data?.err || `Passport dump style failed (${url})`)
-    }
-    return data.style
-      .map((item) => ({
-        c: String(item?.c || '')
-          .trim()
-          .toUpperCase(),
-        id: String(item?.id || '')
-          .trim()
-          .toUpperCase()
-      }))
-      .filter((item) => item.c.length > 0 && item.id.length > 0)
+    return styles === undefined ? { total, items } : { total, items, styles }
   }
 
   async switchRelay(idx: number): Promise<PassportSwitchRelayResponse> {

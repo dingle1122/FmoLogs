@@ -9,7 +9,6 @@ import {
   type SyncPullContext,
   type SyncPullResult
 } from '@fmologs/qso-core'
-import { PassportMuteControl } from '../capabilities/muteControl'
 import { PassportStationControl } from '../capabilities/stationControl'
 import {
   buildPassportEndpoints,
@@ -19,14 +18,13 @@ import {
   normalizePassportStampRecord
 } from '../normalizer'
 import type {
+  PassportAllStampsResult,
   PassportEndpoints,
   PassportInfoResponse,
   PassportQsoEvent,
   PassportRollEvent,
   PassportRollProfile,
-  PassportSourceConfigData,
-  PassportStampItem,
-  PassportStampStyleItem
+  PassportSourceConfigData
 } from '../types'
 import {
   PassportHttpClient,
@@ -88,7 +86,6 @@ export class PassportSourceClient implements ISourceClient {
   readonly endpoints: PassportEndpoints
   readonly http: PassportHttpClient
   readonly stationControl: PassportStationControl
-  readonly muteControl: PassportMuteControl
 
   private readonly rollPollIntervalMs: number
   private readonly rollPollMaxIntervalMs: number
@@ -165,7 +162,6 @@ export class PassportSourceClient implements ISourceClient {
         this.applyInfo(info)
       }
     })
-    this.muteControl = new PassportMuteControl(this.http)
 
     this.state = {
       sourceId: this.sourceId,
@@ -405,8 +401,19 @@ export class PassportSourceClient implements ISourceClient {
       this.noteClockOffset(baseline.now, t0, t1)
     }
 
-    // 读取当前缓冲内已有的盖章事件（老固件无 /api/qso 时静默降级）
-    await this.pollQsoOnce(gen)
+    // 对齐盖章事件基线，避免每次连接/重连重放历史环形缓冲；老固件返回 404 时静默降级
+    try {
+      const qsoBaseline = await this.http.baselineQso()
+      if (isStale()) return false
+      this.qsoSince = qsoBaseline.seq
+      this.qsoLastDevNow = Number.isFinite(qsoBaseline.now) ? qsoBaseline.now : null
+    } catch (err) {
+      if (isStale()) return false
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.includes('HTTP 404')) {
+        this.qsoSupported = false
+      }
+    }
     if (isStale()) return false
     return true
   }
@@ -572,14 +579,8 @@ export class PassportSourceClient implements ISourceClient {
     this.applyInfo(info)
   }
 
-  async getAllStamps(
-    options: PassportGetAllStampsOptions = {}
-  ): Promise<{ total: number; items: PassportStampItem[] }> {
+  async getAllStamps(options: PassportGetAllStampsOptions = {}): Promise<PassportAllStampsResult> {
     return this.http.getAllStamps(options)
-  }
-
-  async getStampStyles(): Promise<PassportStampStyleItem[]> {
-    return this.http.getStampStyles()
   }
 
   async pullQsoLogs(ctx: SyncPullContext): Promise<SyncPullResult> {

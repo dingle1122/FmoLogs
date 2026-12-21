@@ -281,7 +281,7 @@ export const useSettingsStore = defineStore('settings', () => {
       const info = await probePassportInfo(host, proto)
       return {
         callsign: normalizeCallsign(info.call),
-        uid: null,
+        uid: info.uid || null,
         wlanIP: '',
         grid: info.grid || ''
       }
@@ -1069,6 +1069,36 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  async function syncPassportDeviceUserInfo(
+    id: string,
+    info: { call?: string; uid?: number; grid?: string }
+  ): Promise<void> {
+    const address = fmoAddressStorage.value.addresses.find(
+      (a) => a.id === id && a.sourceType === 'passport'
+    )
+    if (!address) return
+    const nextCallsign = info.call ? normalizeCallsign(info.call) : address.userInfo?.callsign || ''
+    const nextUid =
+      typeof info.uid === 'number' && info.uid > 0
+        ? Math.floor(info.uid)
+        : (address.userInfo?.uid ?? null)
+    const nextGrid = info.grid ? info.grid.trim() : address.userInfo?.grid || ''
+    if (
+      nextCallsign === (address.userInfo?.callsign || '') &&
+      nextUid === (address.userInfo?.uid ?? null) &&
+      nextGrid === (address.userInfo?.grid || '')
+    ) {
+      return
+    }
+    address.userInfo = {
+      ...(address.userInfo || { uid: null, wlanIP: '' }),
+      callsign: nextCallsign,
+      uid: nextUid,
+      grid: nextGrid
+    }
+    await saveFmoSourceList(fmoAddressStorage.value)
+  }
+
   async function updateAddressCallsign(id: string, callsign: string): Promise<boolean> {
     const address = fmoAddressStorage.value.addresses.find((item) => item.id === id)
     if (!address) return false
@@ -1197,6 +1227,7 @@ export const useSettingsStore = defineStore('settings', () => {
     selectFmoAddress,
     clearAllAddresses,
     refreshUserInfo,
+    syncPassportDeviceUserInfo,
     updateAddressCallsign,
     validateConnection,
     toggleAddressSelection,

@@ -794,17 +794,29 @@ function isStationSwitchSuccess(result) {
   return result?.result === 0 || result?.ok === true
 }
 
+let stationSwitchRefreshTimer = null
+
+function clearStationSwitchRefreshTimer() {
+  if (stationSwitchRefreshTimer) {
+    clearTimeout(stationSwitchRefreshTimer)
+    stationSwitchRefreshTimer = null
+  }
+}
+
 async function refreshStationAfterSwitch(result) {
   const primaryId = speakingStatus.primaryAddressId.value
   if (!primaryId) return
-  await speakingStatus.getServerInfo(primaryId, true)
+  clearStationSwitchRefreshTimer()
   if (result?.async) {
-    setTimeout(() => {
+    stationSwitchRefreshTimer = setTimeout(() => {
+      stationSwitchRefreshTimer = null
       if (speakingStatus.primaryAddressId.value === primaryId) {
-        void speakingStatus.getServerInfo(primaryId, true)
+        void speakingStatus.getServerInfo(primaryId, true, true)
       }
-    }, 1800)
+    }, 1500)
+    return
   }
+  await speakingStatus.getServerInfo(primaryId, true)
 }
 
 async function handleStationPrev() {
@@ -960,7 +972,7 @@ async function fetchAllStations() {
   try {
     let mergedList
     if (requestSourceType === 'passport') {
-      // Passport 暂不映射收藏标记，单次拉取即可
+      // Passport 目前不支持收藏，单次拉取即可
       const list = await client.getAllStations()
       mergedList = list.map((station) => ({
         ...station,
@@ -2055,6 +2067,7 @@ const _unregSpeakingHistory = registerModal(
 onUnmounted(() => {
   _unsubPassportQsoStamps()
   clearPassportStampRefreshTimers()
+  clearStationSwitchRefreshTimer()
   clearStationImportCloseSchedule()
   _unregCallsignRecords()
   _unregStationList()

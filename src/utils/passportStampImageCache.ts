@@ -1,8 +1,18 @@
+import { Capacitor } from '@capacitor/core'
+import { getBridge } from '@/bridge'
+import { isAndroidNativeRuntimeAvailable } from '@/platform/runtime'
 import {
   getPassportStampImageUrl,
   isBuiltinPassportStampId,
   normalizeStampId
 } from './passportStampIcons'
+
+function isNativeBinaryFetchAvailable(): boolean {
+  return (
+    Capacitor.isNativePlatform() &&
+    (Capacitor.getPlatform() !== 'android' || isAndroidNativeRuntimeAvailable())
+  )
+}
 
 const STAMP_IMAGE_DB_NAME = 'fmologs-passport-stamp-images'
 const STAMP_IMAGE_DB_VERSION = 1
@@ -200,46 +210,67 @@ export async function loadCachedStampImageUrl(
     }
 
     // 步骤 B：网络拉取并写入 IndexedDB
-    if (typeof fetch !== 'function') return null
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
     let timer: ReturnType<typeof setTimeout> | null = null
     try {
-      let res: Response
-      if (controller) {
-        timer = setTimeout(() => controller.abort(), STAMP_IMAGE_FETCH_TIMEOUT_MS)
-        res = await fetch(remoteUrl, {
-          method: 'GET',
-          signal: controller.signal
-        })
-      } else {
+      let blob: Blob
+      if (isNativeBinaryFetchAvailable()) {
         const timeoutPromise = new Promise<never>((_resolve, reject) => {
           timer = setTimeout(() => {
             reject(new Error('Stamp image fetch timeout'))
           }, STAMP_IMAGE_FETCH_TIMEOUT_MS)
         })
-        res = await Promise.race([
-          fetch(remoteUrl, {
-            method: 'GET'
-          }),
+        const { data, headers } = await Promise.race([
+          getBridge().engine.hooks.downloadBinary(remoteUrl),
           timeoutPromise
         ])
-      }
-      if (res.status === 404) {
-        failedStampIds.add(cleanId)
-        failedStampRevMap.set(cleanId, targetRev)
-        return null
-      }
-      if (!res.ok) {
-        return null
-      }
+        if (!data || data.byteLength <= 0) {
+          return null
+        }
+        const mime = String(headers?.['content-type'] || 'image/png').toLowerCase()
+        if (mime.includes('json') || mime.includes('html')) {
+          return null
+        }
+        blob = new Blob([new Uint8Array(data)], { type: headers?.['content-type'] || 'image/png' })
+      } else {
+        if (typeof fetch !== 'function') return null
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+        let res: Response
+        if (controller) {
+          timer = setTimeout(() => controller.abort(), STAMP_IMAGE_FETCH_TIMEOUT_MS)
+          res = await fetch(remoteUrl, {
+            method: 'GET',
+            signal: controller.signal
+          })
+        } else {
+          const timeoutPromise = new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(() => {
+              reject(new Error('Stamp image fetch timeout'))
+            }, STAMP_IMAGE_FETCH_TIMEOUT_MS)
+          })
+          res = await Promise.race([
+            fetch(remoteUrl, {
+              method: 'GET'
+            }),
+            timeoutPromise
+          ])
+        }
+        if (res.status === 404) {
+          failedStampIds.add(cleanId)
+          failedStampRevMap.set(cleanId, targetRev)
+          return null
+        }
+        if (!res.ok) {
+          return null
+        }
 
-      const blob = await res.blob()
-      if (!blob || typeof blob.size !== 'number' || blob.size <= 0) {
-        return null
-      }
-      const mime = String(blob.type || '').toLowerCase()
-      if (mime.includes('json') || mime.includes('html')) {
-        return null
+        blob = await res.blob()
+        if (!blob || typeof blob.size !== 'number' || blob.size <= 0) {
+          return null
+        }
+        const mime = String(blob.type || '').toLowerCase()
+        if (mime.includes('json') || mime.includes('html')) {
+          return null
+        }
       }
 
       failedStampIds.delete(cleanId)
@@ -255,7 +286,12 @@ export async function loadCachedStampImageUrl(
       const localUrl = createLocalObjectUrl(blob) ?? remoteUrl
       setMemoryEntry(cleanId, localUrl, targetRev)
       return localUrl
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.includes('HTTP 404')) {
+        failedStampIds.add(cleanId)
+        failedStampRevMap.set(cleanId, targetRev)
+      }
       return null
     } finally {
       if (timer) clearTimeout(timer)

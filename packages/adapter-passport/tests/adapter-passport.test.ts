@@ -44,6 +44,7 @@ function makeHooks(httpFetch: typeof fetch): EngineHostHooks {
 const SAMPLE_INFO: PassportInfoResponse = {
   call: 'BH5HSJ',
   grid: 'PM00bd',
+  uid: 1845,
   relay: '甘肃御花园',
   online: 41,
   peak: 450,
@@ -65,9 +66,11 @@ describe('@fmologs/adapter-passport normalizer', () => {
     expect(ep.infoUrl).toBe('http://192.168.2.38/api/info')
     expect(ep.rollUrl).toBe('http://192.168.2.38/api/roll')
     expect(ep.qsoUrl).toBe('http://192.168.2.38/api/qso')
-    expect(ep.muteUrl).toBe('http://192.168.2.38/api/mute')
     expect(ep.stampsUrl).toBe('http://192.168.2.38/api/stamps')
     expect(ep.relayUrl).toBe('http://192.168.2.38/api/relay')
+    expect(Object.keys(ep).sort()).toEqual(
+      ['httpBaseUrl', 'infoUrl', 'qsoUrl', 'relayUrl', 'rollUrl', 'stampsUrl'].sort()
+    )
   })
 
   it('归一化并校验呼号规则', () => {
@@ -126,6 +129,94 @@ describe('PassportHttpClient', () => {
     expect(mockFetch).toHaveBeenCalledTimes(3)
   })
 
+  it('解析 /api/info 的 uid 与 /api/stamps 首页 style 全量映射', async () => {
+    const mockFetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/info')) {
+        return makeJsonResponse({ ...SAMPLE_INFO, uid: 1845 })
+      }
+      if (url.includes('/api/stamps?off=0')) {
+        return makeJsonResponse({
+          total: 2,
+          page: [{ c: 'BG5JAH', t: 2, f: 1795449600, l: 1795526760 }],
+          style: [
+            { c: ' bg5jah ', id: ' p001 ' },
+            { c: 'BG3HIT', id: 'G008' }
+          ]
+        })
+      }
+      if (url.includes('/api/stamps?off=1')) {
+        return makeJsonResponse({
+          total: 2,
+          page: [{ c: 'BG3HIT', t: 1, f: 1795449600, l: 1795526940 }]
+        })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as unknown as typeof fetch
+
+    const client = new PassportHttpClient(buildPassportEndpoints('192.168.2.38'), mockFetch)
+    await expect(client.getInfo()).resolves.toMatchObject({ uid: 1845, call: 'BH5HSJ' })
+
+    const res = await client.getAllStamps({ pageSize: 1 })
+    expect(res.total).toBe(2)
+    expect(res.items.map((i) => i.c)).toEqual(['BG5JAH', 'BG3HIT'])
+    expect(res.styles).toEqual([
+      { c: 'BG5JAH', id: 'P001' },
+      { c: 'BG3HIT', id: 'G008' }
+    ])
+  })
+
+  it('getInfo 对异常 uid 归一化为 0，且 getAllStamps 首页重试后仍捕获 style', async () => {
+    let infoIdx = 0
+    const uidInputs: unknown[] = [undefined, 'not-a-number', -5]
+    let stampsCalls = 0
+    const mockFetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/info')) {
+        const uid = uidInputs[infoIdx++]
+        return makeJsonResponse({ ...SAMPLE_INFO, uid })
+      }
+      if (url.includes('/api/stamps?off=0')) {
+        stampsCalls++
+        if (stampsCalls === 1) {
+          return makeJsonResponse({ total: 2, page: [] })
+        }
+        return makeJsonResponse({
+          total: 2,
+          page: [{ c: 'BG5JAH', t: 2, f: 1795449600, l: 1795526760 }],
+          style: [{ c: 'BG5JAH', id: 'P001' }]
+        })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as unknown as typeof fetch
+
+    const client = new PassportHttpClient(buildPassportEndpoints('192.168.2.38'), mockFetch, {
+      emptyPageRetryDelayMs: 0,
+      emptyPageMaxRetries: 2
+    })
+    await expect(client.getInfo()).resolves.toMatchObject({ uid: 0 })
+    await expect(client.getInfo()).resolves.toMatchObject({ uid: 0 })
+    await expect(client.getInfo()).resolves.toMatchObject({ uid: 0 })
+
+    const res = await client.getAllStamps({ pageSize: 2 })
+    expect(stampsCalls).toBe(2)
+    expect(res.total).toBe(2)
+    expect(res.items.map((i) => i.c)).toEqual(['BG5JAH'])
+    expect(res.styles).toEqual([{ c: 'BG5JAH', id: 'P001' }])
+  })
+
+  it('响应体为 HTML 时抛出明确的 API 模式错误提示', async () => {
+    const mockFetch = vi.fn(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          text: async () => '<!DOCTYPE html><html><body>FMO Passport 设置</body></html>'
+        }) as unknown as Response
+    ) as unknown as typeof fetch
+
+    const client = new PassportHttpClient(buildPassportEndpoints('192.168.2.38'), mockFetch)
+    await expect(client.getInfo()).rejects.toThrow(/HTML.*API mode/i)
+  })
+
   it('stamps 分页与 total > 0 但 page 为空时自动重试', async () => {
     let calls = 0
     const mockFetch = vi.fn(async (url: string) => {
@@ -166,21 +257,6 @@ describe('PassportHttpClient', () => {
       [2, 3],
       [3, 3]
     ])
-  })
-
-  it('mute 增删发送归一化呼号并拒绝非法呼号', async () => {
-    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') {
-        expect(JSON.parse(String(init.body))).toEqual({ op: 'add', call: 'BG1ABC' })
-        return makeJsonResponse({ ok: true })
-      }
-      return makeJsonResponse({ items: [{ call: 'P-BG1ABC-7' }] })
-    }) as unknown as typeof fetch
-
-    const client = new PassportHttpClient(buildPassportEndpoints('192.168.2.38'), mockFetch)
-    await expect(client.addMute('bad')).rejects.toThrow(/Invalid Passport callsign/)
-    await expect(client.addMute('p-bg1abc-7')).resolves.toEqual({ ok: true })
-    await expect(client.getMuteList()).resolves.toEqual({ items: [{ call: 'BG1ABC' }] })
   })
 })
 
@@ -271,7 +347,7 @@ describe('PassportSourceClient & Capabilities', () => {
     await client.dispose()
   })
 
-  it('stationControl 支持筛选收藏、拒绝不可连中继与上下切换', async () => {
+  it('stationControl 不映射收藏列表、拒绝不可连中继与上下切换', async () => {
     const switched: number[] = []
     const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
       if (url.includes('/api/info')) return makeJsonResponse(SAMPLE_INFO)
@@ -544,6 +620,57 @@ describe('PassportSourceClient & Capabilities', () => {
     await client.pollQsoOnce()
 
     expect(qsoCalls).toBe(1)
+    await client.dispose()
+  })
+
+  it('connect 对 /api/qso 执行基线对齐，不重放历史缓冲，仅推送后续新盖章事件', async () => {
+    const qsoUrls: string[] = []
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/api/info')) return makeJsonResponse(SAMPLE_INFO)
+      if (url.includes('/api/roll?since=999999999')) {
+        return makeJsonResponse({ now: 10000, seq: 10, evt: [] })
+      }
+      if (url.includes('/api/roll')) {
+        return makeJsonResponse({ now: 11000, seq: 10, evt: [] })
+      }
+      if (url.includes('/api/qso')) {
+        qsoUrls.push(url)
+        if (url.includes('since=999999999')) {
+          return makeJsonResponse({
+            now: 10000,
+            seq: 5,
+            evt: [{ s: 5, c: 'BG9OLD', t: 9000, st: 'P001', b: 'old' }]
+          })
+        }
+        return makeJsonResponse({
+          now: 11000,
+          seq: 6,
+          evt: [{ s: 6, c: 'BG1NEW', t: 10500, st: 'A002', b: '73' }]
+        })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as unknown as typeof fetch
+
+    const client = new PassportSourceClient(makeSource(), makeHooks(mockFetch), { autoPoll: false })
+    const events: SourceRealtimeEvent[] = []
+    client.onRealtimeEvent((ev) => events.push(ev))
+
+    await client.connect()
+    expect(qsoUrls[0]).toContain('/api/qso?since=999999999')
+    expect(events.filter((e) => e.kind === 'stamp')).toHaveLength(0)
+
+    await client.pollRollOnce()
+    expect(qsoUrls[1]).toContain('/api/qso?since=5')
+    expect(events.filter((e) => e.kind === 'stamp')).toEqual([
+      expect.objectContaining({
+        kind: 'stamp',
+        callsign: 'BG1NEW',
+        stampId: 'A002',
+        blessing: '73'
+      })
+    ])
+
     await client.dispose()
   })
 

@@ -100,6 +100,7 @@
 
 <script setup>
 import { ref, onUnmounted, computed, watch, reactive } from 'vue'
+import { normalizePassportCallsign } from '@fmologs/adapter-passport'
 import { t } from '@/i18n'
 import { formatTimeAgo, formatDurationMmSs } from '../constants'
 import { gridToAddress } from '@/platform/gridService'
@@ -230,7 +231,8 @@ function getContactCount(callsign, addressId) {
   const normalized = String(callsign).trim().toUpperCase()
   const targetId = addressId || props.activeAddressId
   if (isPassportAddress(targetId)) {
-    return props.passportContactCounts?.get(targetId)?.get(normalized) || 0
+    const map = props.passportContactCounts?.get(targetId)
+    return map?.get(normalized) || map?.get(normalizePassportCallsign(normalized)) || 0
   }
   return props.contactCounts.get(callsign) || props.contactCounts.get(normalized) || 0
 }

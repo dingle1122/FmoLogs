@@ -12,10 +12,8 @@ export interface PassportEndpoints {
   infoUrl: string
   rollUrl: string
   qsoUrl: string
-  muteUrl: string
   stampsUrl: string
   relayUrl: string
-  dumpUrl: string
 }
 
 export interface PassportRollEvent {
@@ -66,22 +64,6 @@ export interface PassportQsoResponse {
   evt: PassportQsoEvent[]
 }
 
-export interface PassportMuteItem {
-  call: string
-}
-
-export interface PassportMuteListResponse {
-  items: PassportMuteItem[]
-}
-
-export type PassportMuteOp = 'add' | 'del'
-
-export interface PassportMuteMutationResponse {
-  ok: boolean
-  error?: string
-  [key: string]: unknown
-}
-
 export interface PassportRelayRawItem {
   /** 中继名称 */
   n: string
@@ -89,9 +71,9 @@ export interface PassportRelayRawItem {
   c: string
   /** 在线人数 */
   on: number
-  /** 是否收藏（0/1） */
+  /** 标志位（0/1，固件未正式声明语义，不直接作为收藏） */
   fav: number
-  /** 是否离线/关闭（0/1） */
+  /** 标志位（0/1，实测官方中继为 1） */
   off: number
   /** 是否自建/拥有（0/1） */
   own: number
@@ -104,6 +86,8 @@ export interface PassportInfoResponse {
   call: string
   /** 本机网格 */
   grid: string
+  /** 本机 uid（护照编号，未分配时为 0） */
+  uid: number
   /** 当前中继名称 */
   relay: string
   /** 当前中继在线人数 */
@@ -130,6 +114,15 @@ export interface PassportStampsResponse {
   total: number
   /** 当前页条目 */
   page: PassportStampItem[]
+  /** 对端印章样式全量映射（仅 off=0 时由设备带出） */
+  style?: PassportStampStyleItem[]
+}
+
+export interface PassportAllStampsResult {
+  total: number
+  items: PassportStampItem[]
+  /** 设备在 off=0 首页下发的全量样式表；老固件未返回该字段时为 undefined */
+  styles?: PassportStampStyleItem[]
 }
 
 export interface PassportStampStyleItem {
@@ -137,14 +130,6 @@ export interface PassportStampStyleItem {
   c: string
   /** 印章样式 ID（内置 G001~G012 或云端发行章如 P001/C040/A002） */
   id: string
-}
-
-export interface PassportDumpStyleResponse {
-  ok: boolean
-  v?: number
-  call?: string
-  style: PassportStampStyleItem[]
-  err?: string
 }
 
 export interface PassportSwitchRelayResponse {

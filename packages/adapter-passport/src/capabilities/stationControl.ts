@@ -62,7 +62,7 @@ export class PassportStationControl implements ISourceStationControlCapability {
   }
 
   async getPinnedStations(): Promise<PassportStationItem[]> {
-    // 设备端未明确定义 fav 字段语义，暂不映射为置顶/收藏列表
+    // Passport 目前不提供收藏列表（relays[].fav 语义不直接等同于收藏）
     return []
   }
 
