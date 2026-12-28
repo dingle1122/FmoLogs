@@ -6,7 +6,7 @@ import type {
 } from '@fmologs/qso-core'
 import { PassportSourceClient, type PassportClientOptions } from './client/PassportSourceClient'
 
-export const ADAPTER_PASSPORT_VERSION = '2.0.2'
+export const ADAPTER_PASSPORT_VERSION = '2.0.3'
 
 export * from './types'
 export * from './normalizer'

@@ -47,7 +47,7 @@ public class FmoUpdaterPlugin extends Plugin {
     private static final String CHANNEL_ID = "fmo_update";
     private static final String APK_MIME_TYPE = "application/vnd.android.package-archive";
     private static final String UPDATE_APK_NAME = "FmoLogs-update.apk";
-    private static final String UPDATE_TMP_NAME = "FmoLogs-update.apk.tmp";
+    private static final String UPDATE_TMP_NAME = "FmoLogs-update.tmp.apk";
     private static final int NOTIFICATION_ID = 2601;
     private static final int READY_NOTIFICATION_ID = 2602;
     private static final int CONNECT_TIMEOUT_MS = 15000;
@@ -328,41 +328,57 @@ public class FmoUpdaterPlugin extends Plugin {
         return hex.toString();
     }
 
+    @SuppressWarnings("deprecation")
     public static boolean verifyApkSignatureMatchesSelf(Context ctx, File apkFile) {
         if (ctx == null || apkFile == null || !apkFile.exists()) {
+            Log.w(TAG, "APK signature verify failed: context or apkFile missing");
             return false;
         }
         try {
             PackageManager pm = ctx.getPackageManager();
-            if (pm == null) return false;
-            Set<String> selfDigests;
-            Set<String> apkDigests;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageInfo selfInfo = pm.getPackageInfo(
-                        ctx.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
-                PackageInfo apkInfo = pm.getPackageArchiveInfo(
-                        apkFile.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-                if (selfInfo == null || apkInfo == null) return false;
-                SigningInfo selfSigningInfo = selfInfo.signingInfo;
-                SigningInfo apkSigningInfo = apkInfo.signingInfo;
-                if (selfSigningInfo == null || apkSigningInfo == null) return false;
-                Signature[] selfSigs = selfSigningInfo.getApkContentsSigners();
-                if (selfSigs == null || selfSigs.length == 0) {
-                    selfSigs = selfSigningInfo.getSigningCertificateHistory();
-                }
-                Signature[] apkSigs = apkSigningInfo.getApkContentsSigners();
-                if (apkSigs == null || apkSigs.length == 0) {
-                    apkSigs = apkSigningInfo.getSigningCertificateHistory();
-                }
-                selfDigests = signatureDigests(selfSigs);
-                apkDigests = signatureDigests(apkSigs);
-            } else {
-                selfDigests = extractLegacySigningDigests(pm, ctx.getPackageName(), null);
-                apkDigests = extractLegacySigningDigests(pm, null, apkFile.getAbsolutePath());
+            if (pm == null) {
+                Log.w(TAG, "APK signature verify failed: PackageManager unavailable");
+                return false;
             }
-            return selfDigests != null && !selfDigests.isEmpty()
-                    && apkDigests != null && !apkDigests.isEmpty()
-                    && selfDigests.equals(apkDigests);
+            String selfPackageName = ctx.getPackageName();
+            PackageInfo selfInfo;
+            PackageInfo apkInfo;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                // Android 9/10/13 的 AOSP PackageManager.getPackageArchiveInfo 仅检查 GET_SIGNATURES
+                // 才触发 collectCertificates()，单传 GET_SIGNING_CERTIFICATES 会导致 signingInfo 为 null。
+                int flags = PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES;
+                selfInfo = pm.getPackageInfo(selfPackageName, flags);
+                apkInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), flags);
+            } else {
+                selfInfo = pm.getPackageInfo(selfPackageName, PackageManager.GET_SIGNATURES);
+                apkInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), PackageManager.GET_SIGNATURES);
+            }
+            if (selfInfo == null || apkInfo == null) {
+                Log.w(TAG, "APK signature verify failed: selfInfo=" + (selfInfo != null)
+                        + ", apkInfo=" + (apkInfo != null) + ", path=" + apkFile.getAbsolutePath());
+                return false;
+            }
+            if (apkInfo.packageName == null || !selfPackageName.equals(apkInfo.packageName)) {
+                Log.w(TAG, "APK signature verify failed: packageName mismatch, expected="
+                        + selfPackageName + ", actual=" + apkInfo.packageName);
+                return false;
+            }
+
+            Set<String> selfDigests = extractSigningDigests(selfInfo);
+            Set<String> apkDigests = extractSigningDigests(apkInfo);
+            if (selfDigests == null || selfDigests.isEmpty() || apkDigests == null || apkDigests.isEmpty()) {
+                Log.w(TAG, "APK signature verify failed: empty digests, selfEmpty="
+                        + (selfDigests == null || selfDigests.isEmpty())
+                        + ", apkEmpty=" + (apkDigests == null || apkDigests.isEmpty())
+                        + ", sdk=" + Build.VERSION.SDK_INT);
+                return false;
+            }
+            boolean matched = selfDigests.equals(apkDigests);
+            if (!matched) {
+                Log.w(TAG, "APK signature verify failed: digest mismatch, self=" + selfDigests
+                        + ", apk=" + apkDigests);
+            }
+            return matched;
         } catch (Exception e) {
             Log.e(TAG, "Failed to verify APK signature", e);
             return false;
@@ -370,12 +386,19 @@ public class FmoUpdaterPlugin extends Plugin {
     }
 
     @SuppressWarnings("deprecation")
-    private static Set<String> extractLegacySigningDigests(PackageManager pm, String packageName, String apkPath)
-            throws Exception {
-        PackageInfo info = packageName != null
-                ? pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
-                : pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES);
+    private static Set<String> extractSigningDigests(PackageInfo info) throws Exception {
         if (info == null) return null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && info.signingInfo != null) {
+            SigningInfo signingInfo = info.signingInfo;
+            Signature[] sigs = signingInfo.getApkContentsSigners();
+            if (sigs == null || sigs.length == 0) {
+                sigs = signingInfo.getSigningCertificateHistory();
+            }
+            Set<String> digests = signatureDigests(sigs);
+            if (digests != null && !digests.isEmpty()) {
+                return digests;
+            }
+        }
         return signatureDigests(info.signatures);
     }
 
