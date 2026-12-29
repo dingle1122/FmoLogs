@@ -63,15 +63,17 @@ function isAndroidNative(): boolean {
   return isAndroidNativeRuntimeAvailable()
 }
 
-function isAndroidRuntime(): boolean {
+export function isAndroidAppRuntime(): boolean {
   try {
-    return (
-      Capacitor.getPlatform() === 'android' ||
-      /Android/i.test(globalThis.navigator?.userAgent || '')
-    )
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+      return true
+    }
   } catch {
-    return /Android/i.test(globalThis.navigator?.userAgent || '')
+    /* ignore */
   }
+  const ua = globalThis.navigator?.userAgent || ''
+  const host = globalThis.location?.hostname || ''
+  return /Android/i.test(ua) && /;\s*wv\)/i.test(ua) && host === 'localhost'
 }
 
 function getFallbackVersionCode(versionName: string): number {
@@ -112,17 +114,8 @@ function setUpdateState(partial: Partial<typeof updateState>): void {
 }
 
 let checkInFlight = false
+let apkDownloadInFlight = false
 let updateCancelled = false
-
-function isAndroidWebViewShell(): boolean {
-  try {
-    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') return true
-  } catch {
-    /* ignore */
-  }
-  const ua = globalThis.navigator?.userAgent || ''
-  return /Android/i.test(ua) && /;\s*wv\)/i.test(ua)
-}
 
 async function installProgressListener(): Promise<void> {
   if (listenerInstalled || !isAndroidNative()) return
@@ -204,10 +197,7 @@ async function fetchManifestWithNativeHttp(url: string): Promise<UpdateManifest>
 async function fetchManifestWithWebHttp(url: string): Promise<UpdateManifest> {
   const response = await fetch(url, {
     method: 'GET',
-    cache: 'no-store',
-    headers: {
-      'Cache-Control': 'no-cache'
-    }
+    cache: 'no-store'
   })
   if (!response.ok) {
     throw new Error(t('settings.update.checkFailedHttp', { status: response.status }))
@@ -300,7 +290,7 @@ function isUpdateDownloadingState(): boolean {
 }
 
 export async function checkForAndroidUpdate(options: { silent?: boolean } = {}): Promise<boolean> {
-  if (!isAndroidRuntime()) {
+  if (!isAndroidAppRuntime()) {
     if (!options.silent) toast.info(t('settings.update.platformUnsupported'))
     return false
   }
@@ -403,21 +393,53 @@ export async function checkForAndroidUpdate(options: { silent?: boolean } = {}):
   }
 }
 
+function triggerBrowserDownload(apkUrl: string): void {
+  globalThis.location?.assign?.(apkUrl)
+}
+
 function openUpdateUrl(apkUrl: string): void {
-  if (isAndroidWebViewShell()) {
-    window.location.assign(`fmologs://webview-download?url=${encodeURIComponent(apkUrl)}`)
+  if (isAndroidAppRuntime()) {
+    globalThis.location?.assign?.(`fmologs://webview-download?url=${encodeURIComponent(apkUrl)}`)
     return
   }
-  window.location.assign(apkUrl)
+  triggerBrowserDownload(apkUrl)
+}
+
+export async function downloadLatestAndroidApk(): Promise<boolean> {
+  if (apkDownloadInFlight) {
+    return false
+  }
+  if (!getManifestUrl()) {
+    toast.error(t('settings.update.notConfigured'))
+    return false
+  }
+
+  apkDownloadInFlight = true
+  try {
+    const manifest = await fetchManifest()
+    triggerBrowserDownload(manifest.apkUrl)
+    toast.info(t('misc.about.apkDownloadStarted', { version: manifest.versionName }))
+    return true
+  } catch (err) {
+    console.error('downloadLatestAndroidApk failed:', err)
+    toast.error(err instanceof Error ? err.message : t('misc.about.apkDownloadFailed'))
+    return false
+  } finally {
+    apkDownloadInFlight = false
+  }
 }
 
 export async function checkAndroidUpdateOnStartup(): Promise<void> {
-  if (!isAndroidRuntime() || !getManifestUrl()) return
+  if (!isAndroidAppRuntime() || !getManifestUrl()) return
   await checkForAndroidUpdate({ silent: true })
 }
 
+export function hasAndroidUpdateManifest(): boolean {
+  return Boolean(getManifestUrl())
+}
+
 export function isAndroidUpdateEnabled(): boolean {
-  return isAndroidRuntime() && Boolean(getManifestUrl())
+  return isAndroidAppRuntime() && hasAndroidUpdateManifest()
 }
 
 export function getUpdateProgressText(): string {

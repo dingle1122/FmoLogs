@@ -5,6 +5,10 @@ export const misc: MessageSchema['misc'] = {
     title: 'About',
     version: 'Version',
     checkUpdate: 'Check Updates',
+    downloadAndroidApp: 'Download Android App',
+    downloadingAndroidApp: 'Fetching APK...',
+    apkDownloadStarted: 'Downloading Android APK v{version}',
+    apkDownloadFailed: 'Failed to fetch Android APK. Please try again.',
     upToDate: 'Already up to date',
     desc1:
       'FmoLogs is an amateur radio QSO log management tool supporting local log import, real-time remote sync, search and analytics.',

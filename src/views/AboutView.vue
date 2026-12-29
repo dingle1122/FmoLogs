@@ -28,7 +28,35 @@
           >
             {{ t('misc.about.issues') }}
           </a>
+          <template v-if="showActionButton">
+            ·
+            <button
+              type="button"
+              class="inline-link inline-link-btn"
+              :disabled="actionButtonDisabled"
+              @click="handleActionClick"
+            >
+              {{ actionButtonText }}
+            </button>
+          </template>
         </p>
+      </div>
+    </div>
+
+    <div v-if="showActionButton && isAndroidApp && updateVisible" class="about-update-progress">
+      <div class="update-progress-card">
+        <div class="update-progress-header">
+          <div class="update-progress-title">{{ updateTitle }}</div>
+          <div class="update-progress-status">{{ updateStatusText }}</div>
+        </div>
+        <div class="update-progress-subtitle">{{ updateMessage }}</div>
+        <div class="update-progress-bar">
+          <div class="update-progress-bar-fill" :style="{ width: `${updatePercent}%` }"></div>
+        </div>
+        <div class="update-progress-meta">
+          <span>{{ updatePercent }}%</span>
+          <span>{{ updateBytesText }}</span>
+        </div>
       </div>
     </div>
 
@@ -77,6 +105,18 @@ import { computed, ref } from 'vue'
 import { t } from '@/i18n'
 import packageInfo from '../../package.json'
 import { aboutConfig } from 'virtual:about-config'
+import {
+  cancelAndroidUpdate,
+  checkForAndroidUpdate,
+  downloadLatestAndroidApk,
+  getUpdateProgressText,
+  hasAndroidUpdateManifest,
+  installDownloadedAndroidUpdate,
+  isAndroidAppRuntime,
+  isUpdateDownloading,
+  resetUpdateState,
+  updateState
+} from '@/features/misc/updateService'
 
 const appVersion = computed(() => `v${packageInfo.version}`)
 const sponsorList = aboutConfig.sponsors
@@ -84,6 +124,70 @@ const thanksList = aboutConfig.thanks
 const coffee = aboutConfig.coffee
 
 const showCoffee = ref(false)
+const isAndroidApp = isAndroidAppRuntime()
+const showActionButton = hasAndroidUpdateManifest()
+const actionBusy = ref(false)
+
+const actionButtonDisabled = computed(() =>
+  isAndroidApp ? actionBusy.value && !isUpdateDownloading() : actionBusy.value
+)
+
+const actionButtonText = computed(() => {
+  if (isAndroidApp) {
+    if (isUpdateDownloading()) return t('settings.update.stopUpdate')
+    if (updateState.downloadable) return t('settings.update.clickUpdate')
+    if (actionBusy.value) return t('settings.update.checking')
+    return t('misc.about.checkUpdate')
+  }
+  return actionBusy.value
+    ? t('misc.about.downloadingAndroidApp')
+    : t('misc.about.downloadAndroidApp')
+})
+
+const updateVisible = computed(() => updateState.visible)
+const updateTitle = computed(() => updateState.title || t('settings.update.defaultTitle'))
+const updateMessage = computed(() => updateState.message || '')
+const updatePercent = computed(() => updateState.percent || 0)
+const updateStatusText = computed(() => {
+  if (updateState.status === 'web-download') return t('settings.update.statusWebDownload')
+  if (updateState.downloadable) return t('settings.update.statusDownloaded')
+  if (updateState.phase === 'downloaded') return t('settings.update.statusDownloaded')
+  if (updateState.phase === 'installing') return t('settings.update.statusInstalling')
+  if (updateState.phase === 'downloading') return t('settings.update.statusDownloading')
+  return t('settings.update.statusPending')
+})
+const updateBytesText = computed(() => getUpdateProgressText())
+
+async function handleActionClick() {
+  if (isAndroidApp) {
+    if (isUpdateDownloading()) {
+      await cancelAndroidUpdate()
+      actionBusy.value = false
+      return
+    }
+    if (updateState.downloadable) {
+      await installDownloadedAndroidUpdate()
+      return
+    }
+    if (actionBusy.value) return
+    actionBusy.value = true
+    try {
+      resetUpdateState()
+      await checkForAndroidUpdate()
+    } finally {
+      actionBusy.value = false
+    }
+    return
+  }
+
+  if (actionBusy.value) return
+  actionBusy.value = true
+  try {
+    await downloadLatestAndroidApk()
+  } finally {
+    actionBusy.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -178,6 +282,106 @@ const showCoffee = ref(false)
     color: var(--color-primary-hover);
     text-decoration: underline;
   }
+}
+
+.inline-link-btn {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background-color: var(--color-transparent);
+  font-size: inherit;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .inline-link-btn:not(:disabled):hover {
+    background-color: var(--color-transparent);
+    border: none;
+    color: var(--color-primary-hover);
+    text-decoration: underline;
+  }
+
+  .inline-link-btn:disabled:hover {
+    background-color: var(--color-transparent);
+    border: none;
+    color: var(--color-primary);
+    text-decoration: none;
+  }
+}
+
+.inline-link-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.about-update-progress {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 500px;
+  margin-bottom: 1.25rem;
+}
+
+.update-progress-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-primary);
+  background: var(--bg-container);
+}
+
+.update-progress-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.update-progress-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.update-progress-status {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.update-progress-subtitle {
+  margin-top: 0.35rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.update-progress-bar {
+  margin-top: 0.75rem;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-light);
+  overflow: hidden;
+}
+
+.update-progress-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-primary), var(--color-primary-hover));
+  transition: width 0.2s ease;
+}
+
+.update-progress-meta {
+  margin-top: 0.45rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
 }
 
 .about-thanks {
@@ -377,6 +581,10 @@ const showCoffee = ref(false)
   .about-coffee {
     margin-bottom: 1rem;
     border-radius: 10px;
+  }
+
+  .about-update-progress {
+    margin-bottom: 1rem;
   }
 
   .about-thanks {

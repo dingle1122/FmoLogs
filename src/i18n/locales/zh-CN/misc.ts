@@ -3,6 +3,10 @@ export const misc = {
     title: '关于',
     version: '当前版本',
     checkUpdate: '检查更新',
+    downloadAndroidApp: '下载安卓 APP',
+    downloadingAndroidApp: '正在获取安装包...',
+    apkDownloadStarted: '已开始下载 v{version} 安卓安装包',
+    apkDownloadFailed: '获取安卓安装包失败，请稍后重试',
     upToDate: '当前已是最新版本',
     desc1:
       'FmoLogs 是一款业余无线电通联日志管理工具，支持导入本地日志文件、实时同步远程通联记录，还能查询和统计通联数据。',
