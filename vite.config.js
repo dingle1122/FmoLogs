@@ -45,19 +45,32 @@ export default defineConfig(({ mode, command }) => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (!id.includes('node_modules')) {
+            const normalizedId = id.replace(/\\/g, '/')
+
+            if (
+              normalizedId.includes('/packages/') ||
+              normalizedId.includes('/node_modules/@fmologs/')
+            ) {
+              return 'fmologs-core'
+            }
+
+            if (!normalizedId.includes('node_modules')) {
               return
             }
 
-            if (id.includes('/sql.js/')) {
+            if (normalizedId.includes('/sql.js/')) {
               return 'vendor-sql'
             }
 
-            if (id.includes('/@capacitor/') || id.includes('/@anuradev/')) {
+            if (normalizedId.includes('/@capacitor/') || normalizedId.includes('/@anuradev/')) {
               return 'vendor-native'
             }
 
-            if (id.includes('/vue/') || id.includes('/vue-router/') || id.includes('/pinia/')) {
+            if (
+              normalizedId.includes('/vue/') ||
+              normalizedId.includes('/vue-router/') ||
+              normalizedId.includes('/pinia/')
+            ) {
               return 'vendor-vue'
             }
 

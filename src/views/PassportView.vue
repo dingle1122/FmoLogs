@@ -246,6 +246,7 @@
     <!-- Passport 信道切换弹框 -->
     <Teleport to="body">
       <StationListModal
+        v-if="showRelayModal"
         :visible="showRelayModal"
         :station-list="passportStations"
         :current-station="currentPassportStation"
@@ -273,7 +274,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { normalizePassportCallsign } from '@fmologs/adapter-passport'
 import type {
@@ -313,7 +314,9 @@ import {
   formatTimeAgo,
   formatTimestampMinute
 } from '@/components/home/constants'
-import StationListModal from '@/components/home/modals/StationListModal.vue'
+const StationListModal = defineAsyncComponent(
+  () => import('@/components/home/modals/StationListModal.vue')
+)
 import toast from '@/composables/useToast'
 import confirmDialog from '@/composables/useConfirm'
 import { registerModal, useModalBackHandler } from '@/composables/useModalBackHandler'

@@ -20,7 +20,7 @@ import { createBridgeAppData } from './appDataHost'
 import { disposeAllPooledFmoClients } from './fmoRpcPool'
 import { bindHostLifecycleProbes, createHostHooks } from './hostHooks'
 import { createViewScopeController, type ViewScopeController } from './viewScope'
-import { setLocalePreference, type LocalePreference } from '@/i18n'
+import { setLocalePreferenceAsync, type LocalePreference } from '@/i18n'
 
 /**
  * 同步镜像写入 localStorage，保证 Android 原生持久化场景下冷启动首帧也可同步读取偏好。
@@ -428,7 +428,7 @@ export function createBridgeContext(options: CreateBridgeOptions = {}): BridgeCo
           }
         }
         const savedLocale = await appData.preferences.getLocale()
-        setLocalePreference(savedLocale)
+        await setLocalePreferenceAsync(savedLocale)
         mirrorLocalePreference(savedLocale)
         initialized.value = true
       } catch (err) {

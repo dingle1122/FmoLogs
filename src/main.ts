@@ -4,8 +4,13 @@ import App from './App.vue'
 import router from './router'
 import pinia from './stores'
 import { getBridge } from './bridge'
-import { setLocalePreference, type LocalePreference } from './i18n'
-import { useLocationStore } from './stores/locationStore'
+import {
+  FALLBACK_LOCALE,
+  resolveLocale,
+  setLocalePreference,
+  setLocalePreferenceAsync,
+  type LocalePreference
+} from './i18n'
 import { getPlatform, isAndroidNativeRuntimeAvailable } from './platform'
 import { applySafeAreaInsets } from './platform/native-capacitor/SystemUiService.native'
 import { applyViewportCssVars } from './utils/viewport'
@@ -29,7 +34,7 @@ function readInitialLocalePreference(): LocalePreference {
   return 'auto'
 }
 
-setLocalePreference(readInitialLocalePreference())
+const initialLocalePreference = readInitialLocalePreference()
 
 applyViewportCssVars()
 
@@ -46,28 +51,52 @@ void getBridge()
     /* 启动后台静默容错，页面按需提示 */
   })
 
-const app = createApp(App)
+function finishMount(): void {
+  const app = createApp(App)
 
-app.use(pinia)
-app.use(router)
+  app.use(pinia)
+  app.use(router)
 
-if (isAndroidNativeRuntimeAvailable()) {
-  CapacitorApp.addListener('appUrlOpen', (data) => {
-    try {
-      const url = new URL(data.url)
-      if (url.host === 'location-report') {
-        void router.push('/location-report')
-      } else if (url.host === 'update-install') {
-        void installDownloadedAndroidUpdate()
+  if (isAndroidNativeRuntimeAvailable()) {
+    CapacitorApp.addListener('appUrlOpen', (data) => {
+      try {
+        const url = new URL(data.url)
+        if (url.host === 'location-report') {
+          void router.push('/location-report')
+        } else if (url.host === 'update-install') {
+          void installDownloadedAndroidUpdate()
+        }
+      } catch {
+        /* ignore invalid URL */
       }
-    } catch {
-      /* ignore invalid URL */
-    }
-  })
+    })
+  }
+
+  app.mount('#app')
+
+  if (getPlatform().capabilities.hasNativeLocation) {
+    void import('./stores/locationStore')
+      .then(({ useLocationStore }) => {
+        const locationStore = useLocationStore()
+        void locationStore.init()
+      })
+      .catch((err) => {
+        console.warn('[locationStore] 动态加载失败:', err)
+      })
+  }
+  checkAndroidUpdateOnStartup()
 }
 
-app.mount('#app')
-
-const locationStore = useLocationStore()
-locationStore.init()
-checkAndroidUpdateOnStartup()
+if (resolveLocale(initialLocalePreference) === FALLBACK_LOCALE) {
+  setLocalePreference(initialLocalePreference)
+  finishMount()
+} else {
+  void setLocalePreferenceAsync(initialLocalePreference)
+    .catch((err) => {
+      console.warn('[i18n] 启动加载语言包失败，回退默认语言:', err)
+      setLocalePreference(initialLocalePreference)
+    })
+    .finally(() => {
+      finishMount()
+    })
+}

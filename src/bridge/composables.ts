@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { reconcileNavLayout, type NavLayoutState } from '@fmologs/app-data'
 import { getBridge, mirrorLocalePreference, type BridgeContext } from './engineInstance'
-import { setLocalePreference, useI18nState, type LocalePreference } from '@/i18n'
+import { setLocalePreferenceAsync, useI18nState, type LocalePreference } from '@/i18n'
 import {
   DEFAULT_ACTION_NAV_IDS,
   DEFAULT_PRIMARY_NAV_IDS,
@@ -16,13 +16,13 @@ export function useLocale(ctx?: BridgeContext) {
 
   async function setLocale(pref: LocalePreference): Promise<void> {
     await bridge.appData.preferences.setLocale(pref)
-    setLocalePreference(pref)
+    await setLocalePreferenceAsync(pref)
     mirrorLocalePreference(pref)
   }
 
   async function loadLocale(): Promise<void> {
     const saved = await bridge.appData.preferences.getLocale()
-    setLocalePreference(saved)
+    await setLocalePreferenceAsync(saved)
     mirrorLocalePreference(saved)
   }
 

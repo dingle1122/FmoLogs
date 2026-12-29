@@ -170,7 +170,8 @@ watch(
         }, 100)
       })
     }
-  }
+  },
+  { immediate: true }
 )
 </script>
 

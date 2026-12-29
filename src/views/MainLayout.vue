@@ -31,7 +31,7 @@
       :is-audio-muted="isAudioMuted"
       :today-contacted-callsigns="settings.todayContactedCallsigns.value"
       :contact-counts="settings.contactCounts.value"
-      :passport-contact-counts="passportStampsStore.hitCountMapByDevice"
+      :passport-contact-counts="passportContactCounts"
       @click="showSpeakingHistory = true"
       @toggle-audio="handleToggleAudio"
     />
@@ -140,6 +140,7 @@
 
     <!-- 通联记录弹框 -->
     <CallsignRecordsModal
+      v-if="callsignRecords.showCallsignModal.value"
       :visible="callsignRecords.showCallsignModal.value"
       :callsign="callsignRecords.currentCallsign.value"
       :records="callsignRecords.callsignRecords.value"
@@ -160,6 +161,7 @@
 
     <!-- 发言历史弹框 -->
     <SpeakingHistoryModal
+      v-if="showSpeakingHistory"
       :visible="showSpeakingHistory"
       :history="speakingStatus.speakingHistory.value"
       :today-contacted-callsigns="settings.todayContactedCallsigns.value"
@@ -173,7 +175,7 @@
       :multi-select-mode="settings.multiSelectMode.value"
       :active-address-id="settings.activeAddressId.value || ''"
       :contact-counts="settings.contactCounts.value"
-      :passport-contact-counts="passportStampsStore.hitCountMapByDevice"
+      :passport-contact-counts="passportContactCounts"
       @close="showSpeakingHistory = false"
       @show-callsign-records="handleShowCallsignRecords"
       @station-prev="handleStationPrev"
@@ -184,6 +186,7 @@
 
     <!-- 服务器列表弹框 -->
     <StationListModal
+      v-if="showStationList"
       :visible="showStationList"
       :station-list="stationList"
       :current-station="speakingStatus.primaryServerInfo.value"
@@ -217,7 +220,12 @@
     </div>
 
     <!-- 快捷导航弹框 -->
-    <QuickNavModal :visible="showQuickNav" :db-loaded="dbLoaded" @close="showQuickNav = false" />
+    <QuickNavModal
+      v-if="showQuickNav"
+      :visible="showQuickNav"
+      :db-loaded="dbLoaded"
+      @close="showQuickNav = false"
+    />
 
     <!-- 底部导航栏（手机端显示，仅图标保持简洁） -->
     <nav v-show="!isDashboardFullscreen" class="query-nav mobile-nav">
@@ -240,18 +248,35 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, provide } from 'vue'
+import {
+  ref,
+  shallowRef,
+  computed,
+  defineAsyncComponent,
+  onMounted,
+  onUnmounted,
+  watch,
+  provide
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 // 组件
 import AppHeader from '../components/home/AppHeader.vue'
 import SpeakingBar from '../components/home/SpeakingBar.vue'
-import CallsignRecordsModal from '../components/home/modals/CallsignRecordsModal.vue'
-
-import SpeakingHistoryModal from '../components/home/modals/SpeakingHistoryModal.vue'
-import StationListModal from '../components/home/modals/StationListModal.vue'
-import QuickNavModal from '../components/home/modals/QuickNavModal.vue'
 import SvgIcon from '../components/common/SvgIcon.vue'
+
+const CallsignRecordsModal = defineAsyncComponent(
+  () => import('../components/home/modals/CallsignRecordsModal.vue')
+)
+const SpeakingHistoryModal = defineAsyncComponent(
+  () => import('../components/home/modals/SpeakingHistoryModal.vue')
+)
+const StationListModal = defineAsyncComponent(
+  () => import('../components/home/modals/StationListModal.vue')
+)
+const QuickNavModal = defineAsyncComponent(
+  () => import('../components/home/modals/QuickNavModal.vue')
+)
 
 // Composables
 import { storeToRefs } from 'pinia'
@@ -259,7 +284,6 @@ import { useSpeakingStatusStore } from '../stores/speakingStore'
 import { useSyncStore } from '../stores/syncStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useAudioPlayerStore } from '../stores/audioPlayerStore'
-import { usePassportStampsStore } from '../stores/passportStampsStore'
 import { useDataQuery, useCallsignRecords } from '../composables/useDataQuery'
 import { useDbManager } from '../composables/useDbManager'
 import {
@@ -599,8 +623,32 @@ const callsignRecords = useCallsignRecords()
 // 消息服务
 const messageService = useMessageStore()
 
-// Passport 章册共享缓存（供顶部发言条与 Passport 页面共用）
-const passportStampsStore = usePassportStampsStore()
+// Passport 章册共享缓存（按需懒加载，供顶部发言条与发言历史弹框共用）
+const EMPTY_PASSPORT_CONTACT_COUNTS = new Map()
+const passportStampsStoreRef = shallowRef(null)
+let passportStampsStorePromise = null
+
+function ensurePassportStampsStore() {
+  if (passportStampsStoreRef.value) {
+    return Promise.resolve(passportStampsStoreRef.value)
+  }
+  if (!passportStampsStorePromise) {
+    passportStampsStorePromise = import('../stores/passportStampsStore')
+      .then(({ usePassportStampsStore }) => {
+        const store = usePassportStampsStore()
+        passportStampsStoreRef.value = store
+        return store
+      })
+      .finally(() => {
+        passportStampsStorePromise = null
+      })
+  }
+  return passportStampsStorePromise
+}
+
+const passportContactCounts = computed(
+  () => passportStampsStoreRef.value?.hitCountMapByDevice || EMPTY_PASSPORT_CONTACT_COUNTS
+)
 
 watch(
   [
@@ -611,12 +659,18 @@ watch(
   ],
   ([addresses, activeId, isMulti, selectedIds]) => {
     const targetIds = isMulti ? selectedIds : activeId ? [activeId] : []
-    for (const id of targetIds) {
+    const passportIds = targetIds.filter((id) => {
       const addr = addresses.find((a) => a.id === id)
-      if (addr?.sourceType === 'passport') {
-        void passportStampsStore.loadStamps(id, { force: false, silent: true })
-      }
-    }
+      return addr?.sourceType === 'passport'
+    })
+    if (passportIds.length === 0) return
+    void ensurePassportStampsStore()
+      .then((store) => {
+        for (const id of passportIds) {
+          void store.loadStamps(id, { force: false, silent: true })
+        }
+      })
+      .catch(() => {})
   },
   { immediate: true }
 )
@@ -628,7 +682,11 @@ function schedulePassportStampsSilentRefresh(sourceId) {
   if (prevTimer) clearTimeout(prevTimer)
   const timer = setTimeout(() => {
     passportStampRefreshTimers.delete(sourceId)
-    void passportStampsStore.loadStamps(sourceId, { force: true, silent: true })
+    void ensurePassportStampsStore()
+      .then((store) => {
+        void store.loadStamps(sourceId, { force: true, silent: true })
+      })
+      .catch(() => {})
   }, 1500)
   passportStampRefreshTimers.set(sourceId, timer)
 }
@@ -645,7 +703,11 @@ const _unsubPassportQsoStamps = getBridge().engine.events.on('realtime:stamp', (
   const addr = settings.addressList.value.find((a) => a.id === ev.sourceId)
   if (addr?.sourceType === 'passport') {
     if (ev.stampId) {
-      passportStampsStore.recordStampStyle(ev.sourceId, ev.callsign, ev.stampId)
+      void ensurePassportStampsStore()
+        .then((store) => {
+          store.recordStampStyle(ev.sourceId, ev.callsign, ev.stampId)
+        })
+        .catch(() => {})
     }
     schedulePassportStampsSilentRefresh(ev.sourceId)
   }

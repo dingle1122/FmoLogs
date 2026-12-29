@@ -136,8 +136,8 @@ router.afterEach(() => {
   syncDocumentTitle()
 })
 
-const { locale } = useI18nState()
-watch(locale, () => {
+const { locale, dictionaryVersion } = useI18nState()
+watch([locale, dictionaryVersion], () => {
   syncDocumentTitle()
 })
 

@@ -28,7 +28,6 @@ import {
   type CustomThemePreset,
   type ThemeActionResult
 } from '../utils/themeManager'
-import { usePassportStampsStore } from './passportStampsStore'
 
 export type DashboardPanelId =
   | 'reachability-info'
@@ -944,6 +943,7 @@ export const useSettingsStore = defineStore('settings', () => {
     fmoAddressStorage.value.addresses[index] = nextAddr
 
     if (endpointChanged && (prevType === 'passport' || resolvedType === 'passport')) {
+      const { usePassportStampsStore } = await import('./passportStampsStore')
       usePassportStampsStore().invalidateDeviceCache(id, true)
     }
 
@@ -975,6 +975,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     if (removed.sourceType === 'passport') {
+      const { usePassportStampsStore } = await import('./passportStampsStore')
       usePassportStampsStore().invalidateDeviceCache(id, true)
     }
 
@@ -1037,6 +1038,7 @@ export const useSettingsStore = defineStore('settings', () => {
     fmoAddressStorage.value.activeId = null
     selectedAddressIds.value = []
     fmoAddressStorage.value.selectedIds = []
+    const { usePassportStampsStore } = await import('./passportStampsStore')
     usePassportStampsStore().clearAllDeviceCaches(true)
     await saveFmoSourceList(fmoAddressStorage.value)
     return { success: true, reconnect: hadAddresses }

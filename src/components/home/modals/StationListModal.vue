@@ -201,7 +201,8 @@ watch(
     }
     await nextTick()
     scrollToActiveStation()
-  }
+  },
+  { immediate: true }
 )
 
 watch(searchQuery, () => scheduleRemoteQuery())

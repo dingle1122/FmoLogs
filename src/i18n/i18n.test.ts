@@ -5,7 +5,14 @@ import type { EngineHostHooks } from '@fmologs/qso-core'
 import { createBridgeContext, useLocale } from '@/bridge'
 import { resolveGridAddress } from '@/platform/gridService'
 import { formatFreqMhz, formatRelativeTime } from './format'
-import { resolveLocale, setLocalePreference, t, translateIfExists } from './index'
+import {
+  ensureLocaleLoaded,
+  resolveLocale,
+  setLocalePreference,
+  setLocalePreferenceAsync,
+  t,
+  translateIfExists
+} from './index'
 import type { MessageKey } from './types'
 
 const dummyHooks: EngineHostHooks = {
@@ -22,14 +29,14 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
     expect(resolveLocale('en-US', ['zh-CN'])).toBe('en-US')
   })
 
-  it('无重载切换中英文并支持参数插值与相对时间格式化', () => {
+  it('无重载切换中英文并支持参数插值与相对时间格式化', async () => {
     const now = 1_760_000_000_000
     setLocalePreference('zh-CN')
     expect(t('nav.logs')).toBe('通联日志')
     expect(formatRelativeTime(now - 180_000, now)).toBe('3 分钟前')
     expect(formatFreqMhz(145450000)).toBe('145.4500 MHz')
 
-    setLocalePreference('en-US')
+    await setLocalePreferenceAsync('en-US')
     expect(t('nav.logs')).toBe('Logs')
     expect(formatRelativeTime(now - 180_000, now)).toBe('3m')
     expect(t('errors.ERR_WS_API_ERROR', { code: 403 })).toBe('Device returned error (code: 403)')
@@ -48,7 +55,7 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
     expect(formatRelativeTime(now - 5000, Number.NaN)).toBe('')
   })
 
-  it('translateIfExists 与日历 12 个月份字典在中英文下保持完整', () => {
+  it('translateIfExists 与日历 12 个月份字典在中英文下保持完整', async () => {
     const monthKeys: readonly MessageKey[] = [
       'logs.calendar.months.0',
       'logs.calendar.months.1',
@@ -85,7 +92,7 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
       '12月'
     ])
 
-    setLocalePreference('en-US')
+    await setLocalePreferenceAsync('en-US')
     expect(translateIfExists('nav.logs')).toBe('Logs')
     expect(translateIfExists('non.existent.key')).toBeUndefined()
     expect(monthKeys.map((k) => t(k))).toEqual([
@@ -104,6 +111,15 @@ describe('src/i18n 国际化与 Chrome 51 安全格式化', () => {
     ])
 
     setLocalePreference('zh-CN')
+  })
+
+  it('ensureLocaleLoaded 支持按需加载 en-US 字典并幂等返回', async () => {
+    await ensureLocaleLoaded('en-US')
+    await ensureLocaleLoaded('en-US')
+    expect(setLocalePreference('en-US')).toBe('en-US')
+    expect(t('nav.settings')).toBe('Settings')
+    setLocalePreference('zh-CN')
+    expect(t('nav.settings')).toBe('设置')
   })
 
   it('useLocale 与 @fmologs/app-data 联动持久化且初始化自动恢复', async () => {
